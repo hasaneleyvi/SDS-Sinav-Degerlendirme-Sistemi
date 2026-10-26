@@ -1,0 +1,50 @@
+# SDS — Sınav Değerlendirme Sistemi
+
+Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği projesi.
+Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
+
+## Öğrenci hakkında (ÇOK ÖNEMLİ)
+- Bu benim ilk tam projem. Asıl alanım Flutter/Android; C# ve web konusunda yeniyim.
+- Her adımdan sonra ARAPÇA, kısa ve anlaşılır şekilde şu 4 başlıkla açıkla:
+  1. Ne yaptık?
+  2. Neden yaptık?
+  3. Hoca bunu istedi mi? (ZORUNLU / ÖNERİ / BİZİM EKLEME)
+  4. Hoca sorarsa ne söylemeliyim? (Türkçe tek cümle)
+- Mümkünse Flutter ile karşılaştırarak anlat.
+- Teknik terimleri `code` formatında yaz.
+- Anlamadığım kodu projeye ekleme; büyük değişiklikten önce planı söyle.
+
+## Teknoloji (DEĞİŞTİRME)
+- .NET 10, ASP.NET Core, Blazor Web App (Interactive Server)
+- UI: MudBlazor · Veritabanı: EF Core + SQLite (Code First)
+- Excel: ClosedXML · PDF: QuestPDF · Test: xUnit · Git + GitHub
+- Kimlik: Cookie Authentication + PasswordHasher (ASP.NET Identity KULLANMA)
+- Yapay zeka: IAiService arayüzü arkasında (sağlayıcı henüz belli değil)
+
+## Klasör düzeni
+- Sds.Web/Components/Pages/ → ekranlar, alt klasörlere ayrılmış (Auth, Courses, Exams, Analysis, Admin)
+- Sds.Web/Components/Shared/ → tekrar kullanılan bileşenler
+- Sds.Web/Data/Entities/ → veritabanı sınıfları
+- Sds.Web/Data/AppDbContext.cs, Data/SeedData.cs
+- Sds.Web/Services/ → tüm iş mantığı (hesaplama sayfalarda YOK)
+- Sds.Web/SampleFiles/ → sahte optik .txt ve Excel dosyaları
+- Sds.Tests/ → xUnit testleri
+
+## Kod kuralları
+- Arayüz metinleri Türkçe; kod (sınıf, metot, değişken) İngilizce.
+- Sayfalar sadece servis çağırır; hesaplama Services/ içinde.
+- Her sınav/not işleminde kullanıcının o derste eğitmen olduğu SUNUCUDA kontrol edilir.
+- Optik dosyası sütunları kodda sabit değil, OptikFormSetting tablosundan okunur.
+- Türkçe karakterler için dosya kodlaması kontrol edilir (UTF-8, gerekirse Windows-1254).
+- Gerçek kişisel veri yok; sadece sahte deneme verisi.
+- Her çalışan adımdan sonra anlamlı Türkçe mesajla commit.
+
+## Hocanın temel istekleri (özet)
+- 3 rol: Admin (dekanlık), Admin+Öğretim Üyesi (bölüm başkanı), Öğretim Üyesi.
+- E-posta + şifre girişi, ilk girişte şifre değişimi, şifre sıfırlama talepleri.
+- Akademik dönemler; geçmiş notlar ve analizler saklanır.
+- Ders içinde Vize/Final/Bütünleme + Dönem Değerlendirme (en az 2 sınav sonra).
+- Çoktan seçmeli (optik) ve açık uçlu (soru bazlı puan) sınav.
+- 5 adımlı sihirbaz: Dosya Yükleme → Cevap Anahtarı (çoklu kitapçık, iptal soru) → Veri Eşleştirme (hatalı numara önerisi) → Not Düzenleme (bonus, proje notu) → Öğrenme Çıktıları (kitapçık soru eşleştirme).
+- Analiz raporu, resmi Excel formu (TF-BM-SBA-01/02), OBİS için notlu Excel, PDF.
+- Yapay zeka: soru ↔ öğrenme çıktısı eşleştirme ve sınav değerlendirme yorumu.
