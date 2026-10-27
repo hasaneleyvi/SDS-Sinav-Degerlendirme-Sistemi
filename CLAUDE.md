@@ -48,3 +48,6 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 - 5 adımlı sihirbaz: Dosya Yükleme → Cevap Anahtarı (çoklu kitapçık, iptal soru) → Veri Eşleştirme (hatalı numara önerisi) → Not Düzenleme (bonus, proje notu) → Öğrenme Çıktıları (kitapçık soru eşleştirme).
 - Analiz raporu, resmi Excel formu (TF-BM-SBA-01/02), OBİS için notlu Excel, PDF.
 - Yapay zeka: soru ↔ öğrenme çıktısı eşleştirme ve sınav değerlendirme yorumu.
+
+## Teknoloji notu
+Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
