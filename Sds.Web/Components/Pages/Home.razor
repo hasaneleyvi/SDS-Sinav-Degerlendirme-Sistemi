@@ -1,7 +1,25 @@
 ﻿@page "/"
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Ana Sayfa - SDS</PageTitle>
 
-<h1>Hello, world!</h1>
+<MudText Typo="Typo.h4" Class="mb-4">Hoş geldiniz</MudText>
 
-Welcome to your new app.
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Sınav Değerlendirme Sistemi</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Selçuk Üniversitesi Teknoloji Fakültesi</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudText Typo="Typo.body1">
+            Bu sistem ile derslerinizin sınavlarını değerlendirebilir, optik form ve açık uçlu
+            sınav sonuçlarını yükleyebilir, notları düzenleyebilir ve öğrenme çıktılarına göre
+            analiz raporları oluşturabilirsiniz.
+        </MudText>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Href="/derslerim" Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.MenuBook">Derslerime git</MudButton>
+    </MudCardActions>
+</MudCard>
