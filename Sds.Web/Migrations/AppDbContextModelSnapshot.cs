@@ -126,6 +126,41 @@ namespace Sds.Web.Migrations
                     b.ToTable("Exams");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.OptikFormSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AnswersLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AnswersStart")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("BookletInFirstChar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamTypeStart")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NameLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NameStart")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StudentNoLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("StudentNoStart")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OptikFormSettings");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.Student", b =>
                 {
                     b.Property<int>("Id")

@@ -51,6 +51,8 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IExamService, ExamService>();
+builder.Services.AddScoped<IOptikParser, OptikParser>();
+builder.Services.AddScoped<IClassListReader, ClassListReader>();
 
 var app = builder.Build();
 

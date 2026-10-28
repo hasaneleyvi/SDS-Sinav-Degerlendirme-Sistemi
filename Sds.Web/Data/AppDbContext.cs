@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Exam> Exams => Set<Exam>();
+    public DbSet<OptikFormSetting> OptikFormSettings => Set<OptikFormSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

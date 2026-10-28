@@ -9,7 +9,7 @@ public static class SeedData
     private const string DemoPassword = "Sds12345*";
 
     // Sahte öğrenci adları (233011001'den başlar)
-    private static readonly string[] StudentNames =
+    public static readonly string[] StudentNames =
     [
         "Ahmet Yılmaz", "Ayşe Demir", "Mehmet Çelik", "Fatma Şahin", "Mustafa Öztürk",
         "Zeynep Kaya", "Emre Aydın", "Elif Özdemir", "Burak Arslan", "Merve Doğan",
@@ -27,6 +27,23 @@ public static class SeedData
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await db.Database.MigrateAsync();
+
+        // Optik form ayarı yoksa varsayılan (varsayım) düzeni ekle, varsa dokunma
+        if (!await db.OptikFormSettings.AnyAsync())
+        {
+            db.OptikFormSettings.Add(new OptikFormSetting
+            {
+                StudentNoStart = 0,
+                StudentNoLength = 9,
+                ExamTypeStart = 9,
+                NameStart = 10,
+                NameLength = 30,
+                AnswersStart = 40,
+                AnswersLength = 26,
+                BookletInFirstChar = true
+            });
+            await db.SaveChangesAsync();
+        }
 
         // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın)
         if (await db.Users.AnyAsync())
