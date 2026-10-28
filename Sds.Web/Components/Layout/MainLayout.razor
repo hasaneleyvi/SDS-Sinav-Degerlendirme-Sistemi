@@ -1,6 +1,6 @@
 ﻿@inherits LayoutComponentBase
 
-<MudThemeProvider Theme="_theme" />
+<MudThemeProvider Theme="SdsTheme.Theme" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -13,12 +13,31 @@
             <MudText Typo="Typo.h6" Style="line-height: 1.2;">Sınav Değerlendirme Sistemi</MudText>
             <MudText Typo="Typo.caption" Color="Color.Secondary">Selçuk Üniversitesi</MudText>
         </div>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized>
+                <div class="d-flex flex-column align-end mr-4">
+                    <MudText Typo="Typo.body1" Style="line-height: 1.2;">@context.User.Identity?.Name</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.User.GetRole().ToDisplayName()</MudText>
+                </div>
+                @* Çıkış normal form post ile yapılır; cookie'yi /cikis endpoint'i siler *@
+                <form method="post" action="/cikis">
+                    <AntiforgeryToken />
+                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Inherit"
+                               StartIcon="@Icons.Material.Filled.Logout">Çıkış</MudButton>
+                </form>
+            </Authorized>
+        </AuthorizeView>
     </MudAppBar>
 
     <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
         <MudNavMenu>
-            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Ana Sayfa</MudNavLink>
-            <MudNavLink Href="/derslerim" Icon="@Icons.Material.Filled.MenuBook">Derslerim</MudNavLink>
+            <AuthorizeView Roles="@RoleNames.Managers">
+                <MudNavLink Href="/yonetim" Icon="@Icons.Material.Filled.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@RoleNames.Instructors">
+                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Filled.MenuBook">Derslerim</MudNavLink>
+            </AuthorizeView>
         </MudNavMenu>
     </MudDrawer>
 
@@ -37,16 +56,6 @@
 
 @code {
     private bool _drawerOpen = true;
-
-    private readonly MudTheme _theme = new()
-    {
-        PaletteLight = new PaletteLight
-        {
-            Primary = "#1B2A4A",
-            Secondary = "#E8A317",
-            AppbarBackground = "#1B2A4A"
-        }
-    };
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 }

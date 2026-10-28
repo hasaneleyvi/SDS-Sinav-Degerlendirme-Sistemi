@@ -1,0 +1,14 @@
+@* Giriş ve şifre değiştirme için sade düzen (statik SSR, menü yok) *@
+@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="SdsTheme.Theme" />
+
+<div class="auth-page">
+    <MudPaper Elevation="3" Class="auth-card pa-8">
+        <div class="mb-6">
+            <MudText Typo="Typo.h5" Color="Color.Primary">Sınav Değerlendirme Sistemi</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Selçuk Üniversitesi Teknoloji Fakültesi</MudText>
+        </div>
+        @Body
+    </MudPaper>
+</div>

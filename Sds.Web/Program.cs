@@ -1,7 +1,12 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Sds.Web.Data;
 using Sds.Web.Components;
+using Sds.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +18,38 @@ builder.Services.AddMudServices();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// Cookie ile kimlik doğrulama (ASP.NET Identity kullanılmıyor)
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "Sds.Auth";
+        options.LoginPath = "/giris";
+        options.LogoutPath = "/cikis";
+        options.AccessDeniedPath = "/erisim-yok";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            // Şifresini değiştirmesi gereken kullanıcı "erişim yok" yerine şifre değiştirme sayfasına gider
+            var target = context.HttpContext.User.MustChangePassword() ? "/sifre-degistir" : context.RedirectUri;
+            context.Response.Redirect(target);
+            return Task.CompletedTask;
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    // [Authorize] olan her sayfa: giriş yapılmış olmalı ve zorunlu şifre değişimi bekliyor olmamalı
+    options.DefaultPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => !context.User.MustChangePassword())
+        .Build();
+});
+builder.Services.AddCascadingAuthenticationState();
+
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<CourseService>();
 
 var app = builder.Build();
 
@@ -29,10 +66,23 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// Çıkış: interaktif bileşen cookie silemediği için normal form post ile bu endpoint çağrılır
+// Antiforgery token'ı başka sitelerin kullanıcıyı habersizce çıkış yaptırmasını engeller
+app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery) =>
+{
+    if (!await antiforgery.IsRequestValidAsync(context))
+        return Results.BadRequest();
+
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return Results.LocalRedirect("/giris");
+});
 
 app.Run();

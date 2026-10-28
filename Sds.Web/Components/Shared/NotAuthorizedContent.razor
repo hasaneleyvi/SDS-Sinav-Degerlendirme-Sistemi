@@ -1,0 +1,18 @@
+@* Interaktif gezinmede yetkisiz durum: giriş yoksa /giris, şifre değişimi bekliyorsa /sifre-degistir, aksi halde uyarı *@
+@inject NavigationManager Navigation
+
+@if (User.Identity?.IsAuthenticated == true && !User.MustChangePassword())
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ClaimsPrincipal User { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        if (User.Identity?.IsAuthenticated != true || User.MustChangePassword())
+            Navigation.NavigateTo(User.GetStartUrl(), forceLoad: true);
+    }
+}

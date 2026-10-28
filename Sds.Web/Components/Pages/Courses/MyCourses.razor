@@ -1,7 +1,71 @@
 @page "/derslerim"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@inject CourseService CourseService
 
 <PageTitle>Derslerim - SDS</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">Derslerim</MudText>
+<MudText Typo="Typo.h4" Class="mb-1">Derslerim</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+    @(_isDepartmentHead
+        ? "Bölüm başkanı olarak aktif dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
+        : "Aktif dönemde verdiğiniz dersler.")
+</MudText>
 
-<MudAlert Severity="Severity.Info">Bu sayfa yakında hazır olacak.</MudAlert>
+@if (_courses is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_courses.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">
+        @(_isDepartmentHead ? "Aktif dönemde kayıtlı ders bulunmuyor." : "Aktif dönemde size atanmış ders bulunmuyor.")
+    </MudAlert>
+}
+else
+{
+    <MudGrid>
+        @foreach (var course in _courses)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <a href="@($"/dersler/{course.Id}")" class="course-link">
+                    <MudCard Elevation="2" Class="course-card">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.overline" Color="Color.Secondary">@course.Code</MudText>
+                                <MudText Typo="Typo.h6">@course.Name</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                @if (_isDepartmentHead && course.IsOwnCourse)
+                                {
+                                    <MudChip T="string" Color="Color.Secondary" Size="Size.Small"
+                                             Icon="@Icons.Material.Filled.Person">Sizin dersiniz</MudChip>
+                                }
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">Sınıf: @course.ClassLevel. sınıf</MudText>
+                            <MudText Typo="Typo.body2">Dönem: @course.TermName</MudText>
+                        </MudCardContent>
+                    </MudCard>
+                </a>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private List<CourseSummary>? _courses;
+    private bool _isDepartmentHead;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Kullanıcı bilgisi sunucudaki cookie'den gelir; istemci değiştiremez
+        var user = (await AuthState).User;
+        var role = user.GetRole();
+        _isDepartmentHead = role == UserRole.BolumBaskani;
+        _courses = await CourseService.GetActiveTermCoursesAsync(user.GetUserId(), role);
+    }
+}

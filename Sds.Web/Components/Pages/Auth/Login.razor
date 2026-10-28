@@ -1,0 +1,84 @@
+@page "/giris"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AuthLayout
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.Cookies
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+@* Statik SSR sayfa: form normal HTTP POST ile gönderilir, böylece cookie yazılabilir *@
+
+<PageTitle>Giriş - SDS</PageTitle>
+
+<MudText Typo="Typo.h6" Class="mb-4">Giriş Yap</MudText>
+
+@if (_errorMessage is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="LoginAsync" FormName="login">
+    <DataAnnotationsValidator />
+
+    <div class="auth-field">
+        <label for="email">E-posta</label>
+        <InputText id="email" type="email" class="auth-input" @bind-Value="Input.Email"
+                   autocomplete="username" placeholder="ornek@selcuk.edu.tr" />
+        <ValidationMessage For="() => Input.Email" />
+    </div>
+
+    <div class="auth-field">
+        <label for="password">Şifre</label>
+        <InputText id="password" type="password" class="auth-input" @bind-Value="Input.Password"
+                   autocomplete="current-password" />
+        <ValidationMessage For="() => Input.Password" />
+    </div>
+
+    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+               FullWidth="true" Size="Size.Large" Class="mt-2">Giriş Yap</MudButton>
+</EditForm>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private LoginInput Input { get; set; } = default!;
+
+    private string? _errorMessage;
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+
+        // Zaten giriş yapmış kullanıcı bu sayfayı açarsa doğru sayfasına gönderilir
+        if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
+            Navigation.NavigateTo(HttpContext.User.GetStartUrl());
+    }
+
+    private async Task LoginAsync()
+    {
+        var result = await AuthService.LoginAsync(Input.Email, Input.Password);
+        if (!result.Succeeded)
+        {
+            _errorMessage = result.ErrorMessage;
+            return;
+        }
+
+        var principal = UserClaims.CreatePrincipal(result.User!);
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        Navigation.NavigateTo(principal.GetStartUrl());
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "E-posta adresi zorunludur.")]
+        [EmailAddress(ErrorMessage = "Geçerli bir e-posta adresi girin.")]
+        public string Email { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Şifre zorunludur.")]
+        public string Password { get; set; } = string.Empty;
+    }
+}

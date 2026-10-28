@@ -1,0 +1,47 @@
+@page "/dersler/{Id:int}"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@inject CourseService CourseService
+
+<PageTitle>Ders - SDS</PageTitle>
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_result.Status == CourseAccessStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">Ders bulunamadı.</MudAlert>
+}
+else if (_result.Status == CourseAccessStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">Bu derse erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    var course = _result.Course!;
+    <MudText Typo="Typo.overline" Color="Color.Secondary">@course.Code</MudText>
+    <MudText Typo="Typo.h4" Class="mb-1">@course.Name</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        @course.ClassLevel. sınıf · @course.TermName
+    </MudText>
+    <MudAlert Severity="Severity.Info" Class="mb-4">Ders sayfası (sınavlar ve değerlendirmeler) yakında.</MudAlert>
+}
+
+<MudButton Href="/derslerim" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Derslerime dön</MudButton>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private CourseAccessResult? _result;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Yetki kontrolü sunucuda: öğretim üyesi URL'yi değiştirse bile başkasının dersini göremez
+        var user = (await AuthState).User;
+        _result = await CourseService.GetCourseForUserAsync(Id, user.GetUserId(), user.GetRole());
+    }
+}
