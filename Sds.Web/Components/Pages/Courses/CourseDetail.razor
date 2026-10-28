@@ -1,6 +1,9 @@
 @page "/dersler/{Id:int}"
 @attribute [Authorize(Roles = RoleNames.Instructors)]
 @inject CourseService CourseService
+@inject IExamService Exams
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
 
 <PageTitle>Ders - SDS</PageTitle>
 
@@ -24,7 +27,82 @@ else
     <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
         @course.ClassLevel. sınıf · @course.TermName
     </MudText>
-    <MudAlert Severity="Severity.Info" Class="mb-4">Ders sayfası (sınavlar ve değerlendirmeler) yakında.</MudAlert>
+
+    @if (_errorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    }
+
+    <MudGrid Class="mb-4">
+        @foreach (var type in new[] { ExamType.Vize, ExamType.Final, ExamType.Butunleme })
+        {
+            var exam = _exams.FirstOrDefault(e => e.ExamType == type);
+            <MudItem xs="12" sm="6" md="3">
+                <MudCard Elevation="2" Class="exam-card">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@ExamLabels.ExamTypeName(type)</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            @if (exam is not null)
+                            {
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Sınav menüsü">
+                                    @if (exam.Status == ExamStatus.Taslak)
+                                    {
+                                        <MudMenuItem Href="@($"/sinav/{exam.Id}/giris")">Girişe Devam Et</MudMenuItem>
+                                    }
+                                    else
+                                    {
+                                        <MudMenuItem Disabled="true">Yeni Sınav Girişi</MudMenuItem>
+                                    }
+                                    <MudMenuItem Disabled="true">Sınavı Düzenle (Yakında)</MudMenuItem>
+                                    <MudMenuItem Disabled="true">Analiz (Yakında)</MudMenuItem>
+                                </MudMenu>
+                            }
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (exam is null)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">Henüz sınav girilmedi</MudText>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                       OnClick="@(() => StartNewExamAsync(type))">Yeni Sınav Girişi</MudButton>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(exam.Status == ExamStatus.Taslak ? Color.Warning : Color.Success)">
+                                @ExamLabels.StatusName(exam.Status)
+                            </MudChip>
+                            <MudText Typo="Typo.body2" Class="mt-2">@ExamLabels.FormatName(exam.Format)</MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        }
+
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="@(TermEvaluationEnabled ? 2 : 0)" Outlined="@(!TermEvaluationEnabled)" Class="exam-card">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6" Color="@(TermEvaluationEnabled ? Color.Default : Color.Secondary)">Dönem Değerlendirme</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (TermEvaluationEnabled)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">Yakında</MudChip>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            En az iki sınav tamamlandığında açılır.
+                        </MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
 }
 
 <MudButton Href="/derslerim" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Derslerime dön</MudButton>
@@ -37,11 +115,48 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private CourseAccessResult? _result;
+    private List<ExamInfo> _exams = [];
+    private string? _errorMessage;
+
+    // Dönem değerlendirmesi en az iki tamamlanmış sınav gerektirir
+    private bool TermEvaluationEnabled => _exams.Count(e => e.Status == ExamStatus.Tamamlandi) >= 2;
 
     protected override async Task OnParametersSetAsync()
     {
         // Yetki kontrolü sunucuda: öğretim üyesi URL'yi değiştirse bile başkasının dersini göremez
         var user = (await AuthState).User;
         _result = await CourseService.GetCourseForUserAsync(Id, user.GetUserId(), user.GetRole());
+        if (_result.Status == CourseAccessStatus.Allowed)
+            _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
+    }
+
+    private async Task StartNewExamAsync(ExamType type)
+    {
+        _errorMessage = null;
+        var parameters = new DialogParameters<NewExamDialog>
+        {
+            { x => x.ExamTitle, ExamLabels.ExamTypeName(type) }
+        };
+        var dialog = await DialogService.ShowAsync<NewExamDialog>("Yeni Sınav Girişi", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled || dialogResult.Data is not ExamFormat format)
+            return;
+
+        var user = (await AuthState).User;
+        var result = await Exams.CreateExamAsync(Id, type, format, user.GetUserId(), user.GetRole());
+        switch (result.Status)
+        {
+            case CreateExamStatus.Created:
+                Navigation.NavigateTo($"/sinav/{result.Exam!.Id}/giris");
+                break;
+            case CreateExamStatus.AlreadyExists:
+                _errorMessage = $"Bu derste {ExamLabels.ExamTypeName(type)} sınavı zaten var.";
+                _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
+                break;
+            default:
+                _errorMessage = "Bu derse sınav ekleme yetkiniz yok.";
+                break;
+        }
     }
 }

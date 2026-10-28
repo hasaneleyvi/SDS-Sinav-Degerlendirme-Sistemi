@@ -91,6 +91,41 @@ namespace Sds.Web.Migrations
                     b.ToTable("CourseInstructors");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.Exam", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CurrentStep")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExamType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId", "ExamType")
+                        .IsUnique();
+
+                    b.ToTable("Exams");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -184,6 +219,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.Exam", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Course");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.AcademicTerm", b =>

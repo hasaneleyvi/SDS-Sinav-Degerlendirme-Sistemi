@@ -50,6 +50,7 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<CourseService>();
+builder.Services.AddScoped<IExamService, ExamService>();
 
 var app = builder.Build();
 

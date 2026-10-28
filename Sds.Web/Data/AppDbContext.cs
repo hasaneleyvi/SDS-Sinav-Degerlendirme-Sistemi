@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<Student> Students => Set<Student>();
+    public DbSet<Exam> Exams => Set<Exam>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +46,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Student>(e =>
         {
             e.HasIndex(x => x.StudentNumber).IsUnique();
+        });
+
+        modelBuilder.Entity<Exam>(e =>
+        {
+            // Bir derste aynı sınav türünden (Vize/Final/Bütünleme) yalnızca bir tane olabilir
+            e.HasIndex(x => new { x.CourseId, x.ExamType }).IsUnique();
+            e.Property(x => x.ExamType).HasConversion<string>();
+            e.Property(x => x.Format).HasConversion<string>();
+            e.Property(x => x.Status).HasConversion<string>();
+            e.HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -1,0 +1,65 @@
+@page "/sinav/{ExamId:int}/giris"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@inject IExamService Exams
+
+<PageTitle>Sınav Girişi - SDS</PageTitle>
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_result.Status == CourseAccessStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">Sınav bulunamadı.</MudAlert>
+}
+else if (_result.Status == CourseAccessStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">Bu sınava erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    var exam = _result.Exam!;
+    var course = _result.Course!;
+    var steps = exam.Format == ExamFormat.CoktanSecmeli ? _multipleChoiceSteps : _openEndedSteps;
+
+    <MudText Typo="Typo.overline" Color="Color.Secondary">@course.Code · @course.TermName</MudText>
+    <MudText Typo="Typo.h4" Class="mb-1">@course.Name</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        @ExamLabels.ExamTypeName(exam.ExamType) · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
+    </MudText>
+
+    <MudStepper NonLinear="true" Class="mb-4">
+        @foreach (var step in steps)
+        {
+            <MudStep Title="@step">
+                <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
+            </MudStep>
+        }
+    </MudStepper>
+}
+
+<MudButton Href="@(_result?.Exam is null ? "/derslerim" : $"/dersler/{_result.Exam.CourseId}")"
+           Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Derse dön</MudButton>
+
+@code {
+    [Parameter]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private static readonly string[] _multipleChoiceSteps =
+        ["Dosya Yükleme", "Cevap Anahtarı", "Veri Eşleştirme", "Not Düzenleme", "Öğrenme Çıktıları"];
+
+    private static readonly string[] _openEndedSteps =
+        ["Sınıf Listesi", "Soru Sayısı", "Not Yükleme", "Not Düzenleme", "Öğrenme Çıktıları"];
+
+    private ExamAccessResult? _result;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı sayfayı göremez
+        var user = (await AuthState).User;
+        _result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
+    }
+}
