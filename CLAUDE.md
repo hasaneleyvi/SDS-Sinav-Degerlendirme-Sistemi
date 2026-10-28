@@ -51,3 +51,15 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 
 ## Teknoloji notu
 Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
+
+## Demo Hesapları
+Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem: 2026-2027 Güz.
+
+| E-posta | Rol | Verdiği ders |
+|---|---|---|
+| dekan@selcuk.edu.tr | Admin (dekan) | — |
+| baskan@selcuk.edu.tr | BolumBaskani | Yazılım Mühendisliği (3301375) |
+| ogretim1@selcuk.edu.tr | OgretimUyesi | Ayrık Matematik (3301258) |
+| ogretim2@selcuk.edu.tr | OgretimUyesi | Veri Yapıları (3301262) |
+
+Öğrenciler: 40 sahte öğrenci, 233011001 – 233011040.

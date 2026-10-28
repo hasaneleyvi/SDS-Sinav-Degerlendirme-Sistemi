@@ -16,6 +16,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 var app = builder.Build();
 
+// Bekleyen migration'ları uygula ve boşsa deneme verilerini ekle
+await SeedData.InitializeAsync(app.Services);
+
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
