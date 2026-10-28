@@ -1,0 +1,165 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public class ExamFileService(
+    AppDbContext db,
+    IExamService examService,
+    IOptikParser optikParser,
+    IClassListReader classListReader) : IExamFileService
+{
+    public const long MaxFileSize = 5 * 1024 * 1024;
+
+    public async Task<ExamFileUploadResult> UploadAsync(
+        int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role)
+    {
+        // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı işlem yapamaz
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return Fail(MapStatus(access.Status));
+        if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
+            return Fail(ExamFileStatus.Invalid, "Dosya yükleme sadece çoktan seçmeli sınavlar içindir.");
+
+        var errors = new List<string>();
+        if (!HasExtension(optik.FileName, ".txt"))
+            errors.Add($"{optik.FileName}: Optik dosyası .txt olmalıdır.");
+        if (classLists.Count == 0)
+            errors.Add("En az bir sınıf listesi dosyası seçilmelidir.");
+        foreach (var file in classLists.Where(f => !HasExtension(f.FileName, ".xlsx")))
+            errors.Add($"{file.FileName}: Sınıf listesi .xlsx olmalıdır.");
+
+        var optikBuffer = await ReadLimitedAsync(optik, errors);
+        var listBuffers = new List<MemoryStream>();
+        foreach (var file in classLists)
+        {
+            var buffer = await ReadLimitedAsync(file, errors);
+            if (buffer != null) listBuffers.Add(buffer);
+        }
+        if (errors.Count > 0 || optikBuffer is null)
+            return Fail(ExamFileStatus.Invalid, errors.ToArray());
+
+        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+        if (setting is null)
+            return Fail(ExamFileStatus.Invalid, "Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin.");
+
+        var optikResult = optikParser.Parse(optikBuffer, setting);
+        var listResult = classListReader.Read(listBuffers);
+
+        if (optikResult.Records.Count == 0)
+            errors.Add("Optik dosyasında okunabilir öğrenci satırı bulunamadı.");
+        errors.AddRange(listResult.Errors);
+        if (listResult.Students.Count == 0 && listResult.Errors.Count == 0)
+            errors.Add("Sınıf listesinde öğrenci bulunamadı.");
+        if (errors.Count > 0)
+            return Fail(ExamFileStatus.Invalid, errors.ToArray());
+
+        var answerLength = AnswerLength(setting);
+
+        // Önceki yükleme ve anahtar silinir, yenisi tek işlemde yazılır
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.OptikRecords.Where(r => r.ExamId == examId).ExecuteDeleteAsync();
+        await db.ClassListEntries.Where(c => c.ExamId == examId).ExecuteDeleteAsync();
+        await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();
+
+        foreach (var key in optikResult.KeyLines)
+        {
+            db.OptikRecords.Add(new OptikRecord
+            {
+                ExamId = examId,
+                LineNumber = key.LineNumber,
+                Booklet = key.Booklet ?? string.Empty,
+                Answers = key.Answers.PadRight(answerLength),
+                IsKeyLine = true
+            });
+        }
+        foreach (var record in optikResult.Records)
+        {
+            db.OptikRecords.Add(new OptikRecord
+            {
+                ExamId = examId,
+                LineNumber = record.LineNumber,
+                StudentNoRaw = record.StudentNoRaw.Trim(),
+                Name = record.Name,
+                Booklet = record.Booklet ?? string.Empty,
+                Answers = new string(record.Answers.Select(a => a ?? ' ').ToArray())
+            });
+        }
+        foreach (var student in listResult.Students)
+        {
+            db.ClassListEntries.Add(new ClassListEntry
+            {
+                ExamId = examId,
+                StudentNumber = student.StudentNumber,
+                FullName = student.FullName
+            });
+        }
+
+        // Dosyalar değişti: eski cevap anahtarı geçersiz, sihirbaz 1. adımda kalır
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        exam.KeyBookletsSaved = string.Empty;
+        exam.QuestionCount = answerLength;
+        if (exam.CurrentStep > 1) exam.CurrentStep = 1;
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return new ExamFileUploadResult
+        {
+            Status = ExamFileStatus.Ok,
+            OptikRecordCount = optikResult.Records.Count,
+            KeyLineCount = optikResult.KeyLines.Count,
+            StudentCount = listResult.Students.Count,
+            Warnings = [.. optikResult.Warnings, .. listResult.Warnings]
+        };
+    }
+
+    public async Task<ExamFileSummary> GetSummaryAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new ExamFileSummary(MapStatus(access.Status), 0, 0, 0);
+
+        var keyLines = await db.OptikRecords.CountAsync(r => r.ExamId == examId && r.IsKeyLine);
+        var records = await db.OptikRecords.CountAsync(r => r.ExamId == examId && !r.IsKeyLine);
+        var students = await db.ClassListEntries.CountAsync(c => c.ExamId == examId);
+        return new ExamFileSummary(ExamFileStatus.Ok, records, keyLines, students);
+    }
+
+    /// <summary>Optik form ayarından soru sayısı (cevap alanı - varsa kitapçık karakteri).</summary>
+    public static int AnswerLength(OptikFormSetting s) =>
+        s.AnswersLength - (s.BookletInFirstChar ? 1 : 0);
+
+    internal static ExamFileStatus MapStatus(CourseAccessStatus status) => status switch
+    {
+        CourseAccessStatus.NotFound => ExamFileStatus.NotFound,
+        CourseAccessStatus.Forbidden => ExamFileStatus.Forbidden,
+        _ => ExamFileStatus.Ok
+    };
+
+    private static ExamFileUploadResult Fail(ExamFileStatus status, params string[] errors) =>
+        new() { Status = status, Errors = [.. errors] };
+
+    private static bool HasExtension(string fileName, string extension) =>
+        fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+
+    // En fazla MaxFileSize bayt okur; fazlası hata
+    private static async Task<MemoryStream?> ReadLimitedAsync(ExamUploadFile file, List<string> errors)
+    {
+        var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await file.Content.ReadAsync(chunk)) > 0)
+        {
+            if (buffer.Length + read > MaxFileSize)
+            {
+                errors.Add($"{file.FileName}: Dosya en fazla 5 MB olabilir.");
+                return null;
+            }
+            buffer.Write(chunk, 0, read);
+        }
+        buffer.Position = 0;
+        return buffer;
+    }
+}

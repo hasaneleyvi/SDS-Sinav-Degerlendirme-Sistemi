@@ -1,0 +1,44 @@
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public record AnswerKeySettings(decimal MaxScore, int BookletCount, bool DynamicScoring, bool AllowMultipleCorrect);
+
+public record AnswerKeyQuestion(int QuestionNo, string CorrectAnswers, decimal Points);
+
+/// <summary>"Optikten seç" listesindeki bir satır.</summary>
+public record OptikLineOption(int LineNumber, bool IsKeyLine, string Label, string Booklet, string Answers);
+
+public class AnswerKeyState
+{
+    public ExamFileStatus Status { get; init; }
+    public AnswerKeySettings Settings { get; init; } = new(100, 1, true, false);
+    /// <summary>Optik form ayarından türetilen soru sayısı.</summary>
+    public int QuestionCount { get; init; }
+    public List<string> SavedBooklets { get; init; } = [];
+    public Dictionary<string, List<AnswerKeyQuestion>> Keys { get; init; } = [];
+    public List<OptikLineOption> OptikLines { get; init; } = [];
+}
+
+public class SaveBookletResult
+{
+    public ExamFileStatus Status { get; init; }
+    public List<string> Errors { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
+public interface IAnswerKeyService
+{
+    Task<AnswerKeyState> GetStateAsync(int examId, int userId, UserRole role);
+
+    /// <summary>
+    /// Bir kitapçığın anahtarını kaydeder. answers: soru sırasıyla doğru şıklar ("C", "AC").
+    /// points: DynamicScoring kapalıyken kullanıcının puanları; açıkken yok sayılır.
+    /// </summary>
+    Task<SaveBookletResult> SaveBookletAsync(
+        int examId, AnswerKeySettings settings, string booklet,
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role);
+
+    /// <summary>Tüm kitapçık anahtarlarını siler.</summary>
+    Task<SaveBookletResult> ResetAsync(int examId, int userId, UserRole role);
+}

@@ -21,4 +21,6 @@ public interface IExamService
     Task<List<ExamInfo>> GetExamsAsync(int courseId, int userId, UserRole role);
     Task<CreateExamResult> CreateExamAsync(int courseId, ExamType examType, ExamFormat format, int userId, UserRole role);
     Task<ExamAccessResult> GetExamForUserAsync(int examId, int userId, UserRole role);
+    /// <summary>Sihirbazda kalınan adımı (1-5) kaydeder; yetkisi yoksa false döner.</summary>
+    Task<bool> SaveCurrentStepAsync(int examId, int step, int userId, UserRole role);
 }

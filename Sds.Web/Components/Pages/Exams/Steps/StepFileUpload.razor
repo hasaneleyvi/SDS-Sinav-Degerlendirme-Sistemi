@@ -1,0 +1,181 @@
+@inject IExamFileService ExamFiles
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+    Optik formatı yönetici ayarlarına göre okunur.
+</MudText>
+
+<MudExpansionPanels Class="mb-4" Elevation="0">
+    <MudExpansionPanel Text="Sınıf Listesi Formatı Nasıl Olmalı?">
+        <MudText Typo="Typo.body2">
+            Sınıf listesi OBİS'ten indirilen <code>.xlsx</code> dosyası olmalıdır. Dosyada şu iki sütun bulunmalıdır:
+            <code>OGRENCINO</code> ve <code>ADSOYAD</code> (büyük/küçük harf fark etmez).
+            İki şube varsa birden fazla dosya seçerek birleştirebilirsiniz.
+        </MudText>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@if (_summary is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_summary.HasFiles && !_replacing)
+{
+    <MudAlert Severity="Severity.Success" Class="mb-3">
+        Dosyalar yüklendi: @_summary.OptikRecordCount optik kaydı (@_summary.KeyLineCount cevap anahtarı satırı),
+        sınıf listesinde @_summary.StudentCount öğrenci.
+    </MudAlert>
+    @if (_result is not null && _result.Warnings.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            <MudText Typo="Typo.subtitle2">Uyarılar (@_result.Warnings.Count)</MudText>
+            <ul class="my-1 pl-4">
+                @foreach (var warning in _result.Warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        </MudAlert>
+    }
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Dosyaları Değiştir</MudButton>
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Optik dosyası (.txt)</MudText>
+            <MudFileUpload T="IBrowserFile" Accept=".txt" FilesChanged="OnOptikSelected">
+                <CustomContent Context="upload">
+                    <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">
+                        Optik Dosyası Seç
+                    </MudButton>
+                </CustomContent>
+            </MudFileUpload>
+            <MudText Typo="Typo.body2" Class="mt-2">
+                @(_optik is null ? "Dosya seçilmedi" : _optik.Name) · @(_optik is null ? 0 : 1) dosya
+            </MudText>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Sınıf listesi (.xlsx, bir veya daha fazla)</MudText>
+            <MudFileUpload T="IReadOnlyList<IBrowserFile>" Accept=".xlsx" MaximumFileCount="10" FilesChanged="OnListsSelected">
+                <CustomContent Context="upload">
+                    <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">
+                        Sınıf Listesi Seç
+                    </MudButton>
+                </CustomContent>
+            </MudFileUpload>
+            <MudText Typo="Typo.body2" Class="mt-2">
+                @(_lists.Count == 0 ? "Dosya seçilmedi" : string.Join(", ", _lists.Select(f => f.Name))) · @_lists.Count dosya
+            </MudText>
+        </MudItem>
+    </MudGrid>
+
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-3">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" Color="Color.Success" Class="mt-4"
+               Disabled="@(_optik is null || _lists.Count == 0 || _busy)" OnClick="UploadAsync">
+        @(_busy ? "Yükleniyor..." : "Yükle")
+    </MudButton>
+    @if (_replacing)
+    {
+        <MudButton Variant="Variant.Text" Class="mt-4 ml-2" OnClick="CancelReplace">Vazgeç</MudButton>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [Parameter]
+    public EventCallback OnFilesChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ExamFileSummary? _summary;
+    private ExamFileUploadResult? _result;
+    private IBrowserFile? _optik;
+    private List<IBrowserFile> _lists = [];
+    private List<string> _errors = [];
+    private bool _replacing;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
+    }
+
+    private void OnOptikSelected(IBrowserFile? file) => _optik = file;
+
+    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
+
+    private void StartReplace()
+    {
+        _replacing = true;
+        _optik = null;
+        _lists = [];
+        _errors = [];
+    }
+
+    private void CancelReplace() => _replacing = false;
+
+    private async Task UploadAsync()
+    {
+        if (_optik is null || _lists.Count == 0)
+            return;
+
+        _busy = true;
+        _errors = [];
+        var user = (await AuthState).User;
+        var opened = new List<Stream>();
+        try
+        {
+            // Tarayıcı akışı 5 MB'tan büyükse okurken IOException atar (+1: sınırı sunucu servisinde de kontrol ediyoruz)
+            const long limit = ExamFileService.MaxFileSize + 1;
+            var optikStream = _optik.OpenReadStream(limit);
+            opened.Add(optikStream);
+            var listFiles = new List<ExamUploadFile>();
+            foreach (var file in _lists)
+            {
+                var stream = file.OpenReadStream(limit);
+                opened.Add(stream);
+                listFiles.Add(new ExamUploadFile(file.Name, stream));
+            }
+
+            _result = await ExamFiles.UploadAsync(
+                ExamId, new ExamUploadFile(_optik.Name, optikStream), listFiles, user.GetUserId(), user.GetRole());
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 5 MB sınırını aşıyor."];
+            return;
+        }
+        finally
+        {
+            foreach (var stream in opened) await stream.DisposeAsync();
+            _busy = false;
+        }
+
+        if (_result.Status != ExamFileStatus.Ok)
+        {
+            _errors = _result.Errors.Count > 0
+                ? _result.Errors
+                : ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+            return;
+        }
+
+        _summary = new ExamFileSummary(ExamFileStatus.Ok, _result.OptikRecordCount, _result.KeyLineCount, _result.StudentCount);
+        _replacing = false;
+        Snackbar.Add("Dosyalar yüklendi", Severity.Success);
+        await OnFilesChanged.InvokeAsync();
+    }
+}

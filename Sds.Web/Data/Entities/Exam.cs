@@ -28,5 +28,12 @@ public class Exam
     public ExamFormat Format { get; set; }
     public ExamStatus Status { get; set; } = ExamStatus.Taslak;
     public int CurrentStep { get; set; } = 1;
+    public decimal MaxScore { get; set; } = 100;
+    public int BookletCount { get; set; } = 1;
+    public int QuestionCount { get; set; }
+    public bool DynamicScoring { get; set; } = true;
+    public bool AllowMultipleCorrect { get; set; }
+    /// <summary>Cevap anahtarı kaydedilmiş kitapçıklar, örn. "A,B".</summary>
+    public string KeyBookletsSaved { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

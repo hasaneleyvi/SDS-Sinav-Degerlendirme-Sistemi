@@ -53,6 +53,8 @@ builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IExamService, ExamService>();
 builder.Services.AddScoped<IOptikParser, OptikParser>();
 builder.Services.AddScoped<IClassListReader, ClassListReader>();
+builder.Services.AddScoped<IExamFileService, ExamFileService>();
+builder.Services.AddScoped<IAnswerKeyService, AnswerKeyService>();
 
 var app = builder.Build();
 

@@ -60,5 +60,17 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         return new ExamAccessResult(CourseAccessStatus.Allowed, ToInfo(exam), access.Course);
     }
 
+    public async Task<bool> SaveCurrentStepAsync(int examId, int step, int userId, UserRole role)
+    {
+        var access = await GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return false;
+
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        exam.CurrentStep = Math.Clamp(step, 1, 5);
+        await db.SaveChangesAsync();
+        return true;
+    }
+
     private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep);
 }

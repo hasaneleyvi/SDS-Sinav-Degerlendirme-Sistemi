@@ -1,0 +1,280 @@
+@inject IAnswerKeyService AnswerKeys
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_state.Status != ExamFileStatus.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok veya sınav bulunamadı.</MudAlert>
+}
+else
+{
+    var settingsLocked = _state.SavedBooklets.Count > 0;
+    var dynamicPoints = AnswerKeyService.DistributePoints(_maxScore, _state.QuestionCount);
+
+    <MudGrid Class="mb-2">
+        <MudItem xs="12" sm="4">
+            <MudNumericField T="decimal" @bind-Value="_maxScore" Label="Maksimum Puan" Min="1" Max="1000"
+                             Variant="Variant.Outlined" Disabled="settingsLocked" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudNumericField T="int" Value="_bookletCount" ValueChanged="OnBookletCountChanged" Label="Kitapçık Sayısı (1-4)"
+                             Min="1" Max="4" Variant="Variant.Outlined" Disabled="settingsLocked" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudTextField T="int" Value="_state.QuestionCount" Label="Soru Sayısı (optik ayarından)"
+                          Variant="Variant.Outlined" ReadOnly="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudCheckBox T="bool" @bind-Value="_dynamic" Label="Puanları Dinamik Dağıt" Disabled="settingsLocked" />
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudCheckBox T="bool" @bind-Value="_multiple" Label="Birden fazla şıkkı doğru kabul et" Disabled="settingsLocked" />
+        </MudItem>
+    </MudGrid>
+
+    @if (settingsLocked)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+            Kaydedilmiş kitapçık olduğu için ayarlar kilitli. Değiştirmek için "Sıfırla" kullanın.
+        </MudText>
+    }
+
+    @foreach (var letter in Letters)
+    {
+        var booklet = _booklets[letter];
+        <MudPaper Outlined="true" Class="pa-3 mb-3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                <MudText Typo="Typo.h6">Kitapçık @letter</MudText>
+                @if (booklet.Locked)
+                {
+                    <MudChip T="string" Color="Color.Success" Size="Size.Small" Icon="@Icons.Material.Filled.Lock">Kaydedildi</MudChip>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="() => booklet.Locked = false">Düzenle</MudButton>
+                }
+            </MudStack>
+
+            @if (booklet.Locked)
+            {
+                <MudText Typo="Typo.body2" Style="font-family: monospace; word-break: break-all;">
+                    @string.Join(" ", booklet.Answers.Select((a, i) => $"{i + 1}:{a}"))
+                </MudText>
+            }
+            else
+            {
+                <MudRadioGroup T="string" @bind-Value="booklet.Mode">
+                    <MudRadio T="string" Value="@("optik")">Optikten seç</MudRadio>
+                    <MudRadio T="string" Value="@("manuel")">Manuel giriş</MudRadio>
+                </MudRadioGroup>
+
+                @if (booklet.Mode == "optik")
+                {
+                    <MudSelect T="int" Value="booklet.SelectedLine" ValueChanged="line => ApplyOptikLine(booklet, line)"
+                               Label="Optik satırı" Variant="Variant.Outlined" Class="mb-2">
+                        @foreach (var option in _state.OptikLines)
+                        {
+                            <MudSelectItem T="int" Value="option.LineNumber">@option.Label</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+
+                <div style="overflow-x: auto;">
+                    @for (var q = 0; q < _state.QuestionCount; q++)
+                    {
+                        var index = q;
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
+                            <MudText Style="width: 2.5rem;">@(index + 1).</MudText>
+                            @foreach (var choice in Choices)
+                            {
+                                var selected = booklet.Answers[index].Contains(choice);
+                                <MudButton Size="Size.Small" Color="Color.Primary" Style="min-width: 2.5rem;"
+                                           Variant="@(selected ? Variant.Filled : Variant.Outlined)"
+                                           OnClick="() => Toggle(booklet, index, choice)">@choice</MudButton>
+                            }
+                            @if (_dynamic)
+                            {
+                                <MudText Typo="Typo.caption" Class="ml-2">@dynamicPoints[index] puan</MudText>
+                            }
+                            else
+                            {
+                                <MudNumericField T="decimal" @bind-Value="booklet.Points[index]" Min="0" Margin="Margin.Dense"
+                                                 Variant="Variant.Outlined" Label="Puan" Style="width: 7rem;" />
+                            }
+                        </MudStack>
+                    }
+                </div>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
+                           Disabled="_busy" OnClick="() => SaveAsync(letter)">Kitapçığı Kaydet</MudButton>
+            }
+        </MudPaper>
+    }
+
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ResetAsync" Disabled="_busy">Sıfırla</MudButton>
+}
+
+@code {
+    private static readonly string[] Choices = ["A", "B", "C", "D", "E"];
+
+    private sealed class BookletEdit
+    {
+        public string Mode { get; set; } = "manuel";
+        public int SelectedLine { get; set; }
+        public bool Locked { get; set; }
+        public string[] Answers { get; set; } = [];
+        public decimal[] Points { get; set; } = [];
+    }
+
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>Tüm kitapçıklar kaydedildi mi (true) / değil (false).</summary>
+    [Parameter]
+    public EventCallback<bool> OnKeyReadyChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private AnswerKeyState? _state;
+    private readonly Dictionary<string, BookletEdit> _booklets = [];
+    private List<string> _errors = [];
+    private decimal _maxScore = 100;
+    private int _bookletCount = 1;
+    private bool _dynamic = true;
+    private bool _multiple;
+    private bool _busy;
+
+    private IEnumerable<string> Letters => "ABCD".Take(_bookletCount).Select(c => c.ToString());
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await AnswerKeys.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+        if (_state.Status != ExamFileStatus.Ok)
+            return;
+
+        _maxScore = _state.Settings.MaxScore;
+        _bookletCount = _state.Settings.BookletCount;
+        _dynamic = _state.Settings.DynamicScoring;
+        _multiple = _state.Settings.AllowMultipleCorrect;
+        _booklets.Clear();
+        BuildBooklets();
+        await OnKeyReadyChanged.InvokeAsync(IsKeyReady());
+    }
+
+    // Her kitapçık için düzenleme durumunu hazırla
+    private void BuildBooklets()
+    {
+        var keyLines = _state!.OptikLines.Where(l => l.IsKeyLine).ToList();
+        for (var i = 0; i < 4; i++)
+        {
+            var letter = "ABCD"[i].ToString();
+            var edit = new BookletEdit
+            {
+                Answers = Enumerable.Repeat(string.Empty, _state.QuestionCount).ToArray(),
+                Points = AnswerKeyService.DistributePoints(_maxScore, _state.QuestionCount).ToArray()
+            };
+
+            if (_state.Keys.TryGetValue(letter, out var saved))
+            {
+                edit.Locked = true;
+                foreach (var q in saved.Where(q => q.QuestionNo <= edit.Answers.Length))
+                {
+                    edit.Answers[q.QuestionNo - 1] = q.CorrectAnswers;
+                    edit.Points[q.QuestionNo - 1] = q.Points;
+                }
+            }
+            else if (i < keyLines.Count)
+            {
+                // İlk iki anahtar satırı A ve B anahtarı olarak önerilir
+                edit.Mode = "optik";
+                ApplyOptikLine(edit, keyLines[i].LineNumber);
+            }
+            _booklets[letter] = edit;
+        }
+    }
+
+    private void ApplyOptikLine(BookletEdit edit, int lineNumber)
+    {
+        edit.SelectedLine = lineNumber;
+        var line = _state!.OptikLines.FirstOrDefault(l => l.LineNumber == lineNumber);
+        if (line is null) return;
+        for (var q = 0; q < edit.Answers.Length; q++)
+        {
+            var c = q < line.Answers.Length ? line.Answers[q] : ' ';
+            edit.Answers[q] = c == ' ' ? string.Empty : c.ToString();
+        }
+    }
+
+    private void Toggle(BookletEdit edit, int index, string choice)
+    {
+        var current = edit.Answers[index];
+        if (!_multiple)
+            edit.Answers[index] = current == choice ? string.Empty : choice;
+        else
+            edit.Answers[index] = current.Contains(choice)
+                ? current.Replace(choice, string.Empty)
+                : string.Concat(current, choice);
+    }
+
+    private void OnBookletCountChanged(int value) => _bookletCount = Math.Clamp(value, 1, 4);
+
+    private bool IsKeyReady() =>
+        _state is { Status: ExamFileStatus.Ok } &&
+        Letters.All(l => _state.SavedBooklets.Contains(l));
+
+    private async Task SaveAsync(string letter)
+    {
+        _busy = true;
+        _errors = [];
+        var edit = _booklets[letter];
+        var user = (await AuthState).User;
+        var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple);
+        var result = await AnswerKeys.SaveBookletAsync(
+            ExamId, settings, letter, edit.Answers, _dynamic ? null : edit.Points, user.GetUserId(), user.GetRole());
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Kayıt yapılamadı: sınava erişim yetkiniz yok."];
+            return;
+        }
+
+        Snackbar.Add($"Kitapçık {letter} kaydedildi", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "Cevap anahtarını sıfırla",
+            "Kaydedilmiş tüm kitapçık anahtarları silinecek. Emin misiniz?",
+            yesText: "Sıfırla", cancelText: "Vazgeç");
+        if (confirmed != true) return;
+
+        _errors = [];
+        var user = (await AuthState).User;
+        var result = await AnswerKeys.ResetAsync(ExamId, user.GetUserId(), user.GetRole());
+        if (!result.Ok)
+        {
+            _errors = ["Sıfırlama yapılamadı: sınava erişim yetkiniz yok."];
+            return;
+        }
+        await LoadAsync();
+    }
+}

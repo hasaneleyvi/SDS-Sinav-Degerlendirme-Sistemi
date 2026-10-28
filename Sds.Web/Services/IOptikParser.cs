@@ -6,7 +6,7 @@ namespace Sds.Web.Services;
 public record OptikKeyLine(int LineNumber, string? Booklet, string Answers);
 
 /// <summary>Bir öğrencinin optik kaydı. Boş cevap = null.</summary>
-public record OptikRecord(
+public record OptikParsedRecord(
     int LineNumber,
     string StudentNoRaw,
     string Name,
@@ -17,7 +17,7 @@ public record OptikRecord(
 public class OptikParseResult
 {
     public List<OptikKeyLine> KeyLines { get; } = [];
-    public List<OptikRecord> Records { get; } = [];
+    public List<OptikParsedRecord> Records { get; } = [];
     public List<string> Warnings { get; } = [];
 }
 

@@ -59,7 +59,7 @@ public class OptikParser : IOptikParser
             if (!seenNumbers.Add(number))
                 result.Warnings.Add($"Satır {lineNumber}: {number} numarası dosyada birden fazla kez geçiyor.");
 
-            result.Records.Add(new OptikRecord(lineNumber, studentNo, name, booklet, answers, line));
+            result.Records.Add(new OptikParsedRecord(lineNumber, studentNo, name, booklet, answers, line));
         }
 
         return result;

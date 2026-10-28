@@ -11,6 +11,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CourseInstructor> CourseInstructors => Set<CourseInstructor>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<Exam> Exams => Set<Exam>();
+    public DbSet<OptikRecord> OptikRecords => Set<OptikRecord>();
+    public DbSet<ClassListEntry> ClassListEntries => Set<ClassListEntry>();
+    public DbSet<AnswerKeyItem> AnswerKeyItems => Set<AnswerKeyItem>();
     public DbSet<OptikFormSetting> OptikFormSettings => Set<OptikFormSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -60,6 +63,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany()
                 .HasForeignKey(x => x.CourseId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Sınav silinirse ona bağlı dosya ve anahtar kayıtları da silinir
+        modelBuilder.Entity<OptikRecord>(e =>
+        {
+            e.HasIndex(x => x.ExamId);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ClassListEntry>(e =>
+        {
+            e.HasIndex(x => x.ExamId);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AnswerKeyItem>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.Booklet, x.QuestionNo }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -1,0 +1,190 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnswerKeyService
+{
+    public const int MaxBooklets = 4;
+    private const string Choices = "ABCDE";
+
+    /// <summary>
+    /// Puanı sorulara eşit dağıtır. Tam bölünmezse (2 ondalığa yuvarlanmış pay)
+    /// kalan son soruya eklenir; toplam her zaman tam maxScore olur.
+    /// </summary>
+    public static List<decimal> DistributePoints(decimal maxScore, int questionCount)
+    {
+        if (questionCount <= 0) return [];
+        var each = Math.Floor(maxScore / questionCount * 100m) / 100m;
+        var points = Enumerable.Repeat(each, questionCount).ToList();
+        points[^1] = maxScore - each * (questionCount - 1);
+        return points;
+    }
+
+    public async Task<AnswerKeyState> GetStateAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new AnswerKeyState { Status = ExamFileService.MapStatus(access.Status) };
+
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+        var questionCount = setting is null ? 0 : ExamFileService.AnswerLength(setting);
+
+        var items = await db.AnswerKeyItems.AsNoTracking()
+            .Where(k => k.ExamId == examId)
+            .OrderBy(k => k.Booklet).ThenBy(k => k.QuestionNo)
+            .ToListAsync();
+        var keys = items
+            .GroupBy(k => k.Booklet)
+            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+
+        var lines = await db.OptikRecords.AsNoTracking()
+            .Where(r => r.ExamId == examId)
+            .OrderBy(r => r.LineNumber)
+            .ToListAsync();
+
+        return new AnswerKeyState
+        {
+            Status = ExamFileStatus.Ok,
+            Settings = new AnswerKeySettings(exam.MaxScore, exam.BookletCount, exam.DynamicScoring, exam.AllowMultipleCorrect),
+            QuestionCount = questionCount,
+            SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
+            Keys = keys,
+            OptikLines = lines.Select(ToOption).ToList()
+        };
+    }
+
+    public async Task<SaveBookletResult> SaveBookletAsync(
+        int examId, AnswerKeySettings settings, string booklet,
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
+        if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
+            return Invalid("Cevap anahtarı sadece çoktan seçmeli sınavlar içindir.");
+
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+        if (setting is null)
+            return Invalid("Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin.");
+        var questionCount = ExamFileService.AnswerLength(setting);
+
+        var errors = Validate(settings, booklet, answers, points, questionCount);
+        var saved = SplitSaved(exam.KeyBookletsSaved);
+
+        // Kitapçık kaydedildikten sonra ayarlar değişirse eski anahtarlar tutarsız olur
+        var settingsChanged = exam.MaxScore != settings.MaxScore || exam.BookletCount != settings.BookletCount
+            || exam.DynamicScoring != settings.DynamicScoring || exam.AllowMultipleCorrect != settings.AllowMultipleCorrect;
+        if (saved.Count > 0 && settingsChanged)
+            errors.Add("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
+        if (errors.Count > 0)
+            return Invalid([.. errors]);
+
+        var finalPoints = settings.DynamicScoring
+            ? DistributePoints(settings.MaxScore, questionCount)
+            : points!.ToList();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.AnswerKeyItems.Where(k => k.ExamId == examId && k.Booklet == booklet).ExecuteDeleteAsync();
+        for (var i = 0; i < questionCount; i++)
+        {
+            db.AnswerKeyItems.Add(new AnswerKeyItem
+            {
+                ExamId = examId,
+                Booklet = booklet,
+                QuestionNo = i + 1,
+                CorrectAnswers = NormalizeAnswer(answers[i]),
+                Points = finalPoints[i]
+            });
+        }
+
+        if (!saved.Contains(booklet)) saved.Add(booklet);
+        exam.MaxScore = settings.MaxScore;
+        exam.BookletCount = settings.BookletCount;
+        exam.DynamicScoring = settings.DynamicScoring;
+        exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
+        exam.QuestionCount = questionCount;
+        exam.KeyBookletsSaved = string.Join(",", saved.OrderBy(b => b));
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new SaveBookletResult { Status = ExamFileStatus.Ok };
+    }
+
+    public async Task<SaveBookletResult> ResetAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        exam.KeyBookletsSaved = string.Empty;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new SaveBookletResult { Status = ExamFileStatus.Ok };
+    }
+
+    private static List<string> Validate(
+        AnswerKeySettings settings, string booklet, IReadOnlyList<string> answers,
+        IReadOnlyList<decimal>? points, int questionCount)
+    {
+        var errors = new List<string>();
+        if (settings.MaxScore <= 0)
+            errors.Add("Maksimum puan 0'dan büyük olmalıdır.");
+        if (settings.BookletCount is < 1 or > MaxBooklets)
+            errors.Add($"Kitapçık sayısı 1 ile {MaxBooklets} arasında olmalıdır.");
+        else if (booklet.Length != 1 || booklet[0] < 'A' || booklet[0] >= 'A' + settings.BookletCount)
+            errors.Add($"Geçersiz kitapçık: {booklet}.");
+        if (questionCount <= 0)
+            errors.Add("Soru sayısı belirlenemedi.");
+        if (answers.Count != questionCount)
+            errors.Add($"Cevap sayısı {questionCount} olmalıdır ({answers.Count} girildi).");
+
+        for (var i = 0; i < answers.Count; i++)
+        {
+            var normalized = NormalizeAnswer(answers[i]);
+            if (normalized.Length == 0)
+                errors.Add($"Soru {i + 1}: Doğru şık seçilmemiş.");
+            else if (normalized.Any(c => !Choices.Contains(c)))
+                errors.Add($"Soru {i + 1}: Şıklar A-E arasında olmalıdır.");
+            else if (normalized.Length > 1 && !settings.AllowMultipleCorrect)
+                errors.Add($"Soru {i + 1}: Birden fazla doğru şık için seçeneği açın.");
+        }
+
+        if (!settings.DynamicScoring && errors.Count == 0)
+        {
+            if (points is null || points.Count != questionCount)
+                errors.Add("Her soru için puan girilmelidir.");
+            else if (points.Any(p => p < 0))
+                errors.Add("Soru puanı negatif olamaz.");
+            else if (points.Sum() != settings.MaxScore)
+                errors.Add($"Soru puanları toplamı ({points.Sum()}) maksimum puana ({settings.MaxScore}) eşit olmalıdır.");
+        }
+
+        return errors;
+    }
+
+    // "ca" -> "AC": büyük harf, tekrarsız, sıralı
+    private static string NormalizeAnswer(string answer) =>
+        new string((answer ?? string.Empty).ToUpperInvariant().Where(c => !char.IsWhiteSpace(c)).Distinct().OrderBy(c => c).ToArray());
+
+    private static List<string> SplitSaved(string saved) =>
+        saved.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    private static OptikLineOption ToOption(OptikRecord r)
+    {
+        var booklet = string.IsNullOrEmpty(r.Booklet) ? "-" : r.Booklet;
+        var label = r.IsKeyLine
+            ? $"Satır {r.LineNumber} · Cevap anahtarı ({booklet})"
+            : $"Satır {r.LineNumber} · {r.StudentNoRaw} {r.Name} ({booklet})";
+        return new OptikLineOption(r.LineNumber, r.IsKeyLine, label, r.Booklet, r.Answers);
+    }
+
+    private static SaveBookletResult Invalid(params string[] errors) =>
+        new() { Status = ExamFileStatus.Invalid, Errors = [.. errors] };
+}

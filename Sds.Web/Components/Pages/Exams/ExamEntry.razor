@@ -1,6 +1,9 @@
 @page "/sinav/{ExamId:int}/giris"
 @attribute [Authorize(Roles = RoleNames.Instructors)]
+@using Sds.Web.Components.Pages.Exams.Steps
 @inject IExamService Exams
+@inject IExamFileService ExamFiles
+@inject IAnswerKeyService AnswerKeys
 
 <PageTitle>Sınav Girişi - SDS</PageTitle>
 
@@ -28,14 +31,41 @@ else
         @ExamLabels.ExamTypeName(exam.ExamType) · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
     </MudText>
 
-    <MudStepper NonLinear="true" Class="mb-4">
-        @foreach (var step in steps)
-        {
-            <MudStep Title="@step">
-                <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
-            </MudStep>
-        }
-    </MudStepper>
+    @if (exam.Format == ExamFormat.CoktanSecmeli)
+    {
+        <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" Class="mb-4">
+            <ChildContent>
+                <MudStep Title="@steps[0]" Completed="_filesReady">
+                    <StepFileUpload ExamId="ExamId" OnFilesChanged="OnFilesChangedAsync" />
+                </MudStep>
+                <MudStep Title="@steps[1]" Completed="_keyReady">
+                    <StepAnswerKey ExamId="ExamId" OnKeyReadyChanged="OnKeyReadyChanged" />
+                </MudStep>
+                @foreach (var step in steps.Skip(2))
+                {
+                    <MudStep Title="@step">
+                        <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
+                    </MudStep>
+                }
+            </ChildContent>
+            <ActionContent>
+                <MudButton Variant="Variant.Text" Disabled="@(_activeIndex == 0)" OnClick="() => OnStepChanged(_activeIndex - 1)">Geri</MudButton>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanGoNext)" OnClick="() => OnStepChanged(_activeIndex + 1)">İleri</MudButton>
+            </ActionContent>
+        </MudStepper>
+    }
+    else
+    {
+        <MudStepper NonLinear="true" Class="mb-4">
+            @foreach (var step in steps)
+            {
+                <MudStep Title="@step">
+                    <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
+                </MudStep>
+            }
+        </MudStepper>
+    }
 }
 
 <MudButton Href="@(_result?.Exam is null ? "/derslerim" : $"/dersler/{_result.Exam.CourseId}")"
@@ -55,11 +85,54 @@ else
         ["Sınıf Listesi", "Soru Sayısı", "Not Yükleme", "Not Düzenleme", "Öğrenme Çıktıları"];
 
     private ExamAccessResult? _result;
+    private int _activeIndex;
+    private bool _filesReady;
+    private bool _keyReady;
+
+    private bool CanGoNext => _activeIndex switch
+    {
+        0 => _filesReady,
+        1 => _keyReady,
+        _ => false   // 3-5. adımlar henüz hazır değil
+    };
 
     protected override async Task OnParametersSetAsync()
     {
         // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı sayfayı göremez
         var user = (await AuthState).User;
         _result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
+
+        if (_result.Exam is { Format: ExamFormat.CoktanSecmeli } exam)
+        {
+            var summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
+            var key = await AnswerKeys.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+            _filesReady = summary.HasFiles;
+            _keyReady = IsKeyComplete(key);
+            // Kaldığı adımdan devam et; ama koşulları sağlanmamış adıma atlama
+            var maxAllowed = !_filesReady ? 0 : !_keyReady ? 1 : 4;
+            _activeIndex = Math.Clamp(exam.CurrentStep - 1, 0, maxAllowed);
+        }
     }
+
+    private static bool IsKeyComplete(AnswerKeyState key) =>
+        key.Status == ExamFileStatus.Ok &&
+        "ABCD".Take(key.Settings.BookletCount).All(l => key.SavedBooklets.Contains(l.ToString()));
+
+    private async Task OnStepChanged(int index)
+    {
+        _activeIndex = Math.Clamp(index, 0, 4);
+        var user = (await AuthState).User;
+        await Exams.SaveCurrentStepAsync(ExamId, _activeIndex + 1, user.GetUserId(), user.GetRole());
+    }
+
+    private async Task OnFilesChangedAsync()
+    {
+        // Dosyalar değişince cevap anahtarı sunucuda sıfırlanır
+        var user = (await AuthState).User;
+        _filesReady = true;
+        _keyReady = false;
+        await Exams.SaveCurrentStepAsync(ExamId, 1, user.GetUserId(), user.GetRole());
+    }
+
+    private void OnKeyReadyChanged(bool ready) => _keyReady = ready;
 }

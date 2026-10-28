@@ -1,0 +1,41 @@
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+/// <summary>Kullanıcının yüklediği dosya (ad + içerik).</summary>
+public record ExamUploadFile(string FileName, Stream Content);
+
+public enum ExamFileStatus
+{
+    Ok,
+    NotFound,
+    Forbidden,
+    /// <summary>Dosya/ayar hatası; Errors listesine bakın.</summary>
+    Invalid
+}
+
+public class ExamFileUploadResult
+{
+    public ExamFileStatus Status { get; init; }
+    /// <summary>Kaydedilen öğrenci satırı sayısı (anahtar satırları hariç).</summary>
+    public int OptikRecordCount { get; init; }
+    /// <summary>Kaydedilen cevap anahtarı satırı sayısı.</summary>
+    public int KeyLineCount { get; init; }
+    public int StudentCount { get; init; }
+    public List<string> Warnings { get; init; } = [];
+    public List<string> Errors { get; init; } = [];
+}
+
+public record ExamFileSummary(ExamFileStatus Status, int OptikRecordCount, int KeyLineCount, int StudentCount)
+{
+    public bool HasFiles => OptikRecordCount > 0 && StudentCount > 0;
+}
+
+public interface IExamFileService
+{
+    /// <summary>Optik dosyasını ve sınıf listelerini ayrıştırıp sınava kaydeder (öncekini siler).</summary>
+    Task<ExamFileUploadResult> UploadAsync(int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role);
+
+    /// <summary>Sınava daha önce kaydedilmiş dosya özeti.</summary>
+    Task<ExamFileSummary> GetSummaryAsync(int examId, int userId, UserRole role);
+}
