@@ -63,3 +63,8 @@ Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem:
 | ogretim2@selcuk.edu.tr | OgretimUyesi | Veri Yapıları (3301262) |
 
 Öğrenciler: 40 sahte öğrenci, 233011001 – 233011040.
+
+## İlerleme
+- 29-10-2026: Görev 8 (9884676) Veri eşleştirme ve puanlama: StudentMatch, ExamScore, MatchingService, ScoringService, StepMatching.razor. Görev 9 (73b318b) Not düzenleme, istatistikler (n-1), OBİS Excel (GET /sinav/{examId}/excel), StepGrades.razor, sihirbaz CurrentStep'ten açılıyor. Faz 0 tamamlandı.
+- Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
+- Sıradaki (Faz 1): manuel eşleştirme, Adım 5 (öğrenme çıktıları + kitapçık soru eşleştirme), bonus/proje notu, iptal edilen soru, grafikler.
