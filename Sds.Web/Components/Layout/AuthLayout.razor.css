@@ -1,286 +1,47 @@
-/* Renkler: lacivert #1B2A4A, altın #E8A317 (SdsTheme ile aynı) */
 .auth-page {
     min-height: 100vh;
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    background: #f4f6fa;
-}
-
-/* ---- Sol panel ---- */
-.auth-brand {
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 48px;
-    padding: 48px 56px;
-    color: #fff;
-    /* Hafif ızgara deseni + köşede altın ışıma + lacivert gradyan */
-    background:
-        radial-gradient(circle at 100% 0%, rgba(232, 163, 23, 0.14), transparent 45%),
-        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
-        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 32px),
-        linear-gradient(160deg, #22355c 0%, #1B2A4A 55%, #141f37 100%);
-}
-
-    /* Sağ altta yarı saydam halkalar */
-    .auth-brand::after {
-        content: "";
-        position: absolute;
-        right: -120px;
-        bottom: -120px;
-        width: 360px;
-        height: 360px;
-        border: 1px solid rgba(232, 163, 23, 0.18);
-        border-radius: 50%;
-        box-shadow: 0 0 0 40px rgba(255, 255, 255, 0.02), 0 0 0 80px rgba(255, 255, 255, 0.015);
-        pointer-events: none;
-    }
-
-.brand-mark {
     display: flex;
     align-items: center;
-    gap: 12px;
-}
-
-.brand-logo {
-    display: inline-flex;
-    align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: rgba(232, 163, 23, 0.15);
-    border: 1px solid rgba(232, 163, 23, 0.35);
-    color: #E8A317;
-    flex-shrink: 0;
+    padding: 16px;
+    background: #eef1f6;
 }
 
-.brand-abbr {
-    font-size: 1.1rem;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-}
-
-.brand-body {
-    position: relative;
-    z-index: 1;
-    max-width: 440px;
-}
-
-.brand-title {
-    margin: 0;
-    font-size: 2.1rem;
-    font-weight: 500;
-    line-height: 1.2;
-}
-
-    .brand-title::after {
-        content: "";
-        display: block;
-        width: 56px;
-        height: 3px;
-        margin-top: 16px;
-        border-radius: 2px;
-        background: #E8A317;
+    .auth-page ::deep .auth-card {
+        width: 100%;
+        max-width: 420px;
     }
 
-.brand-org {
-    margin: 16px 0 0;
-    font-size: 1rem;
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.85);
-}
-
-.brand-subtitle {
-    margin: 8px 0 0;
-    font-size: 0.95rem;
-    line-height: 1.6;
-    color: rgba(255, 255, 255, 0.65);
-}
-
-.brand-features {
-    list-style: none;
-    margin: 36px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 16px;
-}
-
-    .brand-features li {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        font-size: 0.95rem;
-        color: rgba(255, 255, 255, 0.9);
+    /* Statik SSR'da MudTextField form post yapamadığı için yerleşik InputText kullanılıyor */
+    .auth-page ::deep .auth-field {
+        margin-bottom: 16px;
     }
-
-.feature-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #E8A317;
-    flex-shrink: 0;
-}
-
-    .feature-icon ::deep .mud-icon-root {
-        font-size: 1.3rem;
-    }
-
-/* ---- Sağ taraf: form kartı ---- */
-.auth-main {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 32px 16px;
-}
-
-.auth-mobile-header {
-    display: none;
-}
-
-.auth-main ::deep .auth-card {
-    width: 100%;
-    max-width: 420px;
-    padding: 40px 36px;
-    border-radius: 16px;
-    border: 1px solid rgba(27, 42, 74, 0.06);
-    box-shadow: 0 1px 3px rgba(27, 42, 74, 0.06), 0 12px 32px rgba(27, 42, 74, 0.08);
-}
-
-.auth-footer {
-    margin-top: 24px;
-    font-size: 0.8rem;
-    letter-spacing: 0.02em;
-    color: rgba(27, 42, 74, 0.5);
-}
-
-/* Statik SSR'da MudTextField form post yapamadığı için yerleşik InputText kullanılıyor */
-.auth-page ::deep .auth-heading {
-    font-weight: 500;
-    color: #1B2A4A;
-}
-
-.auth-page ::deep .auth-field {
-    margin-bottom: 18px;
-}
 
     .auth-page ::deep .auth-field label {
         display: block;
-        margin-bottom: 6px;
-        font-size: 0.85rem;
-        font-weight: 500;
-        color: rgba(27, 42, 74, 0.8);
+        margin-bottom: 4px;
+        font-size: 0.875rem;
+        color: rgba(0, 0, 0, 0.7);
     }
 
-/* Alanın başındaki ikon için kapsayıcı */
-.auth-page ::deep .auth-input-wrap {
-    position: relative;
-}
-
-.auth-page ::deep .auth-input-icon {
-    position: absolute;
-    left: 13px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 1.25rem;
-    color: rgba(27, 42, 74, 0.45);
-    pointer-events: none;
-    transition: color 0.15s ease;
-}
-
-.auth-page ::deep .auth-input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 12px 14px 12px 44px;
-    font-size: 1rem;
-    font-family: inherit;
-    background: #fafbfd;
-    border: 1px solid rgba(27, 42, 74, 0.18);
-    border-radius: 10px;
-    outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-}
-
-    .auth-page ::deep .auth-input:hover {
-        border-color: rgba(27, 42, 74, 0.35);
+    .auth-page ::deep .auth-input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px 14px;
+        font-size: 1rem;
+        font-family: inherit;
+        border: 1px solid rgba(0, 0, 0, 0.3);
+        border-radius: 4px;
+        outline: none;
     }
 
     .auth-page ::deep .auth-input:focus {
-        background: #fff;
         border-color: #1B2A4A;
-        box-shadow: 0 0 0 3px rgba(27, 42, 74, 0.12);
+        box-shadow: 0 0 0 1px #1B2A4A;
     }
 
-.auth-page ::deep .auth-input-wrap:focus-within .auth-input-icon {
-    color: #1B2A4A;
-}
-
-.auth-page ::deep .validation-message {
-    margin-top: 4px;
-    font-size: 0.8rem;
-    color: #d32f2f;
-}
-
-.auth-page ::deep .auth-submit {
-    border-radius: 10px;
-    text-transform: none;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-}
-
-    .auth-page ::deep .auth-submit:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 16px rgba(27, 42, 74, 0.28);
+    .auth-page ::deep .validation-message {
+        margin-top: 4px;
+        font-size: 0.8rem;
+        color: #d32f2f;
     }
-
-/* ---- Dar ekran (tablet/telefon): tek sütun ---- */
-@media (max-width: 900px) {
-    .auth-page {
-        grid-template-columns: 1fr;
-    }
-
-    .auth-brand {
-        display: none;
-    }
-
-    .auth-main {
-        justify-content: flex-start;
-        padding-top: 40px;
-    }
-
-    .auth-mobile-header {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        max-width: 420px;
-        margin-bottom: 20px;
-        padding: 14px 16px;
-        border-radius: 14px;
-        color: #fff;
-        background: linear-gradient(160deg, #22355c 0%, #1B2A4A 100%);
-    }
-
-    .mobile-title {
-        font-size: 1rem;
-        font-weight: 500;
-    }
-
-    .mobile-org {
-        font-size: 0.78rem;
-        color: rgba(255, 255, 255, 0.7);
-    }
-
-    .auth-main ::deep .auth-card {
-        padding: 28px 20px;
-    }
-}

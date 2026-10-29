@@ -12,8 +12,7 @@
 
 <PageTitle>Giriş - SDS</PageTitle>
 
-<MudText Typo="Typo.h5" Class="auth-heading">Giriş Yap</MudText>
-<MudText Typo="Typo.body2" Color="Color.Default" Class="mb-6" Style="opacity: 0.65;">Kurumsal e-posta adresiniz ve şifrenizle giriş yapın.</MudText>
+<MudText Typo="Typo.h6" Class="mb-4">Giriş Yap</MudText>
 
 @if (_errorMessage is not null)
 {
@@ -25,26 +24,20 @@
 
     <div class="auth-field">
         <label for="email">E-posta</label>
-        <div class="auth-input-wrap">
-            <MudIcon Icon="@Icons.Material.Outlined.Email" Class="auth-input-icon" />
-            <InputText id="email" type="email" class="auth-input" @bind-Value="Input.Email"
-                       autocomplete="username" placeholder="ornek@selcuk.edu.tr" />
-        </div>
+        <InputText id="email" type="email" class="auth-input" @bind-Value="Input.Email"
+                   autocomplete="username" placeholder="ornek@selcuk.edu.tr" />
         <ValidationMessage For="() => Input.Email" />
     </div>
 
     <div class="auth-field">
         <label for="password">Şifre</label>
-        <div class="auth-input-wrap">
-            <MudIcon Icon="@Icons.Material.Outlined.Lock" Class="auth-input-icon" />
-            <InputText id="password" type="password" class="auth-input" @bind-Value="Input.Password"
-                       autocomplete="current-password" />
-        </div>
+        <InputText id="password" type="password" class="auth-input" @bind-Value="Input.Password"
+                   autocomplete="current-password" />
         <ValidationMessage For="() => Input.Password" />
     </div>
 
     <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
-               FullWidth="true" Size="Size.Large" Class="mt-2 auth-submit">Giriş Yap</MudButton>
+               FullWidth="true" Size="Size.Large" Class="mt-2">Giriş Yap</MudButton>
 </EditForm>
 
 @code {
