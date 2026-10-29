@@ -89,9 +89,9 @@ public static class SeedData
         }
 
         db.Courses.AddRange(
-            CreateCourse("3301767", "Bulut Bilişim", 2, instructor1),
-            CreateCourse("3301753", "Veri Bilimi", 2, instructor2),
-            CreateCourse("3301778", "Büyük Veri Analitiği", 3, head));
+            CreateCourse("3301767", "Bulut Bilişim", 4, instructor1),
+            CreateCourse("3301753", "Veri Bilimi", 4, instructor2),
+            CreateCourse("3301778", "Büyük Veri Analitiği", 4, head));
 
         for (var i = 0; i < StudentNames.Length; i++)
         {
