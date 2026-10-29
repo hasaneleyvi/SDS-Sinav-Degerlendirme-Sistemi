@@ -1,0 +1,250 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+using Sds.Web.Services;
+
+namespace Sds.Tests;
+
+/// <summary>Örnek dosyalarla gerçek SQLite (bellekte) üzerinde eşleştirme ve puanlama.</summary>
+public sealed class MatchingScoringIntegrationTests : IDisposable
+{
+    private const UserRole Role = UserRole.OgretimUyesi;
+
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly AppDbContext _db;
+    private readonly ExamFileService _files;
+    private readonly AnswerKeyService _keys;
+    private readonly ScoringService _scoring;
+    private readonly MatchingService _matching;
+    private readonly int _examId;
+    private readonly int _ownerId;
+    private readonly int _strangerId;
+
+    public MatchingScoringIntegrationTests()
+    {
+        _connection.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db.Database.EnsureCreated();
+
+        var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
+        var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = Role, PasswordHash = "x" };
+        var stranger = new User { Email = "b@test", FullName = "Yabancı", EmployeeNumber = "2", Role = Role, PasswordHash = "x" };
+        var course = new Course { Code = "1", Name = "Ders", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 1 };
+        course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
+        var exam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
+        _db.AddRange(owner, stranger, exam);
+        _db.OptikFormSettings.Add(new OptikFormSetting
+        {
+            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
+            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
+        });
+        _db.SaveChanges();
+        _examId = exam.Id;
+        _ownerId = owner.Id;
+        _strangerId = stranger.Id;
+
+        var examService = new ExamService(_db, new CourseService(_db));
+        _files = new ExamFileService(_db, examService, new OptikParser(), new ClassListReader());
+        _keys = new AnswerKeyService(_db, examService);
+        _scoring = new ScoringService(_db, examService);
+        _matching = new MatchingService(_db, examService, _scoring);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    private static ExamUploadFile Open(string name) =>
+        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+
+    private Task<ExamFileUploadResult> UploadAsync(params string[] lists) =>
+        _files.UploadAsync(_examId, Open("optik-ornek.txt"), lists.Select(Open).ToList(), _ownerId, Role);
+
+    // Dosyadaki iki anahtar satırını A ve B anahtarı olarak kaydeder
+    private async Task SaveKeysFromKeyLinesAsync()
+    {
+        var keyLines = await _db.OptikRecords.Where(r => r.IsKeyLine).OrderBy(r => r.LineNumber).ToListAsync();
+        var settings = new AnswerKeySettings(100, 2, true, false);
+        foreach (var line in keyLines)
+        {
+            var answers = line.Answers.Select(c => c.ToString()).ToList();
+            var saved = await _keys.SaveBookletAsync(_examId, settings, line.Booklet, answers, null, _ownerId, Role);
+            Assert.True(saved.Ok, string.Join("; ", saved.Errors));
+        }
+    }
+
+    private Task<MatchingState> StateAsync() => _matching.GetStateAsync(_examId, _ownerId, Role);
+
+    // ---- Örnek dosyalarla eşleştirme sayıları ----
+
+    [Fact]
+    public async Task Single_list_gives_36_matched_2_suggested_2_absent()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+
+        var state = await StateAsync();
+
+        Assert.Equal(38, state.Rows.Count);
+        Assert.Equal(36, state.MatchedCount);
+        Assert.Equal(2, state.SuggestedCount);
+        Assert.Equal(0, state.UnmatchedCount);
+        Assert.Equal(0, state.DuplicateCount);
+        Assert.Equal(["233011008", "233011029"], state.Absent.Select(a => a.StudentNumber));
+        var suggestions = state.Rows.Where(r => r.Status == MatchRowStatus.Suggested).Select(r => (r.OptikNo, r.ListNo));
+        Assert.Equal([("033011017", "233011017"), ("933011033", "233011033")], suggestions);
+        Assert.False(state.CanComplete);
+    }
+
+    [Fact]
+    public async Task Merged_lists_give_36_matched_2_suggested_7_absent()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx", "sinif-listesi-2.xlsx");
+
+        var state = await StateAsync();
+
+        Assert.Equal(36, state.MatchedCount);
+        Assert.Equal(2, state.SuggestedCount);
+        Assert.Equal(0, state.UnmatchedCount);
+        Assert.Equal(7, state.Absent.Count);
+    }
+
+    [Fact]
+    public async Task Key_lines_are_never_matched()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+
+        await StateAsync();
+
+        var keyIds = await _db.OptikRecords.Where(r => r.IsKeyLine).Select(r => r.Id).ToListAsync();
+        Assert.DoesNotContain(_db.StudentMatches, m => keyIds.Contains(m.OptikRecordId));
+    }
+
+    [Fact]
+    public async Task Saved_matches_are_loaded_again_without_rerunning()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        var first = await StateAsync();
+        var rejected = first.Rows.First(r => r.Status == MatchRowStatus.Suggested).OptikRecordId;
+        await _matching.RejectSuggestionAsync(_examId, rejected, _ownerId, Role);
+
+        var second = await StateAsync();
+
+        Assert.Equal(38, await _db.StudentMatches.CountAsync() + 1);
+        Assert.Equal(MatchRowStatus.Unmatched, second.Rows.Single(r => r.OptikRecordId == rejected).Status);
+        Assert.Equal(1, second.SuggestedCount);
+        Assert.Equal(3, second.Absent.Count); // reddedilen önerinin öğrencisi "Girmedi" oldu
+    }
+
+    // ---- Örnek anahtar satırlarının puanı ----
+
+    [Fact]
+    public async Task Key_lines_score_100_with_their_own_booklet_key()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        var keys = (await _keys.GetStateAsync(_examId, _ownerId, Role)).Keys;
+        var keyLines = await _db.OptikRecords.Where(r => r.IsKeyLine).OrderBy(r => r.LineNumber).ToListAsync();
+
+        Assert.Equal(["A", "B"], keyLines.Select(k => k.Booklet));
+        foreach (var line in keyLines)
+        {
+            var result = ScoringService.Score(line.Booklet, line.Answers, keys, 2, 100);
+            Assert.Equal(100m, result.RawScore);
+            Assert.Equal(25, result.CorrectCount);
+        }
+    }
+
+    // ---- Tamamlama ve puanlama akışı ----
+
+    [Fact]
+    public async Task Complete_is_blocked_while_suggestions_are_pending()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+
+        Assert.Equal(ExamFileStatus.Invalid, result.Status);
+        Assert.Empty(_db.ExamScores);
+    }
+
+    [Fact]
+    public async Task Complete_scores_every_listed_student_and_moves_to_step_4()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        await StateAsync();
+        await _matching.AcceptSuggestionsAsync(_examId, null, _ownerId, Role);
+
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+        var again = await _scoring.ScoreExamAsync(_examId, _ownerId, Role); // tekrar çalıştırılabilir
+
+        Assert.True(result.Ok, string.Join("; ", result.Errors));
+        Assert.Equal(38, again.AttendedCount);
+        Assert.Equal(2, again.AbsentCount);
+        Assert.Equal(0, again.WarningCount);
+        var scores = await _db.ExamScores.ToListAsync();
+        Assert.Equal(40, scores.Count);
+        Assert.All(scores.Where(s => !s.Attended), s => Assert.Null(s.RawScore));
+        Assert.All(scores.Where(s => s.Attended), s => Assert.InRange(s.RawScore!.Value, 0m, 100m));
+        Assert.All(scores.Where(s => s.Attended), s => Assert.Equal(25, s.CorrectCount + s.WrongCount + s.BlankCount));
+        Assert.True(scores.Single(s => s.StudentNumber == "233011017").Attended); // kabul edilen öneri
+        Assert.Equal(4, (await _db.Exams.SingleAsync()).CurrentStep);
+    }
+
+    [Fact]
+    public async Task Ignored_row_allows_complete_and_is_not_scored()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        var state = await StateAsync();
+        var suggestions = state.Rows.Where(r => r.Status == MatchRowStatus.Suggested).ToList();
+        await _matching.AcceptSuggestionsAsync(_examId, [suggestions[0].OptikRecordId], _ownerId, Role);
+        await _matching.RejectSuggestionAsync(_examId, suggestions[1].OptikRecordId, _ownerId, Role);
+        Assert.False((await StateAsync()).CanComplete);
+
+        await _matching.SetIgnoredAsync(_examId, suggestions[1].OptikRecordId, true, _ownerId, Role);
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+
+        Assert.True(result.Ok);
+        Assert.Equal(37, result.AttendedCount);
+        Assert.DoesNotContain(_db.ExamScores, s => s.OptikRecordId == suggestions[1].OptikRecordId);
+    }
+
+    [Fact]
+    public async Task Reupload_clears_matches_and_scores_key_change_clears_only_scores()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        await StateAsync();
+        await _matching.AcceptSuggestionsAsync(_examId, null, _ownerId, Role);
+        await _matching.CompleteAsync(_examId, _ownerId, Role);
+
+        await SaveKeysFromKeyLinesAsync();
+        Assert.Empty(_db.ExamScores);
+        Assert.Equal(38, await _db.StudentMatches.CountAsync());
+
+        await _scoring.ScoreExamAsync(_examId, _ownerId, Role);
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        Assert.Empty(_db.ExamScores);
+        Assert.Empty(_db.StudentMatches);
+    }
+
+    [Fact]
+    public async Task Stranger_cannot_read_or_change_matching()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        var state = await StateAsync();
+        var suggestion = state.Rows.First(r => r.Status == MatchRowStatus.Suggested).OptikRecordId;
+
+        Assert.Equal(ExamFileStatus.Forbidden, (await _matching.GetStateAsync(_examId, _strangerId, Role)).Status);
+        Assert.Equal(ExamFileStatus.Forbidden, await _matching.AcceptSuggestionsAsync(_examId, null, _strangerId, Role));
+        Assert.Equal(ExamFileStatus.Forbidden, await _matching.RejectSuggestionAsync(_examId, suggestion, _strangerId, Role));
+        Assert.Equal(ExamFileStatus.Forbidden, (await _matching.CompleteAsync(_examId, _strangerId, Role)).Status);
+        Assert.Equal(ExamFileStatus.Forbidden, (await _scoring.ScoreExamAsync(_examId, _strangerId, Role)).Status);
+        Assert.Equal(2, await _db.StudentMatches.CountAsync(m => !m.Confirmed));
+    }
+}

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
@@ -17,4 +18,9 @@ public static class ExamLabels
 
     public static string StatusName(ExamStatus status) =>
         status == ExamStatus.Taslak ? "Taslak" : "Tamamlandı";
+
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Puan gösterimi: tam sayıysa "4", değilse "3,85" (Türkçe ondalık virgül).</summary>
+    public static string Points(decimal value) => value.ToString("0.##", Turkish);
 }

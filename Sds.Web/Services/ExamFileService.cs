@@ -59,6 +59,8 @@ public class ExamFileService(
 
         // Önceki yükleme ve anahtar silinir, yenisi tek işlemde yazılır
         await using var tx = await db.Database.BeginTransactionAsync();
+        await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
+        await db.StudentMatches.Where(m => m.ExamId == examId).ExecuteDeleteAsync();
         await db.OptikRecords.Where(r => r.ExamId == examId).ExecuteDeleteAsync();
         await db.ClassListEntries.Where(c => c.ExamId == examId).ExecuteDeleteAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();

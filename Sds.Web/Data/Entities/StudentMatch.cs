@@ -1,0 +1,27 @@
+namespace Sds.Web.Data.Entities;
+
+public enum MatchMethod
+{
+    /// <summary>Optik numarası listedeki numarayla birebir aynı.</summary>
+    Exact,
+    /// <summary>İlk veya son hanesi farklı; sistem önerdi.</summary>
+    Suggested,
+    /// <summary>Kullanıcı elle eşleştirdi (ileride).</summary>
+    Manual
+}
+
+/// <summary>Bir optik satırının sınıf listesindeki öğrenciyle eşleşmesi.</summary>
+public class StudentMatch
+{
+    public int Id { get; set; }
+    public int ExamId { get; set; }
+    public Exam Exam { get; set; } = null!;
+    public int OptikRecordId { get; set; }
+    public OptikRecord OptikRecord { get; set; } = null!;
+    /// <summary>ClassListEntry'deki öğrenci numarası.</summary>
+    public string StudentNumber { get; set; } = string.Empty;
+    public MatchMethod Method { get; set; }
+    /// <summary>Exact eşleşmeler ve kabul edilen öneriler onaylıdır.</summary>
+    public bool Confirmed { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

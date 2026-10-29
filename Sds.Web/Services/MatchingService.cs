@@ -1,0 +1,194 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public class MatchingService(AppDbContext db, IExamService examService, IScoringService scoring) : IMatchingService
+{
+    /// <summary>
+    /// Optik satırlarını sınıf listesiyle eşleştirir (veritabanı yok).
+    /// 1) Birebir aynı numara → Exact. 2) Aynı uzunlukta, sadece ilk VEYA sadece son hanesi farklı
+    /// tek bir boş öğrenci varsa → Suggested. Aynı numara ikinci kez geçerse eşleştirilmez.
+    /// </summary>
+    public static AutoMatchResult AutoMatch(IReadOnlyList<MatchInputRow> rows, IReadOnlyCollection<string> listNumbers)
+    {
+        var duplicates = FindDuplicateIds(rows);
+        var free = new HashSet<string>(listNumbers);
+        var matches = new List<AutoMatch>();
+        var pending = new List<MatchInputRow>();
+
+        foreach (var row in rows.Where(r => !r.IsIgnored && !duplicates.Contains(r.OptikRecordId)))
+        {
+            var number = row.StudentNo.Trim();
+            if (free.Remove(number))
+                matches.Add(new AutoMatch(row.OptikRecordId, number, MatchMethod.Exact));
+            else
+                pending.Add(row);
+        }
+
+        // Öneriler, tüm birebir eşleşmeler bittikten sonra kalan öğrenciler arasından aranır
+        foreach (var row in pending)
+        {
+            var number = row.StudentNo.Trim();
+            var candidates = free.Where(s => IsOneEndDigitOff(number, s)).Take(2).ToList();
+            if (candidates.Count != 1) continue;
+            free.Remove(candidates[0]);
+            matches.Add(new AutoMatch(row.OptikRecordId, candidates[0], MatchMethod.Suggested));
+        }
+
+        return new AutoMatchResult(matches, duplicates);
+    }
+
+    /// <summary>Daha önceki bir satırla aynı numaraya sahip satırlar (ilk geçen hariç).</summary>
+    public static HashSet<int> FindDuplicateIds(IReadOnlyList<MatchInputRow> rows)
+    {
+        var seen = new HashSet<string>();
+        return rows
+            .Where(r => r.StudentNo.Trim().Length > 0 && !seen.Add(r.StudentNo.Trim()))
+            .Select(r => r.OptikRecordId)
+            .ToHashSet();
+    }
+
+    // Sadece ilk hane veya sadece son hane farklı mı? (ortadaki farklar öneri sayılmaz)
+    private static bool IsOneEndDigitOff(string optik, string listed)
+    {
+        if (optik.Length < 2 || optik.Length != listed.Length || optik == listed) return false;
+        var firstOnly = optik[0] != listed[0] && optik[1..] == listed[1..];
+        var lastOnly = optik[^1] != listed[^1] && optik[..^1] == listed[..^1];
+        return firstOnly || lastOnly;
+    }
+
+    public async Task<MatchingState> GetStateAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new MatchingState { Status = ExamFileService.MapStatus(access.Status) };
+
+        var records = await db.OptikRecords.AsNoTracking()
+            .Where(r => r.ExamId == examId && !r.IsKeyLine)
+            .OrderBy(r => r.LineNumber)
+            .ToListAsync();
+        var students = await db.ClassListEntries.AsNoTracking()
+            .Where(c => c.ExamId == examId)
+            .OrderBy(c => c.StudentNumber)
+            .ToListAsync();
+        var inputs = records.Select(r => new MatchInputRow(r.Id, r.StudentNoRaw, r.IsIgnored)).ToList();
+
+        var matches = await db.StudentMatches.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync();
+        if (matches.Count == 0 && records.Count > 0)
+        {
+            // İlk açılış: otomatik eşleştirme sonucu kaydedilir, F5'te aynısı yüklenir
+            var auto = AutoMatch(inputs, students.Select(s => s.StudentNumber).ToList());
+            matches = auto.Matches.Select(m => new StudentMatch
+            {
+                ExamId = examId,
+                OptikRecordId = m.OptikRecordId,
+                StudentNumber = m.StudentNumber,
+                Method = m.Method,
+                Confirmed = m.Method == MatchMethod.Exact
+            }).ToList();
+            db.StudentMatches.AddRange(matches);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+        }
+
+        var duplicates = FindDuplicateIds(inputs);
+        var byRecord = matches.ToDictionary(m => m.OptikRecordId);
+        var names = students.ToDictionary(s => s.StudentNumber, s => s.FullName);
+
+        var rows = records.Select(r =>
+        {
+            byRecord.TryGetValue(r.Id, out var match);
+            var status = r.IsIgnored ? MatchRowStatus.Ignored
+                : match is null ? MatchRowStatus.Unmatched
+                : match.Confirmed ? MatchRowStatus.Matched
+                : MatchRowStatus.Suggested;
+            var listNo = status is MatchRowStatus.Matched or MatchRowStatus.Suggested ? match!.StudentNumber : null;
+            return new MatchRow(r.Id, r.LineNumber, r.StudentNoRaw, r.Name,
+                listNo, listNo is null ? null : names.GetValueOrDefault(listNo), status, duplicates.Contains(r.Id));
+        }).ToList();
+
+        // Eşleşmesi (veya bekleyen önerisi) olmayan liste öğrencisi sınava girmemiştir
+        var taken = matches.Select(m => m.StudentNumber).ToHashSet();
+        var absent = students
+            .Where(s => !taken.Contains(s.StudentNumber))
+            .Select(s => new AbsentStudent(s.StudentNumber, s.FullName))
+            .ToList();
+
+        return new MatchingState { Status = ExamFileStatus.Ok, Rows = rows, Absent = absent };
+    }
+
+    public async Task<ExamFileStatus> AcceptSuggestionsAsync(
+        int examId, IReadOnlyCollection<int>? optikRecordIds, int userId, UserRole role)
+    {
+        var status = await CheckAccessAsync(examId, userId, role);
+        if (status != ExamFileStatus.Ok) return status;
+
+        var query = db.StudentMatches.Where(m => m.ExamId == examId && !m.Confirmed);
+        if (optikRecordIds is not null)
+            query = query.Where(m => optikRecordIds.Contains(m.OptikRecordId));
+        await query.ExecuteUpdateAsync(s => s.SetProperty(m => m.Confirmed, true));
+        await ClearScoresAsync(examId);
+        return ExamFileStatus.Ok;
+    }
+
+    public async Task<ExamFileStatus> RejectSuggestionAsync(int examId, int optikRecordId, int userId, UserRole role)
+    {
+        var status = await CheckAccessAsync(examId, userId, role);
+        if (status != ExamFileStatus.Ok) return status;
+
+        await db.StudentMatches
+            .Where(m => m.ExamId == examId && m.OptikRecordId == optikRecordId && !m.Confirmed)
+            .ExecuteDeleteAsync();
+        await ClearScoresAsync(examId);
+        return ExamFileStatus.Ok;
+    }
+
+    public async Task<ExamFileStatus> SetIgnoredAsync(int examId, int optikRecordId, bool ignored, int userId, UserRole role)
+    {
+        var status = await CheckAccessAsync(examId, userId, role);
+        if (status != ExamFileStatus.Ok) return status;
+
+        // Sadece eşleşmesi olmayan öğrenci satırı göz ardı edilebilir
+        if (await db.StudentMatches.AnyAsync(m => m.ExamId == examId && m.OptikRecordId == optikRecordId))
+            return ExamFileStatus.Invalid;
+        var updated = await db.OptikRecords
+            .Where(r => r.ExamId == examId && r.Id == optikRecordId && !r.IsKeyLine)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.IsIgnored, ignored));
+        if (updated == 0) return ExamFileStatus.NotFound;
+        await ClearScoresAsync(examId);
+        return ExamFileStatus.Ok;
+    }
+
+    public async Task<ScoringResult> CompleteAsync(int examId, int userId, UserRole role)
+    {
+        var state = await GetStateAsync(examId, userId, role);
+        if (state.Status != ExamFileStatus.Ok)
+            return new ScoringResult { Status = state.Status };
+        if (!state.CanComplete)
+            return new ScoringResult
+            {
+                Status = ExamFileStatus.Invalid,
+                Errors = ["Bekleyen öneri veya eşleşmeyen optik satırı var."]
+            };
+
+        var result = await scoring.ScoreExamAsync(examId, userId, role);
+        if (!result.Ok) return result;
+
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        exam.CurrentStep = Math.Max(exam.CurrentStep, 4);
+        await db.SaveChangesAsync();
+        return result;
+    }
+
+    private async Task<ExamFileStatus> CheckAccessAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        return ExamFileService.MapStatus(access.Status);
+    }
+
+    // Eşleşme değişince eski puanlar geçersizdir
+    private Task<int> ClearScoresAsync(int examId) =>
+        db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
+}

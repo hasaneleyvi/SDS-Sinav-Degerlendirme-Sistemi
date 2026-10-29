@@ -200,6 +200,51 @@ namespace Sds.Web.Migrations
                     b.ToTable("Exams");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Attended")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BlankCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Booklet")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("OptikRecordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("RawScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Warning")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("WrongCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "StudentNumber")
+                        .IsUnique();
+
+                    b.ToTable("ExamScores");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.OptikFormSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -296,6 +341,45 @@ namespace Sds.Web.Migrations
                         .IsUnique();
 
                     b.ToTable("Students");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.StudentMatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Confirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OptikRecordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OptikRecordId");
+
+                    b.HasIndex("ExamId", "OptikRecordId")
+                        .IsUnique();
+
+                    b.HasIndex("ExamId", "StudentNumber")
+                        .IsUnique();
+
+                    b.ToTable("StudentMatches");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.User", b =>
@@ -404,6 +488,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Course");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.OptikRecord", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
@@ -413,6 +508,25 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.StudentMatch", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sds.Web.Data.Entities.OptikRecord", "OptikRecord")
+                        .WithMany()
+                        .HasForeignKey("OptikRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("OptikRecord");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.AcademicTerm", b =>

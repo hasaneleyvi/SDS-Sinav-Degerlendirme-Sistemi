@@ -89,6 +89,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId && k.Booklet == booklet).ExecuteDeleteAsync();
+        // Anahtar değişti: puanlar geçersiz (eşleşmeler kalır)
+        await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
         for (var i = 0; i < questionCount; i++)
         {
             db.AnswerKeyItems.Add(new AnswerKeyItem
@@ -122,6 +124,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();
+        await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         exam.KeyBookletsSaved = string.Empty;
         await db.SaveChangesAsync();

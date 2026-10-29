@@ -22,8 +22,8 @@
 else if (_summary.HasFiles && !_replacing)
 {
     <MudAlert Severity="Severity.Success" Class="mb-3">
-        Dosyalar yüklendi: @_summary.OptikRecordCount optik kaydı (@_summary.KeyLineCount cevap anahtarı satırı),
-        sınıf listesinde @_summary.StudentCount öğrenci.
+        @_summary.OptikRecordCount öğrenci kaydı + @_summary.KeyLineCount cevap anahtarı satırı okundu
+        · Sınıf listesinde @_summary.StudentCount öğrenci
     </MudAlert>
     @if (_result is not null && _result.Warnings.Count > 0)
     {

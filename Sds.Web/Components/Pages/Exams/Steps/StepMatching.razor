@@ -1,0 +1,217 @@
+@inject IMatchingService Matching
+@inject ISnackbar Snackbar
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_state.Status != ExamFileStatus.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok veya sınav bulunamadı.</MudAlert>
+}
+else
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mb-2">
+        <MudChip T="string" Color="Color.Success">Eşleşen: @_state.MatchedCount</MudChip>
+        <MudChip T="string" Color="Color.Warning">Öneri: @_state.SuggestedCount</MudChip>
+        <MudChip T="string" Color="Color.Error">Eşleşmeyen optik: @_state.UnmatchedCount</MudChip>
+        <MudChip T="string" Color="Color.Default">Girmedi: @_state.Absent.Count</MudChip>
+        <MudChip T="string" Variant="Variant.Outlined">Göz ardı edilen: @_state.IgnoredCount</MudChip>
+    </MudStack>
+
+    <MudExpansionPanels Class="mb-3" Elevation="0">
+        <MudExpansionPanel Text="Renk Kodları">
+            <MudText Typo="Typo.body2"><b>Yeşil</b>: Optik numarası listedeki numarayla aynı (onaylı).</MudText>
+            <MudText Typo="Typo.body2"><b>Sarı</b>: Numaranın sadece ilk veya son hanesi farklı; sistem öneriyor, onayınız gerekli.</MudText>
+            <MudText Typo="Typo.body2"><b>Kırmızı</b>: Optikteki numara listede yok.</MudText>
+            <MudText Typo="Typo.body2"><b>Gri</b>: Listede var ama optikte yok (sınava girmedi).</MudText>
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+
+    @if (_state.DuplicateCount > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            Optik dosyasında aynı numara birden fazla kez geçiyor (@_state.DuplicateCount satır).
+            İlk satır eşleştirildi; tekrar eden satırlar otomatik eşleştirilmedi.
+        </MudAlert>
+    }
+    @if (_state.UnmatchedCount > 0)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3">
+            Manuel eşleştirme yakında; şimdilik eşleşmeyen satırları göz ardı edebilirsiniz.
+        </MudAlert>
+    }
+
+    <MudTabs Elevation="0" Outlined="true" TabPanelsClass="pa-2">
+        <MudTabPanel Text="@($"Optik Satırları ({_state.Rows.Count})")">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 20rem;" />
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" Disabled="@(_busy || _state.SuggestedCount == 0)"
+                           OnClick="AcceptAllAsync">Önerileri Kabul Et</MudButton>
+            </MudStack>
+
+            <MudTable Items="FilteredRows" Dense="true" Hover="true" Elevation="0">
+                <HeaderContent>
+                    <MudTh>Optik No</MudTh>
+                    <MudTh>Optik Ad</MudTh>
+                    <MudTh>Listedeki No</MudTh>
+                    <MudTh>Listedeki Ad</MudTh>
+                    <MudTh>Durum</MudTh>
+                    <MudTh>İşlem</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        @context.OptikNo
+                        @if (context.IsDuplicate)
+                        {
+                            <MudTooltip Text="Bu numara optikte daha önce geçti">
+                                <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" />
+                            </MudTooltip>
+                        }
+                    </MudTd>
+                    <MudTd>@context.OptikName</MudTd>
+                    <MudTd>@(context.ListNo ?? "-")</MudTd>
+                    <MudTd>@(context.ListName ?? "-")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@StatusText(context.Status)</MudChip>
+                    </MudTd>
+                    <MudTd>
+                        @switch (context.Status)
+                        {
+                            case MatchRowStatus.Suggested:
+                                <MudButton Size="Size.Small" Color="Color.Success" Disabled="_busy"
+                                           OnClick="() => AcceptAsync(context.OptikRecordId)">Kabul Et</MudButton>
+                                <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy"
+                                           OnClick="() => RejectAsync(context.OptikRecordId)">Reddet</MudButton>
+                                break;
+                            case MatchRowStatus.Unmatched:
+                                <MudButton Size="Size.Small" Disabled="_busy"
+                                           OnClick="() => SetIgnoredAsync(context.OptikRecordId, true)">Göz ardı et</MudButton>
+                                break;
+                            case MatchRowStatus.Ignored:
+                                <MudButton Size="Size.Small" Disabled="_busy"
+                                           OnClick="() => SetIgnoredAsync(context.OptikRecordId, false)">Geri al</MudButton>
+                                break;
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">Kayıt bulunamadı.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+
+        <MudTabPanel Text="@($"Girmedi ({_state.Absent.Count})")">
+            <MudTable Items="_state.Absent" Dense="true" Elevation="0">
+                <HeaderContent>
+                    <MudTh>Listedeki No</MudTh>
+                    <MudTh>Listedeki Ad</MudTh>
+                    <MudTh>Durum</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.StudentNumber</MudTd>
+                    <MudTd>@context.FullName</MudTd>
+                    <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Default">Girmedi</MudChip></MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">Listedeki tüm öğrenciler optikte var.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>İleri butonu aktif olabilir mi (bekleyen öneri / eşleşmeyen satır yok).</summary>
+    [Parameter]
+    public EventCallback<bool> OnReadyChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private MatchingState? _state;
+    private string _search = string.Empty;
+    private bool _busy;
+
+    private IEnumerable<MatchRow> FilteredRows => string.IsNullOrWhiteSpace(_search)
+        ? _state!.Rows
+        : _state!.Rows.Where(r => Matches(r, _search.Trim()));
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await Matching.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+        await OnReadyChanged.InvokeAsync(_state.CanComplete);
+    }
+
+    /// <summary>ExamEntry'deki İleri butonu çağırır: eşleşmeleri onaylar ve puanları hesaplar.</summary>
+    public async Task<bool> CompleteAsync()
+    {
+        _busy = true;
+        var user = (await AuthState).User;
+        var result = await Matching.CompleteAsync(ExamId, user.GetUserId(), user.GetRole());
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Errors.FirstOrDefault() ?? "Bu sınava erişim yetkiniz yok.", Severity.Error);
+            await LoadAsync();
+            return false;
+        }
+        Snackbar.Add("Eşleştirme kaydedildi, puanlar hesaplandı", Severity.Success);
+        return true;
+    }
+
+    private Task AcceptAsync(int optikRecordId) =>
+        RunAsync(user => Matching.AcceptSuggestionsAsync(ExamId, [optikRecordId], user.GetUserId(), user.GetRole()));
+
+    private Task AcceptAllAsync() =>
+        RunAsync(user => Matching.AcceptSuggestionsAsync(ExamId, null, user.GetUserId(), user.GetRole()));
+
+    private Task RejectAsync(int optikRecordId) =>
+        RunAsync(user => Matching.RejectSuggestionAsync(ExamId, optikRecordId, user.GetUserId(), user.GetRole()));
+
+    private Task SetIgnoredAsync(int optikRecordId, bool ignored) =>
+        RunAsync(user => Matching.SetIgnoredAsync(ExamId, optikRecordId, ignored, user.GetUserId(), user.GetRole()));
+
+    // Her işlem sunucuda kaydedilir, sonra tablo yeniden yüklenir
+    private async Task RunAsync(Func<ClaimsPrincipal, Task<ExamFileStatus>> action)
+    {
+        _busy = true;
+        var status = await action((await AuthState).User);
+        if (status != ExamFileStatus.Ok)
+            Snackbar.Add("İşlem yapılamadı.", Severity.Error);
+        await LoadAsync();
+        _busy = false;
+    }
+
+    private static bool Matches(MatchRow row, string term) =>
+        row.OptikNo.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || row.OptikName.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+        || (row.ListNo?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (row.ListName?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false);
+
+    private static Color StatusColor(MatchRowStatus status) => status switch
+    {
+        MatchRowStatus.Matched => Color.Success,
+        MatchRowStatus.Suggested => Color.Warning,
+        MatchRowStatus.Unmatched => Color.Error,
+        _ => Color.Default
+    };
+
+    private static string StatusText(MatchRowStatus status) => status switch
+    {
+        MatchRowStatus.Matched => "Eşleşti",
+        MatchRowStatus.Suggested => "Öneri",
+        MatchRowStatus.Unmatched => "Eşleşmedi",
+        _ => "Göz ardı edildi"
+    };
+}
