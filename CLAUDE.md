@@ -55,16 +55,19 @@ Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core,
 ## Demo Hesapları
 Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem: 2026-2027 Güz.
 
-| E-posta | Rol | Verdiği ders |
-|---|---|---|
-| dekan@selcuk.edu.tr | Admin (dekan) | — |
-| baskan@selcuk.edu.tr | BolumBaskani | Yazılım Mühendisliği (3301375) |
-| ogretim1@selcuk.edu.tr | OgretimUyesi | Ayrık Matematik (3301258) |
-| ogretim2@selcuk.edu.tr | OgretimUyesi | Veri Yapıları (3301262) |
+E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe karakter yok). Tüm adlar hayalidir.
+
+| E-posta | Rol | Ad Soyad | Verdiği ders |
+|---|---|---|---|
+| hkaplan@selcuk.edu.tr | Admin (dekan) | Prof. Dr. Hüseyin Kaplan | — |
+| myildirim@selcuk.edu.tr | BolumBaskani | Prof. Dr. Murat Yıldırım | Büyük Veri Analitiği (3301778) |
+| saydogan@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Şükrü Aydoğan | Bulut Bilişim (3301767) |
+| ekaratas@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Elif Karataş | Veri Bilimi (3301753) |
 
 Öğrenciler: 40 sahte öğrenci, 233011001 – 233011040.
 
 ## İlerleme
 - 29-10-2026: Görev 8 (9884676) Veri eşleştirme ve puanlama: StudentMatch, ExamScore, MatchingService, ScoringService, StepMatching.razor. Görev 9 (73b318b) Not düzenleme, istatistikler (n-1), OBİS Excel (GET /sinav/{examId}/excel), StepGrades.razor, sihirbaz CurrentStep'ten açılıyor. Faz 0 tamamlandı.
+- 29-10-2026: Görev 10 Demo verisi (gerçek ders kodları, yeni e-posta biçimi) ve giriş/şifre değiştirme sayfası görünümü (iki sütunlu AuthLayout, sadece CSS).
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 - Sıradaki (Faz 1): manuel eşleştirme, Adım 5 (öğrenme çıktıları + kitapçık soru eşleştirme), bonus/proje notu, iptal edilen soru, grafikler.

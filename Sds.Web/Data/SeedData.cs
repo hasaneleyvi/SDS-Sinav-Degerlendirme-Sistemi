@@ -67,10 +67,11 @@ public static class SeedData
             return user;
         }
 
-        var dean = CreateUser("dekan@selcuk.edu.tr", "Prof. Dr. Hüseyin Kaplan", "1001", UserRole.Admin);
-        var head = CreateUser("baskan@selcuk.edu.tr", "Prof. Dr. Gülay Çınar", "1002", UserRole.BolumBaskani);
-        var instructor1 = CreateUser("ogretim1@selcuk.edu.tr", "Dr. Öğr. Üyesi Şükrü Aydoğan", "1003", UserRole.OgretimUyesi);
-        var instructor2 = CreateUser("ogretim2@selcuk.edu.tr", "Doç. Dr. İlknur Özbek", "1004", UserRole.OgretimUyesi);
+        // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla)
+        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr. Hüseyin Kaplan", "1001", UserRole.Admin);
+        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr. Murat Yıldırım", "1002", UserRole.BolumBaskani);
+        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi Şükrü Aydoğan", "1003", UserRole.OgretimUyesi);
+        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi Elif Karataş", "1004", UserRole.OgretimUyesi);
         db.Users.AddRange(dean, head, instructor1, instructor2);
 
         Course CreateCourse(string code, string name, int classLevel, User instructor)
@@ -88,9 +89,9 @@ public static class SeedData
         }
 
         db.Courses.AddRange(
-            CreateCourse("3301258", "Ayrık Matematik", 2, instructor1),
-            CreateCourse("3301262", "Veri Yapıları", 2, instructor2),
-            CreateCourse("3301375", "Yazılım Mühendisliği", 3, head));
+            CreateCourse("3301767", "Bulut Bilişim", 2, instructor1),
+            CreateCourse("3301753", "Veri Bilimi", 2, instructor2),
+            CreateCourse("3301778", "Büyük Veri Analitiği", 3, head));
 
         for (var i = 0; i < StudentNames.Length; i++)
         {
