@@ -57,6 +57,8 @@ builder.Services.AddScoped<IExamFileService, ExamFileService>();
 builder.Services.AddScoped<IAnswerKeyService, AnswerKeyService>();
 builder.Services.AddScoped<IScoringService, ScoringService>();
 builder.Services.AddScoped<IMatchingService, MatchingService>();
+builder.Services.AddScoped<IStatisticsService, StatisticsService>();
+builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 
 var app = builder.Build();
 
@@ -91,5 +93,20 @@ app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery) =>
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect("/giris");
 });
+
+// OBİS Excel indirme: interaktif bileşen dosya indiremediği için (JavaScript yerine) normal GET isteği.
+// Giriş zorunlu; derse yetki kontrolünü servis yapar (sayfalarla aynı kontrol).
+app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, IExcelExportService excel) =>
+{
+    var user = context.User;
+    var result = await excel.ExportObisAsync(examId, user.GetUserId(), user.GetRole());
+    return result.Status switch
+    {
+        ExamFileStatus.Ok => Results.File(result.Content,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", result.FileName),
+        ExamFileStatus.NotFound => Results.NotFound(),
+        _ => Results.Forbid()
+    };
+}).RequireAuthorization();
 
 app.Run();

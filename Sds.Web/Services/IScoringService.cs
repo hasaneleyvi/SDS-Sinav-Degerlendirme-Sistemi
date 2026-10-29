@@ -15,8 +15,26 @@ public class ScoringResult
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
+/// <summary>Not Düzenleme tablosu ve Excel için bir öğrenci satırı (sınıf listesindeki sırayla).</summary>
+public record ScoreRow(
+    string StudentNumber, string FullName, bool Attended, string? Booklet,
+    int CorrectCount, int WrongCount, int BlankCount, decimal? RawScore, string? Warning);
+
+public class ExamScoresResult
+{
+    public ExamFileStatus Status { get; init; }
+    public string CourseCode { get; init; } = string.Empty;
+    public ExamType ExamType { get; init; }
+    /// <summary>Sınıf listesindeki tüm öğrenciler; puanı olmayan "girmedi" sayılır.</summary>
+    public List<ScoreRow> Rows { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
 public interface IScoringService
 {
+    /// <summary>Hesaplanmış puanları sınıf listesindeki adlarla birlikte döner.</summary>
+    Task<ExamScoresResult> GetScoresAsync(int examId, int userId, UserRole role);
+
     /// <summary>Sınavın puanlarını yeniden hesaplar (önce eski ExamScore kayıtlarını siler).</summary>
     Task<ScoringResult> ScoreExamAsync(int examId, int userId, UserRole role);
 

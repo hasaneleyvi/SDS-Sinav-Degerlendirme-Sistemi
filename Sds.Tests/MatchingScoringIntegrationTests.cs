@@ -233,6 +233,68 @@ public sealed class MatchingScoringIntegrationTests : IDisposable
         Assert.Empty(_db.StudentMatches);
     }
 
+    // ---- Not Düzenleme: puan tablosu, istatistik ve OBİS Excel ----
+
+    private async Task ScoreSampleAsync()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        await StateAsync();
+        await _matching.AcceptSuggestionsAsync(_examId, null, _ownerId, Role);
+        Assert.True((await _matching.CompleteAsync(_examId, _ownerId, Role)).Ok);
+    }
+
+    [Fact]
+    public async Task Score_rows_follow_class_list_and_statistics_use_only_attended()
+    {
+        await ScoreSampleAsync();
+
+        var result = await _scoring.GetScoresAsync(_examId, _ownerId, Role);
+        var stats = new StatisticsService().Calculate(await _db.ExamScores.ToListAsync());
+
+        Assert.True(result.Ok);
+        Assert.Equal(40, result.Rows.Count);
+        Assert.Equal(await _db.ClassListEntries.OrderBy(c => c.Id).Select(c => c.StudentNumber).ToListAsync(),
+            result.Rows.Select(r => r.StudentNumber));
+        Assert.All(result.Rows.Where(r => !r.Attended), r => Assert.Null(r.RawScore));
+        Assert.Equal(38, stats.Count);
+        Assert.InRange(stats.Mean, stats.Min, stats.Max);
+    }
+
+    [Fact]
+    public async Task Obis_export_has_every_listed_student_and_blank_for_absent()
+    {
+        await ScoreSampleAsync();
+        var excel = new ExcelExportService(_scoring);
+
+        var file = await excel.ExportObisAsync(_examId, _ownerId, Role);
+
+        Assert.True(file.Ok);
+        Assert.Equal("SinavSonuclari_1_Vize.xlsx", file.FileName);
+        var sheet = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.Content)).Worksheet(1);
+        Assert.Equal(41, sheet.LastRowUsed()!.RowNumber());
+        var absentRow = sheet.RowsUsed().Single(r => r.Cell(1).GetString() == "233011008");
+        Assert.True(absentRow.Cell(3).IsEmpty());
+        Assert.Equal(ExamFileStatus.Forbidden, (await excel.ExportObisAsync(_examId, _strangerId, Role)).Status);
+    }
+
+    [Fact]
+    public async Task Settings_are_saved_before_any_booklet_and_locked_after()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+
+        var saved = await _keys.SaveSettingsAsync(_examId, new AnswerKeySettings(100, 2, false, false), _ownerId, Role);
+        var settings = (await _keys.GetStateAsync(_examId, _ownerId, Role)).Settings;
+        await SaveKeysFromKeyLinesAsync();
+        var locked = await _keys.SaveSettingsAsync(_examId, new AnswerKeySettings(50, 1, true, false), _ownerId, Role);
+
+        Assert.True(saved.Ok);
+        Assert.Equal(new AnswerKeySettings(100, 2, false, false), settings);
+        Assert.Equal(ExamFileStatus.Invalid, locked.Status);
+        Assert.Equal(ExamFileStatus.Forbidden,
+            (await _keys.SaveSettingsAsync(_examId, settings, _strangerId, Role)).Status);
+    }
+
     [Fact]
     public async Task Stranger_cannot_read_or_change_matching()
     {

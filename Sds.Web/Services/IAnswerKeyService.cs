@@ -39,6 +39,12 @@ public interface IAnswerKeyService
         int examId, AnswerKeySettings settings, string booklet,
         IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role);
 
+    /// <summary>
+    /// Henüz kitapçık kaydedilmemişken ayarları (maks. puan, kitapçık sayısı, dinamik puan, çoklu doğru)
+    /// hemen kaydeder; böylece adım yeniden açılınca kullanıcının seçimi kaybolmaz.
+    /// </summary>
+    Task<SaveBookletResult> SaveSettingsAsync(int examId, AnswerKeySettings settings, int userId, UserRole role);
+
     /// <summary>Tüm kitapçık anahtarlarını siler.</summary>
     Task<SaveBookletResult> ResetAsync(int examId, int userId, UserRole role);
 }

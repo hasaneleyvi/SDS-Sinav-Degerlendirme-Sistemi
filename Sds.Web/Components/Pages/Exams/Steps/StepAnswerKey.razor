@@ -17,8 +17,9 @@ else
 
     <MudGrid Class="mb-2">
         <MudItem xs="12" sm="4">
-            <MudNumericField T="decimal" @bind-Value="_maxScore" Label="Maksimum Puan" Min="1" Max="1000"
-                             Variant="Variant.Outlined" Disabled="settingsLocked" />
+            @* Format "0.##": 100 → "100", 3.85 → "3,85" (veritabanından gelen 100.0 "100,0" görünmesin) *@
+            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan" Min="1" Max="1000"
+                             Format="0.##" Variant="Variant.Outlined" Disabled="settingsLocked" />
         </MudItem>
         <MudItem xs="12" sm="4">
             <MudNumericField T="int" Value="_bookletCount" ValueChanged="OnBookletCountChanged" Label="Kitapçık Sayısı (1-4)"
@@ -29,10 +30,10 @@ else
                           Variant="Variant.Outlined" ReadOnly="true" />
         </MudItem>
         <MudItem xs="12" sm="6">
-            <MudCheckBox T="bool" @bind-Value="_dynamic" Label="Puanları Dinamik Dağıt" Disabled="settingsLocked" />
+            <MudCheckBox T="bool" Value="_dynamic" ValueChanged="OnDynamicChanged" Label="Puanları Dinamik Dağıt" Disabled="settingsLocked" />
         </MudItem>
         <MudItem xs="12" sm="6">
-            <MudCheckBox T="bool" @bind-Value="_multiple" Label="Birden fazla şıkkı doğru kabul et" Disabled="settingsLocked" />
+            <MudCheckBox T="bool" Value="_multiple" ValueChanged="OnMultipleChanged" Label="Birden fazla şıkkı doğru kabul et" Disabled="settingsLocked" />
         </MudItem>
     </MudGrid>
 
@@ -100,7 +101,7 @@ else
                             }
                             else
                             {
-                                <MudNumericField T="decimal" @bind-Value="booklet.Points[index]" Min="0" Margin="Margin.Dense"
+                                <MudNumericField T="decimal" @bind-Value="booklet.Points[index]" Min="0" Margin="Margin.Dense" Format="0.##"
                                                  Variant="Variant.Outlined" Label="Puan" Style="width: 7rem;" />
                             }
                         </MudStack>
@@ -232,7 +233,40 @@ else
                 : string.Concat(current, choice);
     }
 
-    private void OnBookletCountChanged(int value) => _bookletCount = Math.Clamp(value, 1, 4);
+    // Ayar değişince hemen sunucuya kaydedilir: adım yeniden açılınca/sayfa yenilenince
+    // ayarlar veritabanından okunduğu için kaydedilmemiş seçim eski değere dönüyordu.
+    private Task OnMaxScoreChanged(decimal value)
+    {
+        _maxScore = value;
+        return SaveSettingsAsync();
+    }
+
+    private Task OnBookletCountChanged(int value)
+    {
+        _bookletCount = Math.Clamp(value, 1, 4);
+        return SaveSettingsAsync();
+    }
+
+    private Task OnDynamicChanged(bool value)
+    {
+        _dynamic = value;
+        return SaveSettingsAsync();
+    }
+
+    private Task OnMultipleChanged(bool value)
+    {
+        _multiple = value;
+        return SaveSettingsAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        var user = (await AuthState).User;
+        var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple);
+        var result = await AnswerKeys.SaveSettingsAsync(ExamId, settings, user.GetUserId(), user.GetRole());
+        if (!result.Ok)
+            Snackbar.Add(result.Errors.FirstOrDefault() ?? "Ayarlar kaydedilemedi.", Severity.Error);
+    }
 
     private bool IsKeyReady() =>
         _state is { Status: ExamFileStatus.Ok } &&

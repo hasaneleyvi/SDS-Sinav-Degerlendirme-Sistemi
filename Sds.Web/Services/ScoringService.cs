@@ -109,6 +109,35 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         };
     }
 
+    public async Task<ExamScoresResult> GetScoresAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new ExamScoresResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        var scores = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId)
+            .ToDictionaryAsync(s => s.StudentNumber);
+        // Id sırası = sınıf listesi dosyasındaki sıra
+        var students = await db.ClassListEntries.AsNoTracking()
+            .Where(c => c.ExamId == examId)
+            .OrderBy(c => c.Id)
+            .ToListAsync();
+
+        var rows = students.Select(c => scores.TryGetValue(c.StudentNumber, out var s) && s.Attended
+                ? new ScoreRow(c.StudentNumber, c.FullName, true, s.Booklet, s.CorrectCount, s.WrongCount, s.BlankCount, s.RawScore, s.Warning)
+                : new ScoreRow(c.StudentNumber, c.FullName, false, null, 0, 0, 0, null, null))
+            .ToList();
+
+        return new ExamScoresResult
+        {
+            Status = ExamFileStatus.Ok,
+            CourseCode = access.Course!.Code,
+            ExamType = access.Exam!.ExamType,
+            Rows = rows
+        };
+    }
+
     public async Task<bool> HasScoresAsync(int examId, int userId, UserRole role)
     {
         var access = await examService.GetExamForUserAsync(examId, userId, role);

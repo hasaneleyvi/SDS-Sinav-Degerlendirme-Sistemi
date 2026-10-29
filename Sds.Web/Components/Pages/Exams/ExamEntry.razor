@@ -34,23 +34,24 @@ else
 
     @if (exam.Format == ExamFormat.CoktanSecmeli)
     {
-        <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" Class="mb-4">
+        @* NonLinear: ulaşılmış adımların başlığına tıklanarak geri dönülebilir; ulaşılmamış adımlar Disabled *@
+        <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" NonLinear="true" Class="mb-4">
             <ChildContent>
                 <MudStep Title="@steps[0]" Completed="_filesReady">
-                    <StepFileUpload ExamId="ExamId" OnFilesChanged="OnFilesChangedAsync" />
+                    <StepFileUpload ExamId="ExamId" OnFilesChanged="OnFilesChanged" />
                 </MudStep>
-                <MudStep Title="@steps[1]" Completed="_keyReady">
+                <MudStep Title="@steps[1]" Completed="_keyReady" Disabled="@(ReachableIndex < 1)">
                     <StepAnswerKey ExamId="ExamId" OnKeyReadyChanged="OnKeyReadyChanged" />
                 </MudStep>
-                <MudStep Title="@steps[2]" Completed="_scored">
+                <MudStep Title="@steps[2]" Completed="_scored" Disabled="@(ReachableIndex < 2)">
                     <StepMatching @ref="_matchingStep" ExamId="ExamId" OnReadyChanged="OnMatchingReadyChanged" />
                 </MudStep>
-                @foreach (var step in steps.Skip(3))
-                {
-                    <MudStep Title="@step">
-                        <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
-                    </MudStep>
-                }
+                <MudStep Title="@steps[3]" Disabled="@(ReachableIndex < 3)">
+                    <StepGrades ExamId="ExamId" />
+                </MudStep>
+                <MudStep Title="@steps[4]" Disabled="true">
+                    <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
+                </MudStep>
             </ChildContent>
             <ActionContent>
                 <MudButton Variant="Variant.Text" Disabled="@(_activeIndex == 0)" OnClick="() => OnStepChanged(_activeIndex - 1)">Geri</MudButton>
@@ -90,27 +91,35 @@ else
 
     private ExamAccessResult? _result;
     private int _activeIndex;
+    // Ulaşılan en ileri adım (0 tabanlı) = Exam.CurrentStep - 1. Geri dönmek bunu küçültmez.
+    private int _reachedIndex;
     private bool _filesReady;
     private bool _keyReady;
     private bool _matchingReady;
     private bool _scored;
     private StepMatching? _matchingStep;
 
+    // Koşulları sağlanan en ileri adım (5. adım henüz yok, en fazla 4. adım)
+    private int MaxAllowedIndex => !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : 3;
+
+    // Başlığına tıklanabilecek en ileri adım
+    private int ReachableIndex => Math.Min(_reachedIndex, MaxAllowedIndex);
+
     private bool CanGoNext => _activeIndex switch
     {
         0 => _filesReady,
         1 => _keyReady,
         2 => _matchingReady,
-        _ => false   // 4-5. adımlar henüz hazır değil
+        _ => false   // 5. adım henüz hazır değil
     };
 
     protected override async Task OnParametersSetAsync()
     {
         // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı sayfayı göremez
         var user = (await AuthState).User;
-        _result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
+        var result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
 
-        if (_result.Exam is { Format: ExamFormat.CoktanSecmeli } exam)
+        if (result.Exam is { Format: ExamFormat.CoktanSecmeli } exam)
         {
             var summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
             var key = await AnswerKeys.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
@@ -118,20 +127,25 @@ else
             _keyReady = IsKeyComplete(key);
             _scored = await Scoring.HasScoresAsync(ExamId, user.GetUserId(), user.GetRole());
             // Kaldığı adımdan devam et; ama koşulları sağlanmamış adıma atlama
-            var maxAllowed = !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : 4;
-            _activeIndex = Math.Clamp(exam.CurrentStep - 1, 0, maxAllowed);
+            _reachedIndex = Math.Clamp(exam.CurrentStep - 1, 0, 4);
+            _activeIndex = ReachableIndex;
         }
+
+        // Sihirbaz, tüm veriler hazır olunca ilk kez çizilsin (aksi halde önce Adım 1 ile çizilir)
+        _result = result;
     }
 
     private static bool IsKeyComplete(AnswerKeyState key) =>
         key.Status == ExamFileStatus.Ok &&
         "ABCD".Take(key.Settings.BookletCount).All(l => key.SavedBooklets.Contains(l.ToString()));
 
-    private async Task OnStepChanged(int index)
+    // Başlığa tıklama / Geri: sadece ekrandaki adım değişir, veritabanına yazılmaz.
+    // (MudStepper sayfadan çıkılırken adımları silerken de bu olayı küçülen sayılarla tetikler;
+    // eskiden bu değer kaydedildiği için sihirbaz hep Adım 1'den açılıyordu.)
+    private void OnStepChanged(int index)
     {
-        _activeIndex = Math.Clamp(index, 0, 4);
-        var user = (await AuthState).User;
-        await Exams.SaveCurrentStepAsync(ExamId, _activeIndex + 1, user.GetUserId(), user.GetRole());
+        if (index >= 0 && index <= ReachableIndex)
+            _activeIndex = index;
     }
 
     private async Task NextAsync()
@@ -143,25 +157,36 @@ else
                 return;
             _scored = true;
         }
-        await OnStepChanged(_activeIndex + 1);
+
+        _activeIndex++;
+        if (_activeIndex > _reachedIndex)
+            await SaveReachedAsync(_activeIndex);
     }
 
-    private async Task OnFilesChangedAsync()
+    private async Task SaveReachedAsync(int index)
     {
-        // Dosyalar değişince cevap anahtarı sunucuda sıfırlanır
+        _reachedIndex = index;
         var user = (await AuthState).User;
+        await Exams.SaveCurrentStepAsync(ExamId, index + 1, user.GetUserId(), user.GetRole());
+    }
+
+    private void OnFilesChanged()
+    {
+        // Dosyalar değişince cevap anahtarı ve puanlar sunucuda sıfırlanır; CurrentStep de sunucuda 1 olur
         _filesReady = true;
         _keyReady = false;
         _scored = false;
-        await Exams.SaveCurrentStepAsync(ExamId, 1, user.GetUserId(), user.GetRole());
+        _reachedIndex = 0;
     }
 
     private async Task OnKeyReadyChanged(bool ready)
     {
         _keyReady = ready;
-        // Anahtar kaydedilince/sıfırlanınca eski puanlar sunucuda silinir
+        // Anahtar kaydedilince/sıfırlanınca eski puanlar sunucuda silinir; ulaşılan adım da geri çekilir
         var user = (await AuthState).User;
         _scored = await Scoring.HasScoresAsync(ExamId, user.GetUserId(), user.GetRole());
+        if (_reachedIndex > MaxAllowedIndex)
+            await SaveReachedAsync(MaxAllowedIndex);
     }
 
     private void OnMatchingReadyChanged(bool ready) => _matchingReady = ready;

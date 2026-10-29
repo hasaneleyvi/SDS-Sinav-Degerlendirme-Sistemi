@@ -1,0 +1,125 @@
+@inject IScoringService Scoring
+@inject IStatisticsService Statistics
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_result.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok veya sınav bulunamadı.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.h6" Class="mb-2">Özet İstatistikler</MudText>
+    <MudGrid Spacing="2" Class="mb-4">
+        @foreach (var (label, value) in StatCards)
+        {
+            <MudItem xs="6" sm="4" md="2">
+                <MudPaper Outlined="true" Class="pa-3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@label</MudText>
+                    <MudText Typo="Typo.h6">@value</MudText>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 20rem;" />
+        <MudSpacer />
+        @* download özniteliği: Blazor bu bağlantıyı sayfa geçişi sanmaz, tarayıcı dosyayı indirir *@
+        <MudButton Href="@($"/sinav/{ExamId}/excel")" download="" Variant="Variant.Filled" Color="Color.Success"
+                   StartIcon="@Icons.Material.Filled.Download">Excel'e Aktar</MudButton>
+    </MudStack>
+
+    <MudTable Items="_result.Rows" Filter="Matches" Dense="true" Hover="true" Elevation="0"
+              RowStyleFunc="RowStyle">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.StudentNumber" InitialDirection="SortDirection.Ascending">Öğrenci No</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.FullName">Ad Soyad</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Booklet ?? string.Empty">Kitapçık</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.CorrectCount : -1">Doğru</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.RawScore ?? -1">Ham Puan</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended">Durum</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd>@context.StudentNumber</MudTd>
+            <MudTd>@context.FullName</MudTd>
+            @if (context.Attended)
+            {
+                <MudTd>@(context.Booklet ?? "-")</MudTd>
+                <MudTd>@context.CorrectCount</MudTd>
+                <MudTd>@context.WrongCount</MudTd>
+                <MudTd>@context.BlankCount</MudTd>
+                <MudTd><b>@ExamLabels.Points(context.RawScore ?? 0)</b></MudTd>
+                <MudTd>
+                    Girdi
+                    @if (context.Warning is not null)
+                    {
+                        <MudTooltip Text="@context.Warning">
+                            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="ml-1" />
+                        </MudTooltip>
+                    }
+                </MudTd>
+            }
+            else
+            {
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
+                <MudTd>Girmedi</MudTd>
+            }
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kayıt bulunamadı.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ExamScoresResult? _result;
+    private ScoreStatistics _stats = new(0, 0, 0, 0, 0, 0);
+    private string _search = string.Empty;
+
+    private IEnumerable<(string Label, string Value)> StatCards =>
+    [
+        ("Toplam / Giren", $"{_result!.Rows.Count} / {_stats.Count}"),
+        ("Ortalama", ExamLabels.Points(_stats.Mean)),
+        ("Medyan", ExamLabels.Points(_stats.Median)),
+        ("Std. Sapma", ExamLabels.Points(_stats.StdDev)),
+        ("En Yüksek", ExamLabels.Points(_stats.Max)),
+        ("En Düşük", ExamLabels.Points(_stats.Min))
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _result = await Scoring.GetScoresAsync(ExamId, user.GetUserId(), user.GetRole());
+        // Hesaplama serviste; sayfa sadece girenlerin puanlarını verir
+        _stats = Statistics.Calculate(_result.Rows.Where(r => r.Attended && r.RawScore.HasValue).Select(r => r.RawScore!.Value));
+    }
+
+    private bool Matches(ScoreRow row)
+    {
+        var term = (_search ?? string.Empty).Trim();
+        return term.Length == 0
+            || row.StudentNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || row.FullName.Contains(term, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    // Girmeyen öğrenciler gri
+    private static string RowStyle(ScoreRow row, int index) =>
+        row.Attended ? string.Empty : "background-color: var(--mud-palette-background-gray); color: var(--mud-palette-text-disabled);";
+}

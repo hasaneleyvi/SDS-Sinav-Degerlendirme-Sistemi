@@ -116,6 +116,26 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 
+    public async Task<SaveBookletResult> SaveSettingsAsync(int examId, AnswerKeySettings settings, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        if (SplitSaved(exam.KeyBookletsSaved).Count > 0)
+            return Invalid("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
+        if (settings.MaxScore <= 0 || settings.BookletCount is < 1 or > MaxBooklets)
+            return Invalid("Geçersiz ayar.");
+
+        exam.MaxScore = settings.MaxScore;
+        exam.BookletCount = settings.BookletCount;
+        exam.DynamicScoring = settings.DynamicScoring;
+        exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
+        await db.SaveChangesAsync();
+        return new SaveBookletResult { Status = ExamFileStatus.Ok };
+    }
+
     public async Task<SaveBookletResult> ResetAsync(int examId, int userId, UserRole role)
     {
         var access = await examService.GetExamForUserAsync(examId, userId, role);
