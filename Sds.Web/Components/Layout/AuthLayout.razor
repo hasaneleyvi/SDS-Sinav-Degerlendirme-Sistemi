@@ -1,14 +1,52 @@
-@* Giriş ve şifre değiştirme için sade düzen (statik SSR, menü yok) *@
+@* Giriş ve şifre değiştirme için sade düzen (statik SSR, menü yok).
+   Geniş ekranda iki sütun: solda tanıtım paneli, sağda form kartı. Sadece CSS, JavaScript yok. *@
 @inherits LayoutComponentBase
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 
 <div class="auth-page">
-    <MudPaper Elevation="3" Class="auth-card pa-8">
-        <div class="mb-6">
-            <MudText Typo="Typo.h5" Color="Color.Primary">Sınav Değerlendirme Sistemi</MudText>
-            <MudText Typo="Typo.body2" Color="Color.Secondary">Selçuk Üniversitesi Teknoloji Fakültesi</MudText>
+    <aside class="auth-brand">
+        <div class="brand-mark">
+            <img class="brand-logo-img" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
+            <span class="brand-abbr">SDS</span>
         </div>
-        @Body
-    </MudPaper>
+
+        <div class="brand-body">
+            <h1 class="brand-title">Sınav Değerlendirme Sistemi</h1>
+            <p class="brand-org">Selçuk Üniversitesi Teknoloji Fakültesi</p>
+            <p class="brand-subtitle">Sınav sonuçlarını yükleyin, değerlendirin ve raporlayın; hepsi tek bir yerde.</p>
+
+            <ul class="brand-features">
+                <li>
+                    <span class="feature-icon"><MudIcon Icon="@Icons.Material.Outlined.DocumentScanner" /></span>
+                    Otomatik optik okuma ve puanlama
+                </li>
+                <li>
+                    <span class="feature-icon"><MudIcon Icon="@Icons.Material.Outlined.Insights" /></span>
+                    Sınav başarı analizi ve istatistikler
+                </li>
+                <li>
+                    <span class="feature-icon"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" /></span>
+                    Öğrenme çıktıları ile ilişkilendirme
+                </li>
+            </ul>
+        </div>
+    </aside>
+
+    <main class="auth-main">
+        @* Dar ekranda sol panel gizlenir, yerine bu küçük başlık görünür *@
+        <div class="auth-mobile-header">
+            <img class="mobile-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
+            <div>
+                <div class="mobile-title">Sınav Değerlendirme Sistemi</div>
+                <div class="mobile-org">Selçuk Üniversitesi Teknoloji Fakültesi</div>
+            </div>
+        </div>
+
+        <MudPaper Elevation="0" Class="auth-card">
+            @Body
+        </MudPaper>
+
+        <div class="auth-footer">Bilgisayar Mühendisliği · 2026</div>
+    </main>
 </div>
