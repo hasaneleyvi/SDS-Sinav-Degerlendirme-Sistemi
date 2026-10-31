@@ -48,12 +48,10 @@ public class CourseService(AppDbContext db)
     // Dekan (Admin) ders ekleyemez; öğretim üyesi ve bölüm başkanı ekleyebilir
     public static bool CanAddCourse(UserRole role) => role is UserRole.OgretimUyesi or UserRole.BolumBaskani;
 
-    public async Task<List<TermOption>> GetTermsAsync()
+    public async Task<TermOption?> GetActiveTermAsync()
     {
-        var rows = await db.AcademicTerms.AsNoTracking()
-            .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)
-            .ToListAsync();
-        return rows.Select(t => new TermOption(t.Id, FormatTerm(t.Year, t.Semester), t.IsActive)).ToList();
+        var term = await db.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.IsActive);
+        return term is null ? null : new TermOption(term.Id, FormatTerm(term.Year, term.Semester), true);
     }
 
     // Bölüm başkanının seçebileceği hocalar (aktif öğretim üyesi ve bölüm başkanı)
@@ -94,11 +92,12 @@ public class CourseService(AppDbContext db)
         if (form.ClassLevel is < 1 or > 6)
             errors.Add("Sınıf 1 ile 6 arasında olmalıdır.");
 
-        var term = form.TermId is null
-            ? await db.AcademicTerms.FirstOrDefaultAsync(t => t.IsActive)
-            : await db.AcademicTerms.FirstOrDefaultAsync(t => t.Id == form.TermId);
+        // Ders sadece aktif döneme eklenebilir; TermId verilmişse aktif dönemle aynı olmalıdır
+        var term = await db.AcademicTerms.FirstOrDefaultAsync(t => t.IsActive);
         if (term is null)
-            errors.Add("Dönem bulunamadı.");
+            errors.Add("Aktif dönem bulunamadı.");
+        else if (form.TermId is not null && form.TermId != term.Id)
+            errors.Add("Ders sadece aktif döneme eklenebilir.");
 
         var instructor = await db.Users.FirstOrDefaultAsync(u =>
             u.Id == instructorId && u.IsActive && (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));

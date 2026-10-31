@@ -5,7 +5,7 @@
         <MudText Typo="Typo.h6">Yeni Ders Ekle</MudText>
     </TitleContent>
     <DialogContent>
-        @if (_terms is null)
+        @if (_loaded == false)
         {
             <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
         }
@@ -35,12 +35,8 @@
                         <MudSelectItem T="int" Value="level">@level. sınıf</MudSelectItem>
                     }
                 </MudSelect>
-                <MudSelect T="int?" @bind-Value="_form.TermId" Label="Dönem" Variant="Variant.Outlined">
-                    @foreach (var term in _terms)
-                    {
-                        <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudTextField T="string" Value="@(_term?.Name ?? "Aktif dönem yok")" Label="Dönem"
+                              Variant="Variant.Outlined" ReadOnly="true" />
                 @if (_instructors.Count > 0)
                 {
                     <MudSelect T="int?" @bind-Value="_form.InstructorId" Label="Öğretim Üyesi" Variant="Variant.Outlined">
@@ -55,7 +51,7 @@
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Vazgeç</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="@(_terms is null || _saving)">Kaydet</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="@(_loaded == false || _saving)">Kaydet</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -70,17 +66,19 @@
     public UserRole Role { get; set; }
 
     private readonly NewCourseForm _form = new();
-    private List<TermOption>? _terms;
+    private TermOption? _term;
+    private bool _loaded;
     private List<InstructorOption> _instructors = [];
     private List<string> _errors = [];
     private bool _saving;
 
     protected override async Task OnInitializedAsync()
     {
-        _terms = await CourseService.GetTermsAsync();
+        _term = await CourseService.GetActiveTermAsync();
+        _loaded = true;
         _instructors = await CourseService.GetInstructorsAsync(Role);
         // Varsayılanlar: aktif dönem; bölüm başkanı için kendisi
-        _form.TermId = _terms.FirstOrDefault(t => t.IsActive)?.Id;
+        _form.TermId = _term?.Id;
         _form.InstructorId = Role == UserRole.BolumBaskani ? UserId : null;
     }
 

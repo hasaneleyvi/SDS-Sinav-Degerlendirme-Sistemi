@@ -107,6 +107,22 @@ public sealed class CourseAddTests : IDisposable
     }
 
     [Fact]
+    public async Task Course_cannot_be_added_to_inactive_term()
+    {
+        var oldTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
+        _db.AcademicTerms.Add(oldTerm);
+        await _db.SaveChangesAsync();
+        var form = Form();
+        form.TermId = oldTerm.Id;
+
+        var result = await _service.AddCourseAsync(form, _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Invalid, result.Status);
+        Assert.Contains("Ders sadece aktif döneme eklenebilir.", result.Errors);
+        Assert.Empty(_db.Courses);
+    }
+
+    [Fact]
     public async Task Dean_cannot_add_course()
     {
         var result = await _service.AddCourseAsync(Form(instructorId: _instructor.Id), _dean.Id, UserRole.Admin);
