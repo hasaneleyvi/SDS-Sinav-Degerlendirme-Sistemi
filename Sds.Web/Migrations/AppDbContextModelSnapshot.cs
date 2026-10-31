@@ -321,6 +321,37 @@ namespace Sds.Web.Migrations
                     b.ToTable("OptikRecords");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.PasswordResetRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ProcessedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProcessedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessedByUserId");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("PasswordResetRequests");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -508,6 +539,24 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.PasswordResetRequest", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.User", "ProcessedBy")
+                        .WithMany()
+                        .HasForeignKey("ProcessedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sds.Web.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProcessedBy");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.StudentMatch", b =>

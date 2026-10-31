@@ -68,10 +68,11 @@ public static class SeedData
         }
 
         // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla)
-        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr. Hüseyin Kaplan", "1001", UserRole.Admin);
-        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr. Murat Yıldırım", "1002", UserRole.BolumBaskani);
-        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi Şükrü Aydoğan", "1003", UserRole.OgretimUyesi);
-        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi Elif Karataş", "1004", UserRole.OgretimUyesi);
+        // Sicil no: uydurma 5 haneli (şifre sıfırlamada geçici şifrenin parçası)
+        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr. Hüseyin Kaplan", "10421", UserRole.Admin);
+        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr. Murat Yıldırım", "10587", UserRole.BolumBaskani);
+        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi Şükrü Aydoğan", "11234", UserRole.OgretimUyesi);
+        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi Elif Karataş", "11869", UserRole.OgretimUyesi);
         db.Users.AddRange(dean, head, instructor1, instructor2);
 
         Course CreateCourse(string code, string name, int classLevel, User instructor)

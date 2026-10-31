@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OptikFormSetting> OptikFormSettings => Set<OptikFormSetting>();
     public DbSet<StudentMatch> StudentMatches => Set<StudentMatch>();
     public DbSet<ExamScore> ExamScores => Set<ExamScore>();
+    public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -100,6 +101,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => new { x.ExamId, x.StudentNumber }).IsUnique();
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Talep eden ve işlemi yapan aynı tablodaki iki ayrı kullanıcıdır
+        modelBuilder.Entity<PasswordResetRequest>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.Property(x => x.Status).HasConversion<string>();
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ProcessedBy).WithMany().HasForeignKey(x => x.ProcessedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

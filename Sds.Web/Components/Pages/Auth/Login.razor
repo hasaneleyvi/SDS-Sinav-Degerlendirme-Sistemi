@@ -47,6 +47,10 @@
                FullWidth="true" Size="Size.Large" Class="mt-2 auth-submit">Giriş Yap</MudButton>
 </EditForm>
 
+<MudText Typo="Typo.body2" Align="Align.Center" Class="mt-4">
+    <MudLink Href="/sifremi-unuttum">Şifremi Unuttum</MudLink>
+</MudText>
+
 @code {
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;

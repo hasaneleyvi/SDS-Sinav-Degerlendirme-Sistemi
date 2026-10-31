@@ -1,5 +1,6 @@
 @page "/yonetim"
 @attribute [Authorize(Roles = RoleNames.Managers)]
+@inject IPasswordResetService PasswordResets
 
 <PageTitle>Yönetim - SDS</PageTitle>
 
@@ -29,9 +30,46 @@
                     </MudCardActions>
                 </MudCard>
             </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.LockReset" Color="Color.Primary" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">Şifre Talepleri</MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudChip T="string" Size="Size.Small" Color="@(_pendingCount > 0 ? Color.Warning : Color.Default)">
+                                Bekleyen: @_pendingCount
+                            </MudChip>
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body2">
+                            "Şifremi Unuttum" talepleri. Onaylanan talep için yeni geçici şifre oluşturulur.
+                        </MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Href="/yonetim/sifre-talepleri" Variant="Variant.Text" Color="Color.Primary">Aç</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
         </MudGrid>
     </Authorized>
     <NotAuthorized>
         <MudAlert Severity="Severity.Info">Rolünüz için şu anda kullanılabilir bir yönetim özelliği bulunmuyor.</MudAlert>
     </NotAuthorized>
 </AuthorizeView>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private int _pendingCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pendingCount = await PasswordResets.CountPendingAsync((await AuthState).User.GetRole());
+    }
+}
