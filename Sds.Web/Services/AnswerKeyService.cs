@@ -29,8 +29,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             return new AnswerKeyState { Status = ExamFileService.MapStatus(access.Status) };
 
         var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
-        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
-        var questionCount = setting is null ? 0 : ExamFileService.AnswerLength(setting);
+        // Soru sayısı optik dosyası yüklenirken sınava yazılır; optik ayarı sonradan değişse de bu sınav etkilenmez
+        var questionCount = exam.QuestionCount;
 
         var items = await db.AnswerKeyItems.AsNoTracking()
             .Where(k => k.ExamId == examId)
@@ -67,10 +67,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             return Invalid("Cevap anahtarı sadece çoktan seçmeli sınavlar içindir.");
 
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
-        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
-        if (setting is null)
-            return Invalid("Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin.");
-        var questionCount = ExamFileService.AnswerLength(setting);
+        var questionCount = exam.QuestionCount;
 
         var errors = Validate(settings, booklet, answers, points, questionCount);
         var saved = SplitSaved(exam.KeyBookletsSaved);
@@ -108,7 +105,6 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
         exam.BookletCount = settings.BookletCount;
         exam.DynamicScoring = settings.DynamicScoring;
         exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
-        exam.QuestionCount = questionCount;
         exam.KeyBookletsSaved = string.Join(",", saved.OrderBy(b => b));
 
         await db.SaveChangesAsync();

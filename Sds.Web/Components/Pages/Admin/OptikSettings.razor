@@ -1,0 +1,289 @@
+@page "/yonetim/optik-ayarlari"
+@attribute [Authorize(Roles = RoleNames.BolumBaskani)]
+@inject IOptikSettingsService Settings
+@inject ISnackbar Snackbar
+
+<PageTitle>Optik Form Ayarları - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="px-0 pt-0" />
+<MudText Typo="Typo.h4" Class="mb-1">Optik Form Ayarları</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+    Optik okuyucu dosyasındaki alanların sütun konumları. Sütun numaraları 1'den başlar.
+</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_form is null)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    var errors = OptikSettingsService.Validate(_form);
+
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        Ayarlar sadece bundan sonra yüklenen optik dosyalarında kullanılır. Daha önce yüklenmiş sınavların verisi değişmez.
+    </MudAlert>
+
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr>
+                    <th>Alan</th>
+                    <th>Başlangıç sütunu</th>
+                    <th>Uzunluk</th>
+                    <th>Bitiş sütunu</th>
+                    <th>Açıklama</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Öğrenci No</td>
+                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoLength" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td>@End(_form.StudentNoStart, _form.StudentNoLength)</td>
+                    <td><MudText Typo="Typo.caption">Cevap anahtarı satırlarında boş bırakılır.</MudText></td>
+                </tr>
+                <tr>
+                    <td>Sınav Türü (F)</td>
+                    <td><MudNumericField T="int" @bind-Value="_form.ExamTypeStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td>1</td>
+                    <td>@End(_form.ExamTypeStart, 1)</td>
+                    <td><MudText Typo="Typo.caption">Sabit F harfi.</MudText></td>
+                </tr>
+                <tr>
+                    <td>Ad Soyad</td>
+                    <td><MudNumericField T="int" @bind-Value="_form.NameStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.NameLength" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td>@End(_form.NameStart, _form.NameLength)</td>
+                    <td></td>
+                </tr>
+                <tr>
+                    <td>Kitapçık</td>
+                    <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
+                    <td>@(_form.HasBooklet ? "1" : "—")</td>
+                    <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
+                    <td>
+                        <MudSwitch T="bool" @bind-Value="_form.HasBooklet" @bind-Value:after="RefreshPreview" Color="Color.Primary"
+                                   Label="@(_form.HasBooklet ? "Kitapçık harfi var (cevaplardan hemen önceki sütun)" : "Kitapçık harfi yok")" />
+                    </td>
+                </tr>
+                <tr>
+                    <td>Cevaplar</td>
+                    <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td>@End(_form.AnswersStart, _form.QuestionCount)</td>
+                    <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı. Boş cevap boşluk karakteridir.</MudText></td>
+                </tr>
+            </tbody>
+        </MudSimpleTable>
+
+        @if (errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">
+                @foreach (var error in errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save"
+                       Disabled="@(errors.Count > 0 || _busy)" OnClick="SaveAsync">
+                @(_busy ? "Kaydediliyor..." : "Kaydet")
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
+                       Disabled="_busy" OnClick="ResetToDefaults">Varsayılana Dön</MudButton>
+        </div>
+    </MudPaper>
+
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudText Typo="Typo.h6" Class="mb-1">Önizleme</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+            Kaydetmeden önce, yukarıdaki ayarlarla bir optik dosyasının ilk satırlarının nasıl okunduğunu görün.
+            Ayarları değiştirdikçe önizleme güncellenir.
+        </MudText>
+
+        <div class="d-flex flex-wrap gap-2 align-center mb-3">
+            <MudFileUpload T="IBrowserFile" Accept=".txt" FilesChanged="OnFileSelected">
+                <CustomContent Context="upload">
+                    <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.UploadFile">Optik Dosyası Seç</MudButton>
+                </CustomContent>
+            </MudFileUpload>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Description"
+                       OnClick="UseSample">Örnek Dosyayı Kullan</MudButton>
+            <MudText Typo="Typo.body2">@(_sourceName ?? "Dosya seçilmedi")</MudText>
+        </div>
+
+        @if (_preview is not null)
+        {
+            if (_preview.Status != OptikSettingsStatus.Ok)
+            {
+                <MudAlert Severity="Severity.Warning">
+                    @if (_preview.Errors.Count > 0)
+                    {
+                        @foreach (var error in _preview.Errors)
+                        {
+                            <div>@error</div>
+                        }
+                    }
+                    else
+                    {
+                        <div>Önizleme yapılamadı.</div>
+                    }
+                </MudAlert>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="mb-2">
+                    @_preview.RecordCount öğrenci satırı + @_preview.KeyLineCount cevap anahtarı satırı okundu.
+                    İlk @_preview.Rows.Count satır gösteriliyor.
+                </MudText>
+                <MudSimpleTable Dense="true" Bordered="true" Style="overflow-x: auto;">
+                    <thead>
+                        <tr>
+                            <th>Satır</th>
+                            <th>Öğrenci No</th>
+                            <th>Ad Soyad</th>
+                            <th>Kitapçık</th>
+                            <th>Cevaplar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _preview.Rows)
+                        {
+                            <tr>
+                                <td>@row.LineNumber</td>
+                                <td>
+                                    @if (row.IsKeyLine)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Cevap anahtarı</MudChip>
+                                    }
+                                    else
+                                    {
+                                        @row.StudentNo
+                                    }
+                                </td>
+                                <td>@row.Name</td>
+                                <td>@row.Booklet</td>
+                                <td style="font-family: monospace; white-space: pre;">@row.Answers</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Boş cevaplar · ile gösterilir.</MudText>
+
+                @if (_preview.Warnings.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Class="mt-3">
+                        <MudText Typo="Typo.subtitle2">Uyarılar (@_preview.Warnings.Count)</MudText>
+                        <ul class="my-1 pl-4">
+                            @foreach (var warning in _preview.Warnings.Take(10))
+                            {
+                                <li>@warning</li>
+                            }
+                        </ul>
+                    </MudAlert>
+                }
+            }
+        }
+    </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Optik Form Ayarları", null, disabled: true)
+    ];
+
+    private UserRole _role;
+    private OptikSettingsForm? _form;
+    private bool _loading = true;
+    private bool _busy;
+
+    // Önizleme kaynağı: seçilen dosya ya da örnek dosya
+    private byte[]? _fileBytes;
+    private bool _useSample;
+    private string? _sourceName;
+    private OptikPreviewResult? _preview;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _role = (await AuthState).User.GetRole();
+        _form = await Settings.GetAsync(_role);
+        _loading = false;
+    }
+
+    private static string End(int start, int length) =>
+        start >= 1 && length >= 1 ? (start + length - 1).ToString() : "—";
+
+    private async Task OnFileSelected(IBrowserFile? file)
+    {
+        if (file is null)
+            return;
+        try
+        {
+            await using var stream = file.OpenReadStream(ExamFileService.MaxFileSize);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            _fileBytes = memory.ToArray();
+            _useSample = false;
+            _sourceName = file.Name;
+            RefreshPreview();
+        }
+        catch (IOException)
+        {
+            Snackbar.Add("Dosya okunamadı veya 5 MB sınırını aşıyor.", Severity.Error);
+        }
+    }
+
+    private void UseSample()
+    {
+        _fileBytes = null;
+        _useSample = true;
+        _sourceName = OptikSettingsService.SampleFileName + " (örnek)";
+        RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
+        if (_form is null)
+            return;
+        if (_useSample)
+            _preview = Settings.PreviewSample(_form, _role);
+        else if (_fileBytes is not null)
+            _preview = Settings.Preview(new MemoryStream(_fileBytes), _form, _role);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_form is null)
+            return;
+
+        _busy = true;
+        var result = await Settings.SaveAsync(_form, _role);
+        _busy = false;
+
+        if (result.Ok)
+            Snackbar.Add("Optik form ayarları kaydedildi.", Severity.Success);
+        else if (result.Status == OptikSettingsStatus.Forbidden)
+            Snackbar.Add("Bu işlem için yetkiniz yok.", Severity.Error);
+        else
+            Snackbar.Add("Ayarlar kaydedilemedi: " + string.Join(" ", result.Errors), Severity.Error);
+    }
+
+    private void ResetToDefaults()
+    {
+        _form = Settings.GetDefaults();
+        RefreshPreview();
+        Snackbar.Add("Varsayılan değerler yüklendi. Kalıcı olması için Kaydet'e basın.", Severity.Info);
+    }
+}

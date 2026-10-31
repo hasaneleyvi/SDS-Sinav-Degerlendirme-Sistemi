@@ -1,8 +1,37 @@
 @page "/yonetim"
 @attribute [Authorize(Roles = RoleNames.Managers)]
 
-<PageTitle>Yönetim Paneli - SDS</PageTitle>
+<PageTitle>Yönetim - SDS</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">Yönetim Paneli</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">Yönetim</MudText>
 
-<MudAlert Severity="Severity.Info">Yönetim paneli yakında.</MudAlert>
+@* Sadece çalışan özellikler için kart eklenir *@
+<AuthorizeView Roles="@RoleNames.BolumBaskani">
+    <Authorized>
+        <MudGrid>
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Elevation="2">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.Tune" Color="Color.Primary" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">Optik Form Ayarları</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body2">
+                            Optik okuyucu dosyasındaki öğrenci numarası, ad soyad, kitapçık ve cevap sütunlarının konumları.
+                        </MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Href="/yonetim/optik-ayarlari" Variant="Variant.Text" Color="Color.Primary">Aç</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        </MudGrid>
+    </Authorized>
+    <NotAuthorized>
+        <MudAlert Severity="Severity.Info">Rolünüz için şu anda kullanılabilir bir yönetim özelliği bulunmuyor.</MudAlert>
+    </NotAuthorized>
+</AuthorizeView>
