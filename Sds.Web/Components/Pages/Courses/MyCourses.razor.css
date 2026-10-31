@@ -3,13 +3,22 @@
     height: 100%;
     color: inherit;
     text-decoration: none;
+    border-radius: 12px;
 }
 
     .course-link ::deep .course-card {
         height: 100%;
-        transition: box-shadow 0.2s;
+        border-left: 5px solid var(--mud-palette-primary);
+        transition: box-shadow 0.2s ease, transform 0.2s ease;
     }
 
-    .course-link:hover ::deep .course-card {
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    .course-link:hover ::deep .course-card,
+    .course-link:focus-visible ::deep .course-card {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 24px rgba(27, 42, 74, 0.16);
+    }
+
+    .course-link ::deep .course-name {
+        color: var(--mud-palette-primary);
+        line-height: 1.3;
     }

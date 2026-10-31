@@ -12,13 +12,18 @@ else if (!_result.Ok)
 else
 {
     <MudText Typo="Typo.h6" Class="mb-2">Özet İstatistikler</MudText>
-    <MudGrid Spacing="2" Class="mb-4">
-        @foreach (var (label, value) in StatCards)
+    <MudGrid Spacing="2" Class="mb-6">
+        @foreach (var (label, value, icon, color) in StatCards)
         {
             <MudItem xs="6" sm="4" md="2">
-                <MudPaper Outlined="true" Class="pa-3">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@label</MudText>
-                    <MudText Typo="Typo.h6">@value</MudText>
+                <MudPaper Outlined="true" Class="pa-3 d-flex align-center gap-3" Style="height: 100%;">
+                    <MudAvatar Color="color" Variant="Variant.Filled" Size="Size.Small">
+                        <MudIcon Icon="@icon" Size="Size.Small" />
+                    </MudAvatar>
+                    <div style="min-width: 0;">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@label</MudText>
+                        <MudText Typo="Typo.h6" Style="line-height: 1.2;">@value</MudText>
+                    </div>
                 </MudPaper>
             </MudItem>
         }
@@ -95,14 +100,15 @@ else
     private ScoreStatistics _stats = new(0, 0, 0, 0, 0, 0);
     private string _search = string.Empty;
 
-    private IEnumerable<(string Label, string Value)> StatCards =>
+    // Her kartın ikonu ve rengi: ortalama mavi, en yüksek yeşil, en düşük kırmızı
+    private IEnumerable<(string Label, string Value, string Icon, Color Color)> StatCards =>
     [
-        ("Toplam / Giren", $"{_result!.Rows.Count} / {_stats.Count}"),
-        ("Ortalama", ExamLabels.Points(_stats.Mean)),
-        ("Medyan", ExamLabels.Points(_stats.Median)),
-        ("Std. Sapma", ExamLabels.Points(_stats.StdDev)),
-        ("En Yüksek", ExamLabels.Points(_stats.Max)),
-        ("En Düşük", ExamLabels.Points(_stats.Min))
+        ("Toplam / Giren", $"{_result!.Rows.Count} / {_stats.Count}", Icons.Material.Outlined.Groups, Color.Primary),
+        ("Ortalama", ExamLabels.Points(_stats.Mean), Icons.Material.Outlined.Functions, Color.Info),
+        ("Medyan", ExamLabels.Points(_stats.Median), Icons.Material.Outlined.Equalizer, Color.Info),
+        ("Std. Sapma", ExamLabels.Points(_stats.StdDev), Icons.Material.Outlined.StackedLineChart, Color.Warning),
+        ("En Yüksek", ExamLabels.Points(_stats.Max), Icons.Material.Outlined.TrendingUp, Color.Success),
+        ("En Düşük", ExamLabels.Points(_stats.Min), Icons.Material.Outlined.TrendingDown, Color.Error)
     ];
 
     protected override async Task OnInitializedAsync()

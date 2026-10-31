@@ -1,0 +1,32 @@
+/* Kartlar aynı satırda eşit yükseklikte; buton kartın en altında */
+.exam-grid ::deep .exam-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-top: 4px solid var(--stripe-color);
+}
+
+    .exam-grid ::deep .exam-card > .mud-card-content {
+        flex-grow: 1;
+    }
+
+/* Üst şerit renkleri */
+.exam-grid ::deep .stripe-default {
+    --stripe-color: #C5CCD6;
+}
+
+.exam-grid ::deep .stripe-warning {
+    --stripe-color: var(--mud-palette-warning);
+}
+
+.exam-grid ::deep .stripe-success {
+    --stripe-color: var(--mud-palette-success);
+}
+
+.exam-grid ::deep .stripe-primary {
+    --stripe-color: var(--mud-palette-primary);
+}
+
+.exam-grid ::deep .exam-card-locked {
+    background-color: #F9FAFB;
+}

@@ -22,19 +22,19 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                     <MudGrid Spacing="2" Class="mb-3">
                         <MudItem xs="12" sm="6">
                             <MudPaper Outlined="true" Class="pa-3">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">En Zor 3 Soru</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">En Zor 3 Soru</MudText>
                                 <MudText Typo="Typo.body1">@Summary(booklet.Hardest)</MudText>
                             </MudPaper>
                         </MudItem>
                         <MudItem xs="12" sm="6">
                             <MudPaper Outlined="true" Class="pa-3">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">En Kolay 3 Soru</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">En Kolay 3 Soru</MudText>
                                 <MudText Typo="Typo.body1">@Summary(booklet.Easiest)</MudText>
                             </MudPaper>
                         </MudItem>
                     </MudGrid>
 
-                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Elevation="0">
+                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0">
                         <HeaderContent>
                             <MudTh>Soru No</MudTh>
                             <MudTh>Doğru Cevap</MudTh>

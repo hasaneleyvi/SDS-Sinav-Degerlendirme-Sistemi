@@ -6,15 +6,16 @@
 
 <PageTitle>Derslerim - SDS</PageTitle>
 
-<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-1">
-    <MudText Typo="Typo.h4">Derslerim</MudText>
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h4" Class="sds-page-title">Derslerim</MudText>
     @if (CourseService.CanAddCourse(_role))
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                    OnClick="AddCourseAsync">Yeni Ders Ekle</MudButton>
     }
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     @(_isDepartmentHead
         ? "Bölüm başkanı olarak aktif dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
         : "Aktif dönemde verdiğiniz dersler.")
@@ -32,28 +33,40 @@ else if (_courses.Count == 0)
 }
 else
 {
-    <MudGrid>
+    <MudGrid Spacing="3">
         @foreach (var course in _courses)
         {
             <MudItem xs="12" sm="6" md="4">
+                @* Tüm kart tek bağlantı; sol kenarda lacivert şerit *@
                 <a href="@($"/dersler/{course.Id}")" class="course-link">
-                    <MudCard Elevation="2" Class="course-card">
-                        <MudCardHeader>
-                            <CardHeaderContent>
-                                <MudText Typo="Typo.overline" Color="Color.Secondary">@course.Code</MudText>
-                                <MudText Typo="Typo.h6">@course.Name</MudText>
-                            </CardHeaderContent>
-                            <CardHeaderActions>
-                                @if (_isDepartmentHead && course.IsOwnCourse)
-                                {
-                                    <MudChip T="string" Color="Color.Secondary" Size="Size.Small"
-                                             Icon="@Icons.Material.Filled.Person">Sizin dersiniz</MudChip>
-                                }
-                            </CardHeaderActions>
-                        </MudCardHeader>
+                    <MudCard Elevation="0" Class="course-card">
                         <MudCardContent>
-                            <MudText Typo="Typo.body2">Sınıf: @course.ClassLevel. sınıf</MudText>
-                            <MudText Typo="Typo.body2">Dönem: @course.TermName</MudText>
+                            <div class="d-flex align-start gap-3">
+                                <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Medium">
+                                    <MudIcon Icon="@Icons.Material.Outlined.MenuBook" />
+                                </MudAvatar>
+                                <div class="flex-grow-1" style="min-width: 0;">
+                                    <div class="d-flex flex-wrap align-center gap-1 mb-1">
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                                 Class="ma-0">@course.Code</MudChip>
+                                        @if (_isDepartmentHead && course.IsOwnCourse)
+                                        {
+                                            <MudChip T="string" Color="Color.Secondary" Size="Size.Small" Class="ma-0"
+                                                     Icon="@Icons.Material.Filled.Person">Sizin dersiniz</MudChip>
+                                        }
+                                    </div>
+                                    <MudText Typo="Typo.h6" Class="course-name">@course.Name</MudText>
+                                </div>
+                            </div>
+                            <MudDivider Class="my-3" />
+                            <div class="d-flex align-center gap-2 mb-1 mud-text-secondary">
+                                <MudIcon Icon="@Icons.Material.Outlined.School" Size="Size.Small" />
+                                <MudText Typo="Typo.body2">Sınıf: @course.ClassLevel. sınıf</MudText>
+                            </div>
+                            <div class="d-flex align-center gap-2 mud-text-secondary">
+                                <MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" />
+                                <MudText Typo="Typo.body2">Dönem: @course.TermName</MudText>
+                            </div>
                         </MudCardContent>
                     </MudCard>
                 </a>
@@ -65,6 +78,11 @@ else
 @code {
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Derslerim", null, disabled: true)
+    ];
 
     private List<CourseSummary>? _courses;
     private bool _isDepartmentHead;

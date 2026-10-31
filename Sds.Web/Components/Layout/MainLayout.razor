@@ -9,17 +9,20 @@
     <MudAppBar Elevation="1" Color="Color.Primary">
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
                        aria-label="Menüyü aç/kapat" OnClick="ToggleDrawer" />
-        <div class="ml-2">
+        <img class="sds-appbar-logo ml-2" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
+        <div class="sds-appbar-title ml-3">
             <MudText Typo="Typo.h6" Style="line-height: 1.2;">Sınav Değerlendirme Sistemi</MudText>
-            <MudText Typo="Typo.caption" Color="Color.Secondary">Selçuk Üniversitesi</MudText>
+            <MudText Typo="Typo.caption" Class="sds-appbar-org d-none d-sm-block">Selçuk Üniversitesi</MudText>
         </div>
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
-                <div class="d-flex flex-column align-end mr-4">
-                    <MudText Typo="Typo.body1" Style="line-height: 1.2;">@context.User.Identity?.Name</MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@context.User.GetRole().ToDisplayName()</MudText>
-                </div>
+                @* Dar ekranda chip gizlenir, sadece Çıkış kalır *@
+                <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Person" IconColor="Color.Secondary"
+                         Class="sds-user-chip mr-3 d-none d-md-flex">
+                    @context.User.Identity?.Name
+                    <span class="sds-user-role">· @context.User.GetRole().ToDisplayName()</span>
+                </MudChip>
                 @* Çıkış normal form post ile yapılır; cookie'yi /cikis endpoint'i siler *@
                 <form method="post" action="/cikis">
                     <AntiforgeryToken />
@@ -30,18 +33,18 @@
         </AuthorizeView>
     </MudAppBar>
 
-    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
-        <MudNavMenu>
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Class="sds-drawer">
+        <MudNavMenu Class="pt-2">
             <AuthorizeView Roles="@RoleNames.Managers">
-                <MudNavLink Href="/yonetim" Icon="@Icons.Material.Filled.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+                <MudNavLink Href="/yonetim" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
-                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Filled.MenuBook">Derslerim</MudNavLink>
+                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook">Derslerim</MudNavLink>
             </AuthorizeView>
         </MudNavMenu>
     </MudDrawer>
 
-    <MudMainContent>
+    <MudMainContent Class="sds-main">
         <MudContainer MaxWidth="MaxWidth.Large" Class="py-6">
             @Body
         </MudContainer>

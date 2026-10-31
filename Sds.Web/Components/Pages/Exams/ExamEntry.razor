@@ -8,6 +8,8 @@
 
 <PageTitle>Sınav Girişi - SDS</PageTitle>
 
+<MudBreadcrumbs Items="Breadcrumbs" />
+
 @if (_result is null)
 {
     <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
@@ -26,9 +28,9 @@ else
     var course = _result.Course!;
     var steps = exam.Format == ExamFormat.CoktanSecmeli ? _multipleChoiceSteps : _openEndedSteps;
 
-    <MudText Typo="Typo.overline" Color="Color.Secondary">@course.Code · @course.TermName</MudText>
-    <MudText Typo="Typo.h4" Class="mb-1">@course.Name</MudText>
-    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+    <MudText Typo="Typo.overline" Class="mud-text-secondary">@course.Code · @course.TermName</MudText>
+    <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
         @ExamLabels.ExamTypeName(exam.ExamType) · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
     </MudText>
 
@@ -90,6 +92,13 @@ else
         ["Sınıf Listesi", "Soru Sayısı", "Not Yükleme", "Not Düzenleme", "Öğrenme Çıktıları"];
 
     private ExamAccessResult? _result;
+
+    // Derslerim › Ders adı › Sınav türü
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _result is { Exam: { } exam, Course: { } course }
+            ? [new("Derslerim", "/derslerim"), new(course.Name, $"/dersler/{course.Id}"),
+               new(ExamLabels.ExamTypeName(exam.ExamType), null, disabled: true)]
+            : [new("Derslerim", "/derslerim")];
     private int _activeIndex;
     // Ulaşılan en ileri adım (0 tabanlı) = Exam.CurrentStep - 1. Geri dönmek bunu küçültmez.
     private int _reachedIndex;

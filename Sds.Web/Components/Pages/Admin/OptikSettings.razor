@@ -5,9 +5,9 @@
 
 <PageTitle>Optik Form Ayarları - SDS</PageTitle>
 
-<MudBreadcrumbs Items="_breadcrumbs" Class="px-0 pt-0" />
-<MudText Typo="Typo.h4" Class="mb-1">Optik Form Ayarları</MudText>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Optik Form Ayarları</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Optik okuyucu dosyasındaki alanların sütun konumları. Sütun numaraları 1'den başlar.
 </MudText>
 
@@ -28,7 +28,7 @@ else
     </MudAlert>
 
     <MudPaper Elevation="1" Class="pa-4 mb-4">
-        <MudSimpleTable Dense="true" Hover="true">
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
             <thead>
                 <tr>
                     <th>Alan</th>
@@ -102,7 +102,7 @@ else
 
     <MudPaper Elevation="1" Class="pa-4">
         <MudText Typo="Typo.h6" Class="mb-1">Önizleme</MudText>
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
             Kaydetmeden önce, yukarıdaki ayarlarla bir optik dosyasının ilk satırlarının nasıl okunduğunu görün.
             Ayarları değiştirdikçe önizleme güncellenir.
         </MudText>
@@ -175,7 +175,7 @@ else
                         }
                     </tbody>
                 </MudSimpleTable>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Boş cevaplar · ile gösterilir.</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Boş cevaplar · ile gösterilir.</MudText>
 
                 @if (_preview.Warnings.Count > 0)
                 {

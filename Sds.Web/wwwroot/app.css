@@ -23,3 +23,98 @@ h1:focus {
     .blazor-error-boundary::after {
         content: "Bir hata oluştu."
     }
+
+/* ---------- Giriş sonrası arayüz (MainLayout). Giriş sayfası AuthLayout kullanır, bunlardan etkilenmez. ---------- */
+
+/* Üst bar */
+.sds-appbar-logo {
+    height: 36px;
+    width: 36px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.sds-appbar-title {
+    min-width: 0;
+}
+
+    .sds-appbar-title .mud-typography {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+.sds-appbar-org {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.sds-user-chip.mud-chip {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    border: 1px solid rgba(232, 163, 23, 0.6);
+}
+
+.sds-user-chip .sds-user-role {
+    color: rgba(255, 255, 255, 0.7);
+    margin-left: 6px;
+}
+
+/* Sol menü: aktif öğe altın sol kenarlık + açık arka plan */
+.sds-drawer .mud-nav-link {
+    border-left: 4px solid transparent;
+}
+
+    .sds-drawer .mud-nav-link.active:not(.mud-nav-link-disabled) {
+        border-inline-end-width: 0;
+        border-left-color: var(--mud-palette-secondary);
+        background-color: rgba(27, 42, 74, 0.06);
+        color: var(--mud-palette-primary);
+        font-weight: 600;
+    }
+
+        .sds-drawer .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon {
+            color: var(--mud-palette-primary);
+        }
+
+/* Kartlar ve kâğıtlar: beyaz, hafif gölge, yuvarlatılmış köşe */
+.sds-main .mud-card {
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.sds-main .mud-paper {
+    border-radius: 10px;
+}
+
+.sds-main .mud-paper-outlined {
+    border-color: #E3E7EE;
+}
+
+/* Sayfa başlığı */
+.sds-main .mud-breadcrumbs {
+    padding: 0 0 8px 0;
+}
+
+.sds-page-title {
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+/* Tablolar: belirgin başlık satırı */
+.sds-main .mud-table-head .mud-table-cell,
+.sds-main .mud-simple-table thead th {
+    background-color: #EEF1F6;
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+/* Yönetim kartları */
+.sds-full-height {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+    .sds-full-height > .mud-card-content {
+        flex-grow: 1;
+    }
