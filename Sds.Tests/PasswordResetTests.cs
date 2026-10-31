@@ -33,7 +33,7 @@ public sealed class PasswordResetTests : IDisposable
             return user;
         }
 
-        var head = Create("myildirim@selcuk.edu.tr", "10587", UserRole.BolumBaskani);
+        var head = Create("myildirim@selcuk.edu.tr", "10002", UserRole.BolumBaskani);
         var instructor = Create("saydogan@selcuk.edu.tr", "12345", UserRole.OgretimUyesi);
         _db.Users.AddRange(head, instructor);
         _db.SaveChanges();

@@ -51,10 +51,10 @@ namespace Sds.Web.Migrations
                 columns: new[] { "UserId", "Status" });
 
             // Mevcut veritabanındaki demo kullanıcıların sicil numaraları 5 haneli yapılır (SeedData ile aynı)
-            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10421' WHERE Email = 'hkaplan@selcuk.edu.tr';");
-            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10587' WHERE Email = 'myildirim@selcuk.edu.tr';");
-            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '11234' WHERE Email = 'saydogan@selcuk.edu.tr';");
-            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '11869' WHERE Email = 'ekaratas@selcuk.edu.tr';");
+            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10001' WHERE Email = 'hkaplan@selcuk.edu.tr';");
+            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10002' WHERE Email = 'myildirim@selcuk.edu.tr';");
+            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10003' WHERE Email = 'saydogan@selcuk.edu.tr';");
+            migrationBuilder.Sql("UPDATE Users SET EmployeeNumber = '10004' WHERE Email = 'ekaratas@selcuk.edu.tr';");
         }
 
         /// <inheritdoc />
