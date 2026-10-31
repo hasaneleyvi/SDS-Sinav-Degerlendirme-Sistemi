@@ -38,7 +38,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             context.Response.Redirect(target);
             return Task.CompletedTask;
         };
+        // Uygulama yeniden başlatıldıysa eski cookie geçersiz → giriş sayfası
+        options.Events.OnValidatePrincipal = AppBootId.ValidatePrincipalAsync;
     });
+builder.Services.AddSingleton<AppBootId>();
 
 builder.Services.AddAuthorization(options =>
 {

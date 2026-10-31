@@ -7,6 +7,7 @@
 @using Microsoft.AspNetCore.Authentication.Cookies
 @inject IAuthService AuthService
 @inject NavigationManager Navigation
+@inject AppBootId BootId
 
 @* Statik SSR sayfa: form normal HTTP POST ile gönderilir, böylece cookie yazılabilir *@
 
@@ -78,8 +79,10 @@
             return;
         }
 
-        var principal = UserClaims.CreatePrincipal(result.User!);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
+        var principal = UserClaims.CreatePrincipal(result.User!, BootId);
+        // Kalıcı olmayan cookie: tarayıcı kapanınca oturum biter
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
+            new AuthenticationProperties { IsPersistent = false });
         Navigation.NavigateTo(principal.GetStartUrl());
     }
 

@@ -8,15 +8,17 @@ namespace Sds.Web.Services;
 public static class UserClaims
 {
     public const string MustChangePasswordType = "sds:must_change_password";
+    public const string BootIdType = "sds:boot_id";
 
-    public static ClaimsPrincipal CreatePrincipal(AuthenticatedUser user)
+    public static ClaimsPrincipal CreatePrincipal(AuthenticatedUser user, AppBootId bootId)
     {
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Name, user.FullName),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, user.Role.ToString()),
+            new(BootIdType, bootId.Value)
         };
         if (user.MustChangePassword)
             claims.Add(new Claim(MustChangePasswordType, "true"));
