@@ -27,6 +27,11 @@ public static class SdsTheme
             DrawerIcon = "#5F6B7A",
             TableStriped = "#F1F4F9",
             TableHover = "#EEF2F8"
+        },
+        // Buton metinleri büyük harfe çevrilmesin ("Yeni Sınav Girişi" yazıldığı gibi görünsün)
+        Typography = new Typography
+        {
+            Button = new ButtonTypography { TextTransform = "none" }
         }
     };
 }

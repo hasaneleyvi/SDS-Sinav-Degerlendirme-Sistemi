@@ -76,6 +76,23 @@ h1:focus {
             color: var(--mud-palette-primary);
         }
 
+/* Ders ve sınav sayfalarında da "Derslerim" aktif görünsün (MainLayout'ta sınıf eklenir) */
+.sds-drawer .sds-nav-active .mud-nav-link {
+    border-left-color: var(--mud-palette-secondary);
+    background-color: rgba(27, 42, 74, 0.06);
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+    .sds-drawer .sds-nav-active .mud-nav-link .mud-nav-link-icon {
+        color: var(--mud-palette-primary);
+    }
+
+/* Sekme metinleri de büyük harfe çevrilmesin; MudBlazor sekmede bunu temadan değil sabit CSS'ten alır */
+.mud-tab {
+    text-transform: none;
+}
+
 /* Kartlar ve kâğıtlar: beyaz, hafif gölge, yuvarlatılmış köşe */
 .sds-main .mud-card {
     border-radius: 12px;

@@ -75,9 +75,6 @@ else
     }
 }
 
-<MudButton Href="@(_result?.Exam is null ? "/derslerim" : $"/dersler/{_result.Exam.CourseId}")"
-           Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Derse dön</MudButton>
-
 @code {
     [Parameter]
     public int ExamId { get; set; }

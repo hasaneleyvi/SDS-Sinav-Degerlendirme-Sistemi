@@ -84,14 +84,28 @@ else
                                 <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">@ExamLabels.FormatName(exam.Format)</MudText>
                             }
                         </MudCardContent>
-                        @if (exam is null)
-                        {
-                            <MudCardActions Class="px-4 pb-4">
+                        @* Her kartta altta aynı stilde tek buton *@
+                        <MudCardActions Class="px-4 pb-4">
+                            @if (exam is null)
+                            {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                            StartIcon="@Icons.Material.Filled.Add"
                                            OnClick="@(() => StartNewExamAsync(type))">Yeni Sınav Girişi</MudButton>
-                            </MudCardActions>
-                        }
+                            }
+                            else if (exam.Status == ExamStatus.Taslak)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.PlayArrow"
+                                           Href="@($"/sinav/{exam.Id}/giris")">Devam Et</MudButton>
+                            }
+                            else
+                            {
+                                @* Ayrı analiz sayfası henüz yok; sihirbaz kaldığı (son) adımdan açılır *@
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Outlined.Assessment"
+                                           Href="@($"/sinav/{exam.Id}/giris")">Analiz</MudButton>
+                            }
+                        </MudCardActions>
                     </MudCard>
                 </MudItem>
             }

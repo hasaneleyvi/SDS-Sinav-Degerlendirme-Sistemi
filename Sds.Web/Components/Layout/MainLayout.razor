@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 <MudPopoverProvider />
@@ -39,7 +41,8 @@
                 <MudNavLink Href="/yonetim" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
-                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook">Derslerim</MudNavLink>
+                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
+                            Class="@(IsCoursePage ? "sds-nav-active" : null)">Derslerim</MudNavLink>
             </AuthorizeView>
         </MudNavMenu>
     </MudDrawer>
@@ -59,6 +62,23 @@
 
 @code {
     private bool _drawerOpen = true;
+
+    // Ders (/dersler/...) ve sınav (/sinav/...) sayfaları "Derslerim" altındadır
+    private bool IsCoursePage
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            return path.StartsWith("/dersler/") || path.StartsWith("/sinav/");
+        }
+    }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // Sayfa değişince menüdeki aktif öğe yeniden hesaplansın
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 }
