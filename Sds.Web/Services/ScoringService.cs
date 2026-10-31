@@ -25,11 +25,10 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         decimal total = 0;
         foreach (var question in key)
         {
-            var index = question.QuestionNo - 1;
-            var c = index >= 0 && index < answers.Length ? char.ToUpperInvariant(answers[index]) : ' ';
-            if (char.IsWhiteSpace(c) || c == '*')
+            var c = AnswerAt(answers, question.QuestionNo);
+            if (c is null)
                 blank++;
-            else if (question.CorrectAnswers.Contains(c))
+            else if (question.CorrectAnswers.Contains(c.Value))
             {
                 correct++;
                 total += question.Points;
@@ -40,6 +39,17 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
 
         var raw = Math.Min(Math.Round(total, 2, MidpointRounding.AwayFromZero), maxScore);
         return new ScoreOutcome(effective, correct, wrong, blank, raw, null);
+    }
+
+    /// <summary>
+    /// Sorunun işaretlenen şıkkı (büyük harf). Boş / boşluk / '*' veya cevap dizisi kısaysa null.
+    /// Puanlama ve soru analizi aynı kuralı kullanır.
+    /// </summary>
+    public static char? AnswerAt(string answers, int questionNo)
+    {
+        var index = questionNo - 1;
+        var c = index >= 0 && index < answers.Length ? char.ToUpperInvariant(answers[index]) : ' ';
+        return char.IsWhiteSpace(c) || c == '*' ? null : c;
     }
 
     public async Task<ScoringResult> ScoreExamAsync(int examId, int userId, UserRole role)

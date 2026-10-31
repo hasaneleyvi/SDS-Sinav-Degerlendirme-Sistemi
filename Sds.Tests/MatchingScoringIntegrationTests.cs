@@ -278,6 +278,52 @@ public sealed class MatchingScoringIntegrationTests : IDisposable
         Assert.Equal(ExamFileStatus.Forbidden, (await excel.ExportObisAsync(_examId, _strangerId, Role)).Status);
     }
 
+    // ---- Soru analizi ----
+
+    [Fact]
+    public async Task Question_analysis_counts_each_booklet_separately_with_only_attended()
+    {
+        await ScoreSampleAsync();
+        var analysis = new QuestionAnalysisService(_db, new ExamService(_db, new CourseService(_db)));
+
+        var result = await analysis.GetAnalysisAsync(_examId, _ownerId, Role);
+
+        Assert.True(result.Ok);
+        Assert.Equal(["A", "B"], result.Booklets.Select(b => b.Booklet));
+        var scores = await _db.ExamScores.ToListAsync();
+        foreach (var booklet in result.Booklets)
+        {
+            // Sadece giren öğrenciler; girmeyen 2 öğrenci ve anahtar satırları sayılmaz
+            Assert.Equal(scores.Count(s => s.Attended && s.Booklet == booklet.Booklet), booklet.StudentCount);
+            Assert.Equal(25, booklet.Questions.Count);
+            Assert.All(booklet.Questions, q => Assert.Equal(booklet.StudentCount, q.CorrectCount + q.WrongCount + q.BlankCount));
+            // Puanlamadaki toplam doğru sayısıyla tutarlı
+            Assert.Equal(scores.Where(s => s.Booklet == booklet.Booklet).Sum(s => s.CorrectCount),
+                booklet.Questions.Sum(q => q.CorrectCount));
+            Assert.Equal(3, booklet.Hardest.Count);
+        }
+        Assert.Equal(38, result.Booklets.Sum(b => b.StudentCount));
+        Assert.Equal(ExamFileStatus.Forbidden, (await analysis.GetAnalysisAsync(_examId, _strangerId, Role)).Status);
+    }
+
+    [Fact]
+    public async Task Question_analysis_excludes_ignored_rows()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        var state = await StateAsync();
+        var suggestions = state.Rows.Where(r => r.Status == MatchRowStatus.Suggested).ToList();
+        await _matching.AcceptSuggestionsAsync(_examId, [suggestions[0].OptikRecordId], _ownerId, Role);
+        await _matching.RejectSuggestionAsync(_examId, suggestions[1].OptikRecordId, _ownerId, Role);
+        await _matching.SetIgnoredAsync(_examId, suggestions[1].OptikRecordId, true, _ownerId, Role);
+        Assert.True((await _matching.CompleteAsync(_examId, _ownerId, Role)).Ok);
+        var analysis = new QuestionAnalysisService(_db, new ExamService(_db, new CourseService(_db)));
+
+        var result = await analysis.GetAnalysisAsync(_examId, _ownerId, Role);
+
+        Assert.Equal(37, result.Booklets.Sum(b => b.StudentCount));
+    }
+
     [Fact]
     public async Task Settings_are_saved_before_any_booklet_and_locked_after()
     {

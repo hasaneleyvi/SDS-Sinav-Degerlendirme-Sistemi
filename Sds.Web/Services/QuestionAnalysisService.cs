@@ -1,0 +1,103 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public class QuestionAnalysisService(AppDbContext db, IExamService examService) : IQuestionAnalysisService
+{
+    public const string Choices = "ABCDE";
+    private const int SummarySize = 3;
+
+    /// <summary>Doğru oranına göre zorluk: ≥80 → 1, ≥60 → 2, ≥40 → 3, ≥20 → 4, altı → 5.</summary>
+    public static int Difficulty(decimal correctRate) => correctRate switch
+    {
+        >= 80 => 1,
+        >= 60 => 2,
+        >= 40 => 3,
+        >= 20 => 4,
+        _ => 5
+    };
+
+    public static string DifficultyLabel(int difficulty) => difficulty switch
+    {
+        1 => "Çok Kolay",
+        2 => "Kolay",
+        3 => "Orta",
+        4 => "Zor",
+        _ => "Çok Zor"
+    };
+
+    public static RateBand Band(decimal correctRate) =>
+        correctRate < 40 ? RateBand.Low : correctRate > 70 ? RateBand.High : RateBand.Medium;
+
+    /// <summary>
+    /// Bir kitapçığın sorularını analiz eder (veritabanı yok). answers: o kitapçığı kullanan
+    /// öğrencilerin cevap dizileri. Doğru/boş kuralı ScoringService.Score ile aynıdır
+    /// (çoklu doğru şıktan biri işaretlenmişse doğru).
+    /// </summary>
+    public static BookletAnalysis Analyze(string booklet, IReadOnlyList<AnswerKeyQuestion> key, IReadOnlyList<string> answers)
+    {
+        var n = answers.Count;
+        var questions = new List<QuestionStat>();
+        foreach (var question in key.OrderBy(q => q.QuestionNo))
+        {
+            var marks = answers.Select(a => ScoringService.AnswerAt(a, question.QuestionNo)).ToList();
+            var blank = marks.Count(m => m is null);
+            var correct = marks.Count(m => m is not null && question.CorrectAnswers.Contains(m.Value));
+            var rate = Percent(correct, n);
+
+            var options = Choices
+                .Select(o =>
+                {
+                    var count = marks.Count(m => m == o);
+                    return new OptionShare(o, count, Percent(count, n), question.CorrectAnswers.Contains(o));
+                })
+                .ToList();
+            // Eşitlikte alfabetik ilk şık
+            var mostWrong = options
+                .Where(o => !o.IsCorrect && o.Count > 0)
+                .OrderByDescending(o => o.Count).ThenBy(o => o.Option)
+                .Select(o => (char?)o.Option)
+                .FirstOrDefault();
+
+            questions.Add(new QuestionStat(question.QuestionNo, question.CorrectAnswers,
+                correct, n - correct - blank, blank, rate, options, mostWrong, Difficulty(rate)));
+        }
+
+        // Öğrenci yoksa oranlar anlamsız; özet boş kalır
+        var hardest = n == 0 ? [] : questions.OrderBy(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
+        var easiest = n == 0 ? [] : questions.OrderByDescending(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
+        return new BookletAnalysis(booklet, n, questions, hardest, easiest);
+    }
+
+    public async Task<QuestionAnalysisResult> GetAnalysisAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new QuestionAnalysisResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        var keys = (await db.AnswerKeyItems.AsNoTracking()
+                .Where(k => k.ExamId == examId)
+                .ToListAsync())
+            .GroupBy(k => k.Booklet)
+            .OrderBy(g => g.Key)
+            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+
+        // ExamScore sadece onaylı eşleşmesi olan, göz ardı edilmeyen giren öğrencilerde dolu;
+        // Booklet puanlamadaki geçerli kitapçıktır (tek kitapçıklı sınavda hep "A").
+        var attended = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
+            .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new { s.Booklet, r.Answers })
+            .ToListAsync();
+
+        var booklets = keys
+            .Select(k => Analyze(k.Key, k.Value, attended.Where(a => a.Booklet == k.Key).Select(a => a.Answers).ToList()))
+            .ToList();
+
+        return new QuestionAnalysisResult { Status = ExamFileStatus.Ok, Booklets = booklets };
+    }
+
+    private static decimal Percent(int count, int total) =>
+        total == 0 ? 0 : Math.Round(count * 100m / total, 1, MidpointRounding.AwayFromZero);
+}

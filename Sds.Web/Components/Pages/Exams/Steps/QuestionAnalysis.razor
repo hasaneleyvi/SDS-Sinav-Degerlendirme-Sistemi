@@ -1,0 +1,104 @@
+@inject IQuestionAnalysisService Analysis
+
+<MudText Typo="Typo.h6" Class="mb-2">Soru Analizi</MudText>
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-4" />
+}
+else if (_result.Ok && _result.Booklets.Count > 0)
+{
+    @* Kitapçıklarda soru sırası farklı; eşleştirme (Adım 5) gelene kadar her kitapçık ayrı analiz edilir *@
+    <MudTabs Elevation="0" Outlined="true" TabPanelsClass="pa-3" Class="mb-6">
+        @foreach (var booklet in _result.Booklets)
+        {
+            <MudTabPanel Text="@($"{booklet.Booklet} Kitapçığı ({booklet.StudentCount})")">
+                @if (booklet.StudentCount == 0)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true">Bu kitapçığı kullanan öğrenci yok.</MudAlert>
+                }
+                else
+                {
+                    <MudGrid Spacing="2" Class="mb-3">
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Outlined="true" Class="pa-3">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">En Zor 3 Soru</MudText>
+                                <MudText Typo="Typo.body1">@Summary(booklet.Hardest)</MudText>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Outlined="true" Class="pa-3">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">En Kolay 3 Soru</MudText>
+                                <MudText Typo="Typo.body1">@Summary(booklet.Easiest)</MudText>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+
+                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Elevation="0">
+                        <HeaderContent>
+                            <MudTh>Soru No</MudTh>
+                            <MudTh>Doğru Cevap</MudTh>
+                            <MudTh>Doğru</MudTh>
+                            <MudTh>Yanlış</MudTh>
+                            <MudTh>Boş</MudTh>
+                            <MudTh>Doğru Oranı</MudTh>
+                            @foreach (var option in QuestionAnalysisService.Choices)
+                            {
+                                <MudTh>@option</MudTh>
+                            }
+                            <MudTh>En Çok Seçilen Yanlış</MudTh>
+                            <MudTh>Zorluk</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.QuestionNo</MudTd>
+                            <MudTd><b>@context.CorrectAnswers</b></MudTd>
+                            <MudTd>@context.CorrectCount</MudTd>
+                            <MudTd>@context.WrongCount</MudTd>
+                            <MudTd>@context.BlankCount</MudTd>
+                            <MudTd>
+                                <MudChip T="string" Size="Size.Small" Color="@RateColor(context.CorrectRate)">%@Percent(context.CorrectRate)</MudChip>
+                            </MudTd>
+                            @foreach (var option in context.Options)
+                            {
+                                @* Doğru şık kalın ve yeşil *@
+                                <MudTd Style="@(option.IsCorrect ? "font-weight: bold; color: var(--mud-palette-success);" : null)">
+                                    %@Percent(option.Percent)
+                                </MudTd>
+                            }
+                            <MudTd>@(context.MostChosenWrong?.ToString() ?? "-")</MudTd>
+                            <MudTd>@QuestionAnalysisService.DifficultyLabel(context.Difficulty) (@context.Difficulty)</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+            </MudTabPanel>
+        }
+    </MudTabs>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private QuestionAnalysisResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _result = await Analysis.GetAnalysisAsync(ExamId, user.GetUserId(), user.GetRole());
+    }
+
+    private static string Percent(decimal value) => value.ToString("0.#");
+
+    private static string Summary(List<QuestionStat> questions) =>
+        string.Join(", ", questions.Select(q => $"{q.QuestionNo}. soru (%{Percent(q.CorrectRate)})"));
+
+    private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
+    {
+        RateBand.Low => Color.Error,
+        RateBand.Medium => Color.Warning,
+        _ => Color.Success
+    };
+}
