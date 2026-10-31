@@ -57,6 +57,28 @@ public sealed class CourseAddTests : IDisposable
     }
 
     [Fact]
+    public void New_course_form_defaults_to_first_class()
+    {
+        Assert.Equal(1, new NewCourseForm().ClassLevel);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task Selected_class_level_is_saved(int level)
+    {
+        var form = Form();
+        form.ClassLevel = level;
+
+        var result = await _service.AddCourseAsync(form, _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+        Assert.Equal(level, (await _db.Courses.SingleAsync()).ClassLevel);
+    }
+
+    [Fact]
     public async Task Head_adds_course_to_another_instructor()
     {
         var result = await _service.AddCourseAsync(Form(instructorId: _otherInstructor.Id), _head.Id, UserRole.BolumBaskani);

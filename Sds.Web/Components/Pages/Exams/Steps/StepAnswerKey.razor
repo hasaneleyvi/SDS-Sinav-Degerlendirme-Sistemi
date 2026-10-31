@@ -22,8 +22,13 @@ else
                              Format="0.##" Variant="Variant.Outlined" Disabled="settingsLocked" />
         </MudItem>
         <MudItem xs="12" sm="4">
-            <MudNumericField T="int" Value="_bookletCount" ValueChanged="OnBookletCountChanged" Label="Kitapçık Sayısı (1-4)"
-                             Min="1" Max="4" Variant="Variant.Outlined" Disabled="settingsLocked" />
+            <MudSelect T="int" Value="_bookletCount" ValueChanged="OnBookletCountChanged" Label="Kitapçık Sayısı"
+                       Variant="Variant.Outlined" Disabled="settingsLocked">
+                @foreach (var count in BookletCounts)
+                {
+                    <MudSelectItem T="int" Value="count">@count kitapçık (@string.Join(", ", "ABCD".Take(count)))</MudSelectItem>
+                }
+            </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="4">
             <MudTextField T="int" Value="_state.QuestionCount" Label="Soru Sayısı (optik ayarından)"
@@ -129,6 +134,7 @@ else
 
 @code {
     private static readonly string[] Choices = ["A", "B", "C", "D", "E"];
+    private static readonly int[] BookletCounts = [1, 2, 3, 4];
 
     private sealed class BookletEdit
     {

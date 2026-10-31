@@ -15,6 +15,8 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddMudServices();
+// MudBlazor hazır metinleri ("Required", sihirbaz butonları...) Türkçe
+builder.Services.AddTransient<MudBlazor.MudLocalizer, Sds.Web.Components.Layout.TurkishMudLocalizer>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));

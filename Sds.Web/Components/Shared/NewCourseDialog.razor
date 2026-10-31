@@ -30,7 +30,8 @@
                     <MudSelectItem T="EducationType" Value="EducationType.IkinciOgretim">İkinci Öğretim</MudSelectItem>
                 </MudSelect>
                 <MudSelect T="int" @bind-Value="_form.ClassLevel" Label="Sınıf" Variant="Variant.Outlined">
-                    @for (var level = 1; level <= 4; level++)
+                    @* for döngüsü olmaz: öğe metni sonradan çizildiği için hepsi döngü sonundaki "5" değerini gösteriyordu *@
+                    @foreach (var level in ClassLevels)
                     {
                         <MudSelectItem T="int" Value="level">@level. sınıf</MudSelectItem>
                     }
@@ -56,6 +57,8 @@
 </MudDialog>
 
 @code {
+    private static readonly int[] ClassLevels = [1, 2, 3, 4];
+
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
 
