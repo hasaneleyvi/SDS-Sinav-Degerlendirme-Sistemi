@@ -71,6 +71,12 @@ else
             }
             else
             {
+                @if (booklet.NoOptikKeyLine)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                        Optik dosyasında bu kitapçık için cevap anahtarı satırı bulunamadı; cevapları manuel girin.
+                    </MudAlert>
+                }
                 <MudRadioGroup T="string" @bind-Value="booklet.Mode">
                     <MudRadio T="string" Value="@("optik")">Optikten seç</MudRadio>
                     <MudRadio T="string" Value="@("manuel")">Manuel giriş</MudRadio>
@@ -141,6 +147,8 @@ else
         public string Mode { get; set; } = "manuel";
         public int SelectedLine { get; set; }
         public bool Locked { get; set; }
+        // Optik dosyasında bu kitapçığa karşılık gelen anahtar satırı yok (bilgi mesajı gösterilir)
+        public bool NoOptikKeyLine { get; set; }
         public string[] Answers { get; set; } = [];
         public decimal[] Points { get; set; } = [];
     }
@@ -194,7 +202,8 @@ else
             var edit = new BookletEdit
             {
                 Answers = Enumerable.Repeat(string.Empty, _state.QuestionCount).ToArray(),
-                Points = AnswerKeyService.DistributePoints(_maxScore, _state.QuestionCount).ToArray()
+                Points = AnswerKeyService.DistributePoints(_maxScore, _state.QuestionCount).ToArray(),
+                NoOptikKeyLine = i >= keyLines.Count
             };
 
             if (_state.Keys.TryGetValue(letter, out var saved))

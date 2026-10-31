@@ -70,6 +70,15 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 
 var app = builder.Build();
 
+// Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir.
+// Production'da veya ayar kapalıyken hiçbir şey silinmez (veriler kalıcı saklanır).
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DemoVerisiniSifirla"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureDeletedAsync();
+    Console.WriteLine("Demo verisi sıfırlandı.");
+}
+
 // Bekleyen migration'ları uygula ve boşsa deneme verilerini ekle
 await SeedData.InitializeAsync(app.Services);
 
