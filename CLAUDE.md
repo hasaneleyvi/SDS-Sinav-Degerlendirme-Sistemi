@@ -1,6 +1,6 @@
 # SDS — Sınav Değerlendirme Sistemi
 
-Selçuk Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği projesi.
+Selçuk Üniversitesi geneli için Sınav Değerlendirme Sistemi projesi (Teknoloji Fakültesi Bilgisayar Mühendisliği bitirme/ödev projesi olarak geliştiriliyor).
 Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 
 ## Öğrenci hakkında (ÇOK ÖNEMLİ)
