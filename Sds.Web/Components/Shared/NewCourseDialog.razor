@@ -1,0 +1,108 @@
+@inject CourseService CourseService
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Yeni Ders Ekle</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_terms is null)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+        }
+        else
+        {
+            <MudStack Spacing="2">
+                @if (_errors.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">
+                        @foreach (var error in _errors)
+                        {
+                            <div>@error</div>
+                        }
+                    </MudAlert>
+                }
+                <MudTextField T="string" @bind-Value="_form.Code" Label="Ders Kodu" Required="true"
+                              Variant="Variant.Outlined" MaxLength="20" />
+                <MudTextField T="string" @bind-Value="_form.Name" Label="Ders Adı" Required="true"
+                              Variant="Variant.Outlined" MaxLength="150" />
+                <MudSelect T="EducationType" @bind-Value="_form.EducationType" Label="Öğretim Türü" Variant="Variant.Outlined">
+                    <MudSelectItem T="EducationType" Value="EducationType.Normal">Normal</MudSelectItem>
+                    <MudSelectItem T="EducationType" Value="EducationType.IkinciOgretim">İkinci Öğretim</MudSelectItem>
+                </MudSelect>
+                <MudSelect T="int" @bind-Value="_form.ClassLevel" Label="Sınıf" Variant="Variant.Outlined">
+                    @for (var level = 1; level <= 4; level++)
+                    {
+                        <MudSelectItem T="int" Value="level">@level. sınıf</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="int?" @bind-Value="_form.TermId" Label="Dönem" Variant="Variant.Outlined">
+                    @foreach (var term in _terms)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_instructors.Count > 0)
+                {
+                    <MudSelect T="int?" @bind-Value="_form.InstructorId" Label="Öğretim Üyesi" Variant="Variant.Outlined">
+                        @foreach (var instructor in _instructors)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)instructor.Id)">@instructor.FullName</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="@(_terms is null || _saving)">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int UserId { get; set; }
+
+    [Parameter]
+    public UserRole Role { get; set; }
+
+    private readonly NewCourseForm _form = new();
+    private List<TermOption>? _terms;
+    private List<InstructorOption> _instructors = [];
+    private List<string> _errors = [];
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _terms = await CourseService.GetTermsAsync();
+        _instructors = await CourseService.GetInstructorsAsync(Role);
+        // Varsayılanlar: aktif dönem; bölüm başkanı için kendisi
+        _form.TermId = _terms.FirstOrDefault(t => t.IsActive)?.Id;
+        _form.InstructorId = Role == UserRole.BolumBaskani ? UserId : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        // Yetki ve doğrulama sunucuda serviste yapılır; burada sadece sonuç gösterilir
+        var result = await CourseService.AddCourseAsync(_form, UserId, Role);
+        _saving = false;
+        switch (result.Status)
+        {
+            case CourseAddStatus.Ok:
+                MudDialog.Close(DialogResult.Ok(result.CourseId));
+                break;
+            case CourseAddStatus.Forbidden:
+                _errors = ["Bu işlem için yetkiniz yok."];
+                break;
+            default:
+                _errors = result.Errors;
+                break;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

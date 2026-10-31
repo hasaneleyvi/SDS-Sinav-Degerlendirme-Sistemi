@@ -1,10 +1,19 @@
 @page "/derslerim"
 @attribute [Authorize(Roles = RoleNames.Instructors)]
 @inject CourseService CourseService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
 
 <PageTitle>Derslerim - SDS</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-1">Derslerim</MudText>
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-1">
+    <MudText Typo="Typo.h4">Derslerim</MudText>
+    @if (CourseService.CanAddCourse(_role))
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="AddCourseAsync">Yeni Ders Ekle</MudButton>
+    }
+</MudStack>
 <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
     @(_isDepartmentHead
         ? "Bölüm başkanı olarak aktif dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
@@ -60,12 +69,36 @@ else
     private List<CourseSummary>? _courses;
     private bool _isDepartmentHead;
 
+    private int _userId;
+    private UserRole _role;
+
     protected override async Task OnInitializedAsync()
     {
         // Kullanıcı bilgisi sunucudaki cookie'den gelir; istemci değiştiremez
         var user = (await AuthState).User;
-        var role = user.GetRole();
-        _isDepartmentHead = role == UserRole.BolumBaskani;
-        _courses = await CourseService.GetActiveTermCoursesAsync(user.GetUserId(), role);
+        _role = user.GetRole();
+        _userId = user.GetUserId();
+        _isDepartmentHead = _role == UserRole.BolumBaskani;
+        await LoadCoursesAsync();
+    }
+
+    private async Task LoadCoursesAsync() =>
+        _courses = await CourseService.GetActiveTermCoursesAsync(_userId, _role);
+
+    private async Task AddCourseAsync()
+    {
+        var parameters = new DialogParameters<NewCourseDialog>
+        {
+            { x => x.UserId, _userId },
+            { x => x.Role, _role }
+        };
+        var dialog = await DialogService.ShowAsync<NewCourseDialog>("Yeni Ders Ekle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        Snackbar.Add("Ders eklendi", Severity.Success);
+        await LoadCoursesAsync();
     }
 }

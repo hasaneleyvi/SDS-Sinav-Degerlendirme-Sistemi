@@ -1,0 +1,134 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+using Sds.Web.Services;
+
+namespace Sds.Tests;
+
+/// <summary>Ders ekleme: yetki, hoca atama ve tekrar eden ders kontrolü.</summary>
+public sealed class CourseAddTests : IDisposable
+{
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly AppDbContext _db;
+    private readonly CourseService _service;
+    private readonly User _head;
+    private readonly User _instructor;
+    private readonly User _otherInstructor;
+    private readonly User _dean;
+    private readonly AcademicTerm _term;
+
+    public CourseAddTests()
+    {
+        _connection.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db.Database.EnsureCreated();
+        _service = new CourseService(_db);
+
+        _term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
+        _head = NewUser("baskan", UserRole.BolumBaskani);
+        _instructor = NewUser("hoca1", UserRole.OgretimUyesi);
+        _otherInstructor = NewUser("hoca2", UserRole.OgretimUyesi);
+        _dean = NewUser("dekan", UserRole.Admin);
+        _db.AddRange(_term, _head, _instructor, _otherInstructor, _dean);
+        _db.SaveChanges();
+    }
+
+    private static User NewUser(string name, UserRole role) => new()
+    {
+        Email = $"{name}@test", FullName = name, EmployeeNumber = name, Role = role, PasswordHash = "x"
+    };
+
+    private static NewCourseForm Form(string code = "3301001", int? instructorId = null,
+        EducationType type = EducationType.Normal) => new()
+    {
+        Code = code, Name = "Deneme Dersi", EducationType = type, ClassLevel = 2, InstructorId = instructorId
+    };
+
+    [Fact]
+    public async Task Instructor_adds_course_to_self_in_active_term()
+    {
+        var result = await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+        var course = await _db.Courses.Include(c => c.CourseInstructors).SingleAsync();
+        Assert.Equal(_term.Id, course.AcademicTermId);
+        Assert.Equal(_instructor.Id, Assert.Single(course.CourseInstructors).UserId);
+    }
+
+    [Fact]
+    public async Task Head_adds_course_to_another_instructor()
+    {
+        var result = await _service.AddCourseAsync(Form(instructorId: _otherInstructor.Id), _head.Id, UserRole.BolumBaskani);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+        var link = await _db.CourseInstructors.SingleAsync();
+        Assert.Equal(_otherInstructor.Id, link.UserId);
+    }
+
+    [Fact]
+    public async Task Head_without_selection_gets_own_course()
+    {
+        var result = await _service.AddCourseAsync(Form(), _head.Id, UserRole.BolumBaskani);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+        Assert.Equal(_head.Id, (await _db.CourseInstructors.SingleAsync()).UserId);
+    }
+
+    [Fact]
+    public async Task Instructor_cannot_add_course_to_another_instructor()
+    {
+        var result = await _service.AddCourseAsync(Form(instructorId: _otherInstructor.Id), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Forbidden, result.Status);
+        Assert.Empty(_db.Courses);
+    }
+
+    [Fact]
+    public async Task Duplicate_code_and_type_in_same_term_is_rejected()
+    {
+        await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+
+        var result = await _service.AddCourseAsync(Form(), _otherInstructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Invalid, result.Status);
+        Assert.Contains("zaten kayıtlı", Assert.Single(result.Errors));
+        Assert.Equal(1, await _db.Courses.CountAsync());
+    }
+
+    [Fact]
+    public async Task Same_code_with_other_education_type_is_allowed()
+    {
+        await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+
+        var result = await _service.AddCourseAsync(Form(type: EducationType.IkinciOgretim), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+    }
+
+    [Fact]
+    public async Task Dean_cannot_add_course()
+    {
+        var result = await _service.AddCourseAsync(Form(instructorId: _instructor.Id), _dean.Id, UserRole.Admin);
+
+        Assert.Equal(CourseAddStatus.Forbidden, result.Status);
+        Assert.Empty(_db.Courses);
+    }
+
+    [Theory]
+    [InlineData("", "Ders kodu zorunludur.")]
+    [InlineData("33A01", "Ders kodu sadece rakamlardan oluşmalıdır.")]
+    public async Task Invalid_code_is_rejected_with_turkish_message(string code, string message)
+    {
+        var result = await _service.AddCourseAsync(Form(code), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Invalid, result.Status);
+        Assert.Contains(message, result.Errors);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+}
