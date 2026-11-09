@@ -18,7 +18,14 @@ public class ScoringResult
 /// <summary>Not Düzenleme tablosu ve Excel için bir öğrenci satırı (sınıf listesindeki sırayla).</summary>
 public record ScoreRow(
     string StudentNumber, string FullName, bool Attended, string? Booklet,
-    int CorrectCount, int WrongCount, int BlankCount, decimal? RawScore, string? Warning);
+    int CorrectCount, int WrongCount, int BlankCount, decimal? RawScore, string? Warning)
+{
+    /// <summary>
+    /// Ekranda gösterilen ve istatistik/grafikte kullanılan puan (tek yer).
+    /// Şimdilik ham puan; Düzeltilmiş Puan (bonus, iptal soru) gelince sadece burası değişecek.
+    /// </summary>
+    public decimal? DisplayScore => RawScore;
+}
 
 public class ExamScoresResult
 {

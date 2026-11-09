@@ -73,4 +73,64 @@ public class StatisticsTests
         Assert.Equal(60m, stats.Mean);
         Assert.Equal(40m, stats.Min);
     }
+
+    // ---- Puan dağılımı ----
+
+    private static ScoreRow Row(decimal? score, bool attended = true) =>
+        new("233011001", "Deneme Öğrenci", attended, "A", 0, 0, 0, score, null);
+
+    [Fact]
+    public void Distribution_has_ten_bins_with_labels()
+    {
+        var bins = _service.CalculateDistribution([]);
+
+        Assert.Equal(
+            ["0-9", "10-19", "20-29", "30-39", "40-49", "50-59", "60-69", "70-79", "80-89", "90-100"],
+            bins.Select(b => b.Label));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(9, 0)]
+    [InlineData(9.99, 0)]
+    [InlineData(10, 1)]
+    [InlineData(89, 8)]
+    [InlineData(90, 9)]
+    [InlineData(100, 9)] // 100 son aralığa (90-100) dahil
+    public void Distribution_bin_boundaries(decimal score, int expectedBin)
+    {
+        var bins = _service.CalculateDistribution([Row(score)]);
+
+        Assert.Equal(1, bins[expectedBin].Count);
+        Assert.Equal(1, bins.Sum(b => b.Count));
+    }
+
+    [Fact]
+    public void Distribution_excludes_absent_students()
+    {
+        ScoreRow[] rows = [Row(45), Row(47.5m), Row(null, attended: false), Row(null, attended: false)];
+
+        var bins = _service.CalculateDistribution(rows);
+
+        Assert.Equal(2, bins.Sum(b => b.Count));
+        Assert.Equal(2, bins[4].Count);
+    }
+
+    [Fact]
+    public void Distribution_of_empty_list_is_all_zero()
+    {
+        var bins = _service.CalculateDistribution([]);
+
+        Assert.Equal(10, bins.Count);
+        Assert.All(bins, b => Assert.Equal(0, b.Count));
+    }
+
+    [Fact]
+    public void Row_statistics_use_only_attended_students()
+    {
+        var stats = _service.Calculate((IEnumerable<ScoreRow>)[Row(40), Row(80), Row(null, attended: false)]);
+
+        Assert.Equal(2, stats.Count);
+        Assert.Equal(60m, stats.Mean);
+    }
 }

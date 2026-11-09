@@ -29,6 +29,12 @@ else
         }
     </MudGrid>
 
+    <MudText Typo="Typo.h6" Class="mb-2">Puan Dağılımı</MudText>
+    <MudPaper Outlined="true" Class="pa-3 mb-6">
+        <MudChart ChartType="ChartType.Bar" ChartSeries="_distributionSeries" ChartLabels="_distributionLabels"
+                  ChartOptions="_chartOptions" Height="300px" LegendPosition="Position.Bottom" />
+    </MudPaper>
+
     <QuestionAnalysis ExamId="ExamId" />
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
@@ -62,7 +68,7 @@ else
                 <MudTd>@context.CorrectCount</MudTd>
                 <MudTd>@context.WrongCount</MudTd>
                 <MudTd>@context.BlankCount</MudTd>
-                <MudTd><b>@ExamLabels.Points(context.RawScore ?? 0)</b></MudTd>
+                <MudTd><b>@ExamLabels.Points(context.DisplayScore ?? 0)</b></MudTd>
                 <MudTd>
                     Girdi
                     @if (context.Warning is not null)
@@ -115,9 +121,27 @@ else
     {
         var user = (await AuthState).User;
         _result = await Scoring.GetScoresAsync(ExamId, user.GetUserId(), user.GetRole());
-        // Hesaplama serviste; sayfa sadece girenlerin puanlarını verir
-        _stats = Statistics.Calculate(_result.Rows.Where(r => r.Attended && r.RawScore.HasValue).Select(r => r.RawScore!.Value));
+        // Hesaplama serviste (girenleri ayırmak dahil); sayfa sadece satırları verir
+        _stats = Statistics.Calculate(_result.Rows);
+        var bins = Statistics.CalculateDistribution(_result.Rows);
+        _distributionLabels = bins.Select(b => b.Label).ToArray();
+        _distributionSeries =
+        [
+            new ChartSeries<double> { Name = "Öğrenci Sayısı", Data = bins.Select(b => (double)b.Count).ToArray() }
+        ];
     }
+
+    private string[] _distributionLabels = [];
+    private List<ChartSeries<double>> _distributionSeries = [];
+
+    private readonly BarChartOptions _chartOptions = new()
+    {
+        XAxisTitle = "Puan Aralığı",
+        YAxisTitle = "Öğrenci Sayısı",
+        YAxisTicks = 1,
+        YAxisFormat = "0",
+        ShowValues = true
+    };
 
     private bool Matches(ScoreRow row)
     {

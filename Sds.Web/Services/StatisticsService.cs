@@ -31,5 +31,28 @@ public class StatisticsService : IStatisticsService
     public ScoreStatistics Calculate(IEnumerable<ExamScore> scores) =>
         Calculate(scores.Where(s => s.Attended && s.RawScore.HasValue).Select(s => s.RawScore!.Value));
 
+    public ScoreStatistics Calculate(IEnumerable<ScoreRow> rows) => Calculate(AttendedScores(rows));
+
+    private const int BinCount = 10;
+
+    public IReadOnlyList<ScoreBin> CalculateDistribution(IEnumerable<ScoreRow> rows)
+    {
+        var counts = new int[BinCount];
+        foreach (var score in AttendedScores(rows))
+        {
+            // 0–9,99 → 1. sütun, 10–19,99 → 2. sütun ... 90 ve üstü (100 dahil) → son sütun
+            var index = (int)Math.Floor(score / 10);
+            counts[Math.Clamp(index, 0, BinCount - 1)]++;
+        }
+
+        return Enumerable.Range(0, BinCount)
+            .Select(i => new ScoreBin(i == BinCount - 1 ? "90-100" : $"{i * 10}-{i * 10 + 9}", counts[i]))
+            .ToList();
+    }
+
+    // Sadece sınava girenler; puan tek yerden (ScoreRow.DisplayScore) alınır
+    private static IEnumerable<decimal> AttendedScores(IEnumerable<ScoreRow> rows) =>
+        rows.Where(r => r.Attended && r.DisplayScore.HasValue).Select(r => r.DisplayScore!.Value);
+
     private static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 }
