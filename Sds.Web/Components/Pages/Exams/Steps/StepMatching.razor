@@ -103,11 +103,12 @@ else
             <MudGrid Spacing="2">
                 <MudItem xs="12" md="6">
                     <MudText Typo="Typo.h6" Class="mb-1">Optik Verisi (@unmatchedOptik.Count eşleşmemiş)</MudText>
-                    <MudTextField T="string" @bind-Value="_optikSearch" Placeholder="Numara veya ad soyad ara" Immediate="true"
+                    <MudTextField T="string" Value="_optikSearch" ValueChanged="OnOptikSearchChanged"
+                                  Placeholder="Numara veya ad soyad ara" Immediate="true"
                                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
                     <MudTable T="MatchRow" Items="Filter(unmatchedOptik, _optikSearch)" Dense="true" Hover="true" Elevation="0"
-                              OnRowClick="args => SelectOptik(args.Item)" RowStyleFunc="OptikRowStyle"
+                              OnRowClick="args => _selection.ToggleChecked(args.Item!.OptikRecordId)" RowStyleFunc="OptikRowStyle"
                               Height="22rem" FixedHeader="true">
                         <HeaderContent>
                             <MudTh Style="width: 3rem;">
@@ -120,10 +121,10 @@ else
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
-                                @* Checkbox ve buton tıklaması satır seçimini tetiklemesin *@
+                                @* Checkbox ve buton tıklaması satır tıklamasını ayrıca tetiklemesin (çift değişim olmasın) *@
                                 <div @onclick:stopPropagation="true">
-                                    <MudCheckBox T="bool" Dense="true" Value="@_checked.Contains(context.OptikRecordId)"
-                                                 ValueChanged="v => ToggleChecked(context.OptikRecordId, v)" />
+                                    <MudCheckBox T="bool" Dense="true" Value="@_selection.IsChecked(context.OptikRecordId)"
+                                                 ValueChanged="v => _selection.SetChecked(context.OptikRecordId, v)" />
                                 </div>
                             </MudTd>
                             <MudTd>
@@ -151,37 +152,48 @@ else
 
                 <MudItem xs="12" md="6">
                     <MudText Typo="Typo.h6" Class="mb-1">Sınıf Listesi (@unmatchedStudents.Count eşleşmemiş)</MudText>
-                    <MudTextField T="string" @bind-Value="_listSearch" Placeholder="Numara veya ad soyad ara" Immediate="true"
+                    <MudTextField T="string" Value="_listSearch" ValueChanged="OnListSearchChanged"
+                                  Placeholder="Numara veya ad soyad ara" Immediate="true"
                                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
-                    <MudTable T="AbsentStudent" Items="Filter(unmatchedStudents, _listSearch)" Dense="true" Hover="true" Elevation="0"
-                              OnRowClick="args => SelectStudent(args.Item)" RowStyleFunc="StudentRowStyle"
-                              Height="22rem" FixedHeader="true">
-                        <HeaderContent>
-                            <MudTh>Öğrenci No</MudTh>
-                            <MudTh>Ad Soyad</MudTh>
-                            <MudTh>Durum</MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd>@context.StudentNumber</MudTd>
-                            <MudTd>@context.FullName</MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Default">Girmedi</MudChip></MudTd>
-                        </RowTemplate>
-                        <NoRecordsContent>
-                            <MudText Typo="Typo.body2">Eşleşmemiş öğrenci yok.</MudText>
-                        </NoRecordsContent>
-                    </MudTable>
+                    @* Tek seçim: radio grubu tabloyu sarar; satıra tıklamak da aynı değeri seçer *@
+                    <MudRadioGroup T="string" Value="_selection.SelectedStudent" ValueChanged="v => _selection.SelectStudent(v)">
+                        <MudTable T="AbsentStudent" Items="Filter(unmatchedStudents, _listSearch)" Dense="true" Hover="true" Elevation="0"
+                                  OnRowClick="args => _selection.SelectStudent(args.Item!.StudentNumber)" RowStyleFunc="StudentRowStyle"
+                                  Height="22rem" FixedHeader="true">
+                            <HeaderContent>
+                                <MudTh Style="width: 3rem;"></MudTh>
+                                <MudTh>Öğrenci No</MudTh>
+                                <MudTh>Ad Soyad</MudTh>
+                                <MudTh>Durum</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd><MudRadio T="string" Value="@context.StudentNumber" Dense="true" /></MudTd>
+                                <MudTd>@context.StudentNumber</MudTd>
+                                <MudTd>@context.FullName</MudTd>
+                                <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Default">Girmedi</MudChip></MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Typo="Typo.body2">Eşleşmemiş öğrenci yok.</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudRadioGroup>
                 </MudItem>
             </MudGrid>
 
-            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="my-3">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-3">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Link"
-                           Disabled="@(_busy || _selectedOptik is null || _selectedStudent is null)"
+                           Disabled="@(_busy || !_selection.CanMatch)"
                            OnClick="MatchSelected">Seçili Kayıtları Eşleştir</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Block"
-                           Disabled="@(_busy || _checked.Count == 0)"
-                           OnClick="() => Ignore(_checked.ToList())">Seçilileri Göz Ardı Et (@_checked.Count)</MudButton>
+                           Disabled="@(_busy || _selection.CheckedOptik.Count == 0)"
+                           OnClick="() => Ignore(_selection.CheckedOptik.ToList())">Seçilileri Göz Ardı Et (@_selection.CheckedOptik.Count)</MudButton>
             </MudStack>
+            @if (_selection.ShowHint)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Eşleştirme için soldan bir, sağdan bir kayıt seçin.</MudText>
+            }
+            <div class="mb-3"></div>
 
             <MudText Typo="Typo.h6" Class="mb-1">Bekleyen Eşleştirmeler (@_draft.PendingMatches.Count)</MudText>
             <MudTable Items="_draft.PendingMatches" Dense="true" Elevation="0" Class="mb-4">
@@ -276,9 +288,8 @@ else
     private MatchingState? _state;
     // Kaydedilmemiş kararlar (Flutter'daki bir StatefulWidget state'i gibi sadece ekranda yaşar)
     private MatchingDraft? _draft;
-    private MatchRow? _selectedOptik;
-    private AbsentStudent? _selectedStudent;
-    private readonly HashSet<int> _checked = [];
+    // Ekrandaki seçim tek yerde tutulur; checkbox, radio ve vurgu hep buradan okunur
+    private readonly MatchSelection _selection = new();
     private string _optikSearch = string.Empty;
     private string _listSearch = string.Empty;
     private string _overviewSearch = string.Empty;
@@ -299,7 +310,7 @@ else
         _state = await Matching.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
         // Kayıtlı durum yenilenince (ör. öneri kabul edildi) bekleyen kararlar korunur
         _draft = _draft is null ? new MatchingDraft(_state) : _draft.Rebase(_state);
-        ClearSelection();
+        _selection.Clear();   // liste yenilenince seçim temizlenir
         await OnReadyChanged.InvokeAsync(_state.Status == ExamFileStatus.Ok && _state.Rows.Count > 0);
     }
 
@@ -350,47 +361,41 @@ else
 
     // ---- Manuel eşleştirme (sadece ekranda; kayıt İleri'de) ----
 
-    private void SelectOptik(MatchRow? row) =>
-        _selectedOptik = _selectedOptik?.OptikRecordId == row?.OptikRecordId ? null : row;
-
-    private void SelectStudent(AbsentStudent? student) =>
-        _selectedStudent = _selectedStudent?.StudentNumber == student?.StudentNumber ? null : student;
-
     private void MatchSelected()
     {
-        if (_selectedOptik is null || _selectedStudent is null) return;
-        if (!_draft!.Match(_selectedOptik.OptikRecordId, _selectedStudent.StudentNumber))
+        if (!_selection.TryMatch(_draft!))
+        {
             Snackbar.Add("Bu kayıtlardan biri zaten eşleştirilmiş.", Severity.Warning);
-        ClearSelection();
+            _selection.Clear();
+        }
     }
 
     private void Ignore(IReadOnlyCollection<int> ids)
     {
         _draft!.Ignore(ids);
-        ClearSelection();
-    }
-
-    private void ToggleChecked(int id, bool value)
-    {
-        if (value) _checked.Add(id);
-        else _checked.Remove(id);
+        _selection.Clear();
     }
 
     private bool AllChecked(List<MatchRow> rows) =>
-        rows.Count > 0 && rows.All(r => _checked.Contains(r.OptikRecordId));
+        rows.Count > 0 && rows.All(r => _selection.IsChecked(r.OptikRecordId));
 
     private void CheckAll(List<MatchRow> rows, bool value)
     {
         foreach (var row in Filter(rows, _optikSearch))
-            ToggleChecked(row.OptikRecordId, value);
+            _selection.SetChecked(row.OptikRecordId, value);
     }
 
-    // Artık listede olmayan kayıtlar seçili kalmasın
-    private void ClearSelection()
+    // Arama değişince gizlenen bir kayıt seçili kalmasın: seçim temizlenir
+    private void OnOptikSearchChanged(string value)
     {
-        _selectedOptik = null;
-        _selectedStudent = null;
-        _checked.Clear();
+        _optikSearch = value;
+        _selection.Clear();
+    }
+
+    private void OnListSearchChanged(string value)
+    {
+        _listSearch = value;
+        _selection.Clear();
     }
 
     // ---- Öneriler (mevcut kural: hemen kaydedilir) ----
@@ -422,14 +427,16 @@ else
     private static IEnumerable<AbsentStudent> Filter(IEnumerable<AbsentStudent> students, string term) =>
         students.Where(s => TextSearch.Matches(term, s.StudentNumber, s.FullName));
 
-    private const string SelectedStyle = "background-color: var(--mud-palette-primary-hover); font-weight: 600;";
+    // Belirgin mavi vurgu (eski --mud-palette-primary-hover %6 saydamdı, neredeyse görünmüyordu)
+    private const string SelectedStyle =
+        "cursor: pointer; font-weight: 600; background-color: color-mix(in srgb, var(--mud-palette-info) 25%, transparent);";
 
     private string OptikRowStyle(MatchRow row, int _) =>
-        row.OptikRecordId == _selectedOptik?.OptikRecordId ? SelectedStyle : "cursor: pointer;";
+        _selection.IsChecked(row.OptikRecordId) ? SelectedStyle : "cursor: pointer;";
 
     // Eşleşmemiş öğrenci "Girmedi" sayılır: gri gösterilir
     private string StudentRowStyle(AbsentStudent student, int _) =>
-        student.StudentNumber == _selectedStudent?.StudentNumber
+        student.StudentNumber == _selection.SelectedStudent
             ? SelectedStyle
             : "cursor: pointer; color: var(--mud-palette-text-disabled);";
 

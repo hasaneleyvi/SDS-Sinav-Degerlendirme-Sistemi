@@ -167,6 +167,85 @@ public class ManualMatchingTests
         Assert.Equal([3], rebased.ToDecisions().IgnoreIds);
     }
 
+    // ---- Ekrandaki seçim (MatchSelection) ----
+
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(0, true, false)]
+    [InlineData(1, false, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, false, false)]
+    [InlineData(2, true, false)]
+    public void Match_button_needs_exactly_one_optik_and_one_student(int checkedOptik, bool studentSelected, bool canMatch)
+    {
+        var selection = new MatchSelection();
+        for (var id = 2; id < 2 + checkedOptik; id++) selection.SetChecked(id, true);
+        if (studentSelected) selection.SelectStudent("233011002");
+
+        Assert.Equal(canMatch, selection.CanMatch);
+        // İpucu: bir şey seçilmiş ama eşleştirme yapılamıyorsa görünür
+        Assert.Equal(!canMatch && (checkedOptik > 0 || studentSelected), selection.ShowHint);
+    }
+
+    [Fact]
+    public void Last_clicked_student_is_matched_not_an_earlier_one()
+    {
+        // Hata senaryosu: önce başka öğrenciye, sonra doğru öğrenciye tıklandı
+        var draft = new MatchingDraft(State());
+        var selection = new MatchSelection();
+        selection.SetChecked(3, true);
+        selection.SelectStudent("233011002");
+        selection.SelectStudent("233011003");
+        selection.SelectStudent("233011003");   // aynı satıra ikinci tık seçimi kaldırmaz
+
+        Assert.True(selection.TryMatch(draft));
+
+        var pending = Assert.Single(draft.PendingMatches);
+        Assert.Equal((3, "233011003"), (pending.Optik.OptikRecordId, pending.Student.StudentNumber));
+        // İki seçim de temizlendi; kayıtlar iki tablodan da düştü
+        Assert.Null(selection.SelectedStudent);
+        Assert.Empty(selection.CheckedOptik);
+        Assert.DoesNotContain(draft.UnmatchedOptik, r => r.OptikRecordId == 3);
+        Assert.DoesNotContain(draft.UnmatchedStudents, s => s.StudentNumber == "233011003");
+    }
+
+    [Fact]
+    public void Clear_removes_every_selection_and_disables_match()
+    {
+        var selection = new MatchSelection();
+        selection.SetChecked(2, true);
+        selection.SelectStudent("233011002");
+
+        selection.Clear();   // arama değişince / liste yenilenince sayfa bunu çağırır
+
+        Assert.False(selection.CanMatch);
+        Assert.False(selection.ShowHint);
+        Assert.Null(selection.SelectedStudent);
+    }
+
+    [Fact]
+    public void Failed_match_keeps_draft_unchanged()
+    {
+        var draft = new MatchingDraft(State());
+        var selection = new MatchSelection();
+        selection.SetChecked(1, true);                 // zaten otomatik eşleşmiş satır
+        selection.SelectStudent("233011002");
+
+        Assert.False(selection.TryMatch(draft));
+        Assert.Empty(draft.PendingMatches);
+    }
+
+    [Fact]
+    public void Row_click_toggles_optik_checkbox()
+    {
+        var selection = new MatchSelection();
+
+        selection.ToggleChecked(2);
+        Assert.True(selection.IsChecked(2));
+        selection.ToggleChecked(2);
+        Assert.False(selection.IsChecked(2));
+    }
+
     [Theory]
     [InlineData("cagri", true)]
     [InlineData("ÇAĞRI", true)]
