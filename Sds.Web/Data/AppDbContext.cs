@@ -22,6 +22,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BookletQuestionMap> BookletQuestionMaps => Set<BookletQuestionMap>();
     public DbSet<LearningOutcome> LearningOutcomes => Set<LearningOutcome>();
     public DbSet<OutcomeQuestion> OutcomeQuestions => Set<OutcomeQuestion>();
+    public DbSet<ExamQuestion> ExamQuestions => Set<ExamQuestion>();
+    public DbSet<QuestionScore> QuestionScores => Set<QuestionScore>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,6 +137,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.ExamId, x.LearningOutcomeId, x.QuestionNo }).IsUnique();
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.LearningOutcome).WithMany().HasForeignKey(x => x.LearningOutcomeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Açık uçlu sınav: soru puanları ve öğrenci × soru puanları (sınav silinince silinir)
+        modelBuilder.Entity<ExamQuestion>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.QuestionNo }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<QuestionScore>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.StudentNumber, x.QuestionNo }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Talep eden ve işlemi yapan aynı tablodaki iki ayrı kullanıcıdır

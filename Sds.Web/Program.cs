@@ -70,6 +70,7 @@ builder.Services.AddScoped<IOptikSettingsService, OptikSettingsService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<ILearningOutcomeService, LearningOutcomeService>();
 builder.Services.AddScoped<ICancelledQuestionService, CancelledQuestionService>();
+builder.Services.AddScoped<IOpenEndedExamService, OpenEndedExamService>();
 
 var app = builder.Build();
 
@@ -125,6 +126,21 @@ app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, 
         ExamFileStatus.Ok => Results.File(result.Content,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", result.FileName),
         ExamFileStatus.NotFound => Results.NotFound(),
+        _ => Results.Forbid()
+    };
+}).RequireAuthorization();
+
+// Açık uçlu sınav not şablonu (OGRENCINO, ADSOYAD, S1..Sn); yetki kontrolü serviste
+app.MapGet("/sinav/{examId:int}/not-sablonu", async (int examId, HttpContext context, IOpenEndedExamService openEnded) =>
+{
+    var user = context.User;
+    var result = await openEnded.CreateTemplateAsync(examId, user.GetUserId(), user.GetRole());
+    return result.Status switch
+    {
+        ExamFileStatus.Ok => Results.File(result.Content,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", result.FileName),
+        ExamFileStatus.NotFound => Results.NotFound(),
+        ExamFileStatus.Invalid => Results.BadRequest(),
         _ => Results.Forbid()
     };
 }).RequireAuthorization();

@@ -38,7 +38,14 @@ else
                   ChartOptions="_chartOptions" Height="300px" LegendPosition="Position.Bottom" />
     </MudPaper>
 
-    <QuestionAnalysis ExamId="ExamId" />
+    @if (OpenEnded)
+    {
+        <OpenQuestionAnalysis ExamId="ExamId" />
+    }
+    else
+    {
+        <QuestionAnalysis ExamId="ExamId" />
+    }
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-2">
         <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
@@ -73,10 +80,14 @@ else
             </MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.StudentNumber" InitialDirection="SortDirection.Ascending">Öğrenci No</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.FullName">Ad Soyad</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Booklet ?? string.Empty">Kitapçık</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.CorrectCount : -1">Doğru</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
+            @* Açık uçlu sınavda kitapçık ve doğru/yanlış/boş yok *@
+            @if (!OpenEnded)
+            {
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Booklet ?? string.Empty">Kitapçık</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.CorrectCount : -1">Doğru</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
+            }
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.RawScore ?? -1">Ham Puan</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Bonus">Eklemeler</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.ProjectScore ?? -1">Proje</MudTableSortLabel></MudTh>
@@ -93,10 +104,13 @@ else
             <MudTd>@context.FullName</MudTd>
             @if (context.Attended)
             {
-                <MudTd>@(context.Booklet ?? "-")</MudTd>
-                <MudTd>@context.CorrectCount</MudTd>
-                <MudTd>@context.WrongCount</MudTd>
-                <MudTd>@context.BlankCount</MudTd>
+                @if (!OpenEnded)
+                {
+                    <MudTd>@(context.Booklet ?? "-")</MudTd>
+                    <MudTd>@context.CorrectCount</MudTd>
+                    <MudTd>@context.WrongCount</MudTd>
+                    <MudTd>@context.BlankCount</MudTd>
+                }
                 <MudTd>@ExamLabels.Points(context.RawScore ?? 0)</MudTd>
                 <MudTd>
                     @if (context.Bonus != 0)
@@ -163,10 +177,13 @@ else
             }
             else
             {
-                <MudTd>-</MudTd>
-                <MudTd>-</MudTd>
-                <MudTd>-</MudTd>
-                <MudTd>-</MudTd>
+                @if (!OpenEnded)
+                {
+                    <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                }
                 <MudTd>-</MudTd>
                 <MudTd>-</MudTd>
                 <MudTd>-</MudTd>
@@ -183,6 +200,10 @@ else
 @code {
     [Parameter, EditorRequired]
     public int ExamId { get; set; }
+
+    /// <summary>Açık uçlu sınav: kitapçık/doğru/yanlış/boş sütunları gizlenir, açık uçlu soru analizi gösterilir.</summary>
+    [Parameter]
+    public bool OpenEnded { get; set; }
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;

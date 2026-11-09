@@ -1,0 +1,154 @@
+@* Açık uçlu sınav Adım 1: sadece OBİS sınıf listesi (optik dosyası yok) *@
+@inject IOpenEndedExamService OpenEnded
+@inject ISnackbar Snackbar
+
+<MudExpansionPanels Class="mb-4" Elevation="0">
+    <MudExpansionPanel Text="Sınıf Listesi Formatı Nasıl Olmalı?">
+        <MudText Typo="Typo.body2">
+            Sınıf listesi OBİS'ten indirilen <code>.xlsx</code> dosyası olmalıdır. Dosyada şu iki sütun bulunmalıdır:
+            <code>OGRENCINO</code> ve <code>ADSOYAD</code> (büyük/küçük harf fark etmez).
+            İki şube varsa birden fazla dosya seçerek birleştirebilirsiniz.
+        </MudText>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@if (_studentCount is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_studentCount > 0 && !_replacing)
+{
+    <MudAlert Severity="Severity.Success" Class="mb-3">Sınıf listesinde @_studentCount öğrenci</MudAlert>
+    @if (_warnings.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            <MudText Typo="Typo.subtitle2">Uyarılar (@_warnings.Count)</MudText>
+            <ul class="my-1 pl-4">
+                @foreach (var warning in _warnings)
+                {
+                    <li>@warning</li>
+                }
+            </ul>
+        </MudAlert>
+    }
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Listeyi Değiştir</MudButton>
+}
+else
+{
+    <MudText Typo="Typo.subtitle2" Class="mb-1">Sınıf listesi (.xlsx, bir veya daha fazla)</MudText>
+    <MudFileUpload T="IReadOnlyList<IBrowserFile>" Accept=".xlsx" MaximumFileCount="10" FilesChanged="OnListsSelected">
+        <CustomContent Context="upload">
+            <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">
+                Sınıf Listesi Seç
+            </MudButton>
+        </CustomContent>
+    </MudFileUpload>
+    <MudText Typo="Typo.body2" Class="mt-2">
+        @(_lists.Count == 0 ? "Dosya seçilmedi" : string.Join(", ", _lists.Select(f => f.Name))) · @_lists.Count dosya
+    </MudText>
+    @if (_replacing)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">
+            Liste değişince notlar Adım 3'te yeniden kaydedilmelidir. Listede kalan öğrencilerin girilmiş puanları korunur.
+        </MudAlert>
+    }
+
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-3">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" Color="Color.Success" Class="mt-4"
+               Disabled="@(_lists.Count == 0 || _busy)" OnClick="UploadAsync">
+        @(_busy ? "Yükleniyor..." : "Yükle")
+    </MudButton>
+    @if (_replacing)
+    {
+        <MudButton Variant="Variant.Text" Class="mt-4 ml-2" OnClick="() => _replacing = false">Vazgeç</MudButton>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [Parameter]
+    public EventCallback OnListChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private int? _studentCount;
+    private List<IBrowserFile> _lists = [];
+    private List<string> _errors = [];
+    private List<string> _warnings = [];
+    private bool _replacing;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        var state = await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+        _studentCount = state.StudentCount;
+    }
+
+    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
+
+    private void StartReplace()
+    {
+        _replacing = true;
+        _lists = [];
+        _errors = [];
+    }
+
+    private async Task UploadAsync()
+    {
+        if (_lists.Count == 0)
+            return;
+
+        _busy = true;
+        _errors = [];
+        var user = (await AuthState).User;
+        var opened = new List<Stream>();
+        ExamFileUploadResult result;
+        try
+        {
+            // +1: 5 MB sınırını sunucu servisi de kontrol eder
+            var files = new List<ExamUploadFile>();
+            foreach (var file in _lists)
+            {
+                var stream = file.OpenReadStream(ExamFileService.MaxFileSize + 1);
+                opened.Add(stream);
+                files.Add(new ExamUploadFile(file.Name, stream));
+            }
+            result = await OpenEnded.UploadClassListAsync(ExamId, files, user.GetUserId(), user.GetRole());
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 5 MB sınırını aşıyor."];
+            return;
+        }
+        finally
+        {
+            foreach (var stream in opened) await stream.DisposeAsync();
+            _busy = false;
+        }
+
+        if (result.Status != ExamFileStatus.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+            return;
+        }
+
+        _studentCount = result.StudentCount;
+        _warnings = result.Warnings;
+        _replacing = false;
+        Snackbar.Add("Sınıf listesi yüklendi", Severity.Success);
+        await OnListChanged.InvokeAsync();
+    }
+}

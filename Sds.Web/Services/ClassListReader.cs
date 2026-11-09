@@ -47,6 +47,65 @@ public class ClassListReader : IClassListReader
         return result;
     }
 
+    public QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount)
+    {
+        var result = new QuestionScoreListResult();
+        try
+        {
+            using var workbook = new XLWorkbook(stream);
+            ReadQuestionScoreWorkbook(workbook, questionCount, result);
+        }
+        catch (Exception)
+        {
+            result.Errors.Add("Excel dosyası okunamadı (geçerli bir .xlsx değil).");
+        }
+        return result;
+    }
+
+    /// <summary>Açık uçlu şablondaki soru sütun başlıkları: S1, S2, …</summary>
+    public static string QuestionHeader(int questionNo) => $"S{questionNo}";
+
+    private static void ReadQuestionScoreWorkbook(XLWorkbook workbook, int questionCount, QuestionScoreListResult result)
+    {
+        string[] headers = [NumberHeader, NameHeader, .. Enumerable.Range(1, questionCount).Select(QuestionHeader)];
+        var columns = FindHeader(workbook, headers, out var sheet, out var headerRow, out var lastRow, out var error);
+        if (columns is null)
+        {
+            result.Errors.Add(error!);
+            return;
+        }
+
+        var seen = new HashSet<string>();
+        for (var r = headerRow + 1; r <= lastRow; r++)
+        {
+            var (number, name) = ReadNumberAndName(sheet!, r, columns[0], columns[1]);
+            var cells = columns.Skip(2).Select(c => sheet!.Cell(r, c)).ToList();
+            if (number.Length == 0 && name.Length == 0 && cells.All(c => c.IsEmpty()))
+                continue;
+
+            if (number.Length == 0)
+            {
+                result.Warnings.Add($"Satır {r}: Öğrenci numarası boş; atlandı.");
+                continue;
+            }
+            if (!seen.Add(number))
+            {
+                result.Warnings.Add($"Satır {r}: {number} numarası daha önce geçti; yinelenen kayıt atlandı.");
+                continue;
+            }
+
+            var scores = new decimal?[questionCount];
+            for (var q = 0; q < questionCount; q++)
+            {
+                var value = ParseScore(cells[q]);
+                if (value is null && !cells[q].IsEmpty())
+                    result.Warnings.Add($"Satır {r}: {number} için {QuestionHeader(q + 1)} sayı değil; boş kabul edildi.");
+                scores[q] = value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
+            }
+            result.Entries.Add(new QuestionScoreListEntry(r, number, name, scores));
+        }
+    }
+
     private static void ReadWorkbook(XLWorkbook workbook, int fileIndex, ClassListResult result, HashSet<string> seen)
     {
         var columns = FindHeader(workbook, [NumberHeader, NameHeader], out var sheet, out var headerRow, out var lastRow, out var error);

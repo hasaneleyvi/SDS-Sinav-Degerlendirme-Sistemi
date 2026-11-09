@@ -242,6 +242,29 @@ namespace Sds.Web.Migrations
                     b.ToTable("Exams");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("MaxPoints")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "QuestionNo")
+                        .IsUnique();
+
+                    b.ToTable("ExamQuestions");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
                 {
                     b.Property<int>("Id")
@@ -441,6 +464,33 @@ namespace Sds.Web.Migrations
                     b.HasIndex("UserId", "Status");
 
                     b.ToTable("PasswordResetRequests");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.QuestionScore", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Points")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "StudentNumber", "QuestionNo")
+                        .IsUnique();
+
+                    b.ToTable("QuestionScores");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>
@@ -655,6 +705,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Course");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
@@ -723,6 +784,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("ProcessedBy");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.QuestionScore", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>

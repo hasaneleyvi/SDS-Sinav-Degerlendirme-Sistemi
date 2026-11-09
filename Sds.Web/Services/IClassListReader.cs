@@ -19,6 +19,23 @@ public class ScoreListResult
     public List<string> Errors { get; } = [];
 }
 
+/// <summary>
+/// Açık uçlu not şablonundaki bir satır (OGRENCINO, ADSOYAD, S1..Sn). Scores[i] = S(i+1);
+/// boş veya geçersiz hücre null. Sınır kontrolü burada değil, servisde yapılır.
+/// </summary>
+public record QuestionScoreListEntry(int RowNumber, string StudentNumber, string FullName, decimal?[] Scores)
+{
+    /// <summary>Tüm puan hücreleri boş: öğrenci sınava girmedi.</summary>
+    public bool AllEmpty => Scores.All(s => s is null);
+}
+
+public class QuestionScoreListResult
+{
+    public List<QuestionScoreListEntry> Entries { get; } = [];
+    public List<string> Warnings { get; } = [];
+    public List<string> Errors { get; } = [];
+}
+
 public interface IClassListReader
 {
     /// <summary>Bir veya birden fazla .xlsx akışını okuyup birleştirir.</summary>
@@ -29,4 +46,10 @@ public interface IClassListReader
     /// boş/geçersiz not ve yinelenen numara uyarıyla atlanır.
     /// </summary>
     ScoreListResult ReadScoreList(Stream stream);
+
+    /// <summary>
+    /// Açık uçlu not şablonunu okur (OGRENCINO, ADSOYAD, S1..Sn). Sayı olmayan hücre uyarıyla
+    /// boş sayılır; yinelenen numara uyarıyla atlanır.
+    /// </summary>
+    QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount);
 }

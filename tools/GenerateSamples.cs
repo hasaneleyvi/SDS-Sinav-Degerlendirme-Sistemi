@@ -102,4 +102,39 @@ using (var wb = new XLWorkbook())
     wb.SaveAs(Path.Combine(outDir, "proje-notlari-ornek.xlsx"));
 }
 
+// Açık uçlu (klasik) sınav notları: OGRENCINO, ADSOYAD, S1..S5 (her soru 20 puan, yarım puanlı).
+// 233011008 ve 233011029 tamamen boş (Girmedi); 233011012'nin S3'ü 25 (sınır dışı);
+// 233011099 sınıf listesinde yok (eşleşmeyen satır). S1 kolay, S5 zor olacak şekilde üretilir.
+var openRng = new Random(16);
+decimal[] easiness = [0.85m, 0.7m, 0.6m, 0.45m, 0.3m];
+using (var wb = new XLWorkbook())
+{
+    var ws = wb.AddWorksheet("Notlar");
+    ws.Cell(1, 1).Value = "OGRENCINO";
+    ws.Cell(1, 2).Value = "ADSOYAD";
+    for (var q = 1; q <= 5; q++)
+        ws.Cell(1, q + 2).Value = $"S{q}";
+    var rows = names.Select((n, i) => ((233011001 + i).ToString(), n)).Append(("233011099", "Listede Olmayan Öğrenci"));
+    var r = 2;
+    foreach (var (no, name) in rows)
+    {
+        ws.Cell(r, 1).Style.NumberFormat.Format = "@";
+        ws.Cell(r, 1).Value = no;
+        ws.Cell(r, 2).Value = name;
+        if (no is not ("233011008" or "233011029"))
+        {
+            for (var q = 0; q < 5; q++)
+            {
+                // Sorunun kolaylığı etrafında ±%30 dağılım, 0-20 arası, yarım puana yuvarlanmış
+                var ratio = Math.Clamp(easiness[q] + (decimal)(openRng.NextDouble() - 0.5) * 0.6m, 0, 1);
+                ws.Cell(r, q + 3).Value = Math.Round(ratio * 40) / 2;
+            }
+        }
+        if (no == "233011012")
+            ws.Cell(r, 5).Value = 25;   // S3: sınır dışı
+        r++;
+    }
+    wb.SaveAs(Path.Combine(outDir, "klasik-notlar-ornek.xlsx"));
+}
+
 Console.WriteLine($"Üretildi: {outDir}");

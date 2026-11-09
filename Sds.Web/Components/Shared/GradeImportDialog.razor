@@ -1,0 +1,83 @@
+@* Açık uçlu not Excel'i yükleme sonucu: eşleşmeyen satırlar, sınır dışı değerler ve uyarılar *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Excel'den Yükleme Sonucu</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (Result.Ok)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-3">
+                @Result.Rows.Count öğrencinin notları tabloya aktarıldı (@Result.Rows.Count(r => r.IsAbsent) öğrenci "Girmedi").
+                Kontrol edip <b>Kaydet</b>'e basın.
+            </MudAlert>
+        }
+        @foreach (var error in Result.Errors)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@error</MudAlert>
+        }
+
+        @if (Result.OutOfRange.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-1">
+                Sınır dışı @Result.OutOfRange.Count değer var; tabloda kırmızı görünür ve düzeltilmeden kaydedilemez:
+            </MudAlert>
+            <MudSimpleTable Dense="true" Class="mb-3">
+                <thead><tr><th>Satır</th><th>Öğrenci No</th><th>Soru</th><th>Değer</th><th>İzin Verilen</th></tr></thead>
+                <tbody>
+                    @foreach (var cell in Result.OutOfRange)
+                    {
+                        <tr>
+                            <td>@cell.RowNumber</td><td>@cell.StudentNumber</td><td>S@(cell.QuestionNo)</td>
+                            <td>@ExamLabels.Points(cell.Value)</td><td>0 – @ExamLabels.Points(cell.MaxPoints)</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (Result.Unmatched.Count > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-1">
+                Sınıf listesinde olmayan @Result.Unmatched.Count satır alınmadı:
+            </MudAlert>
+            <MudSimpleTable Dense="true" Class="mb-3">
+                <thead><tr><th>Satır</th><th>Öğrenci No</th><th>Ad Soyad</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Result.Unmatched)
+                    {
+                        <tr><td>@row.RowNumber</td><td>@row.StudentNumber</td><td>@row.FullName</td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (Result.MissingStudents.Count > 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                Dosyada olmayan @Result.MissingStudents.Count öğrencinin tablodaki değerleri değişmedi:
+                @string.Join(", ", Result.MissingStudents)
+            </MudAlert>
+        }
+
+        @if (Result.Warnings.Count > 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">
+                @foreach (var warning in Result.Warnings)
+                {
+                    <div>@warning</div>
+                }
+            </MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Primary" OnClick="() => MudDialog.Close()">Tamam</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public GradeImportResult Result { get; set; } = default!;
+}

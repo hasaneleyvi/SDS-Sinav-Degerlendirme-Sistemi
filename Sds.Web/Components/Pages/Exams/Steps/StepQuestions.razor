@@ -1,0 +1,161 @@
+@* Açık uçlu sınav Adım 2: soru sayısı, maksimum puan ve her sorunun puanı *@
+@inject IOpenEndedExamService OpenEnded
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_state.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok veya sınav bulunamadı.</MudAlert>
+}
+else
+{
+    <MudGrid Class="mb-2">
+        <MudItem xs="12" sm="4">
+            <MudNumericField T="int" Value="_count" ValueChanged="OnCountChanged" Label="Soru Sayısı"
+                             Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan"
+                             Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" sm="4" Class="d-flex align-center">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
+                       OnClick="Distribute">Eşit Dağıt</MudButton>
+        </MudItem>
+    </MudGrid>
+
+    <MudText Typo="Typo.subtitle2" Class="mb-1">Soru Puanları</MudText>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        @for (var i = 0; i < _points.Count; i++)
+        {
+            var index = i;
+            <MudNumericField T="decimal" Value="_points[index]" ValueChanged="v => _points[index] = v"
+                             Label="@($"S{index + 1}")" Min="0" Format="0.##" Variant="Variant.Outlined"
+                             Margin="Margin.Dense" Style="width: 7rem;" />
+        }
+    </div>
+
+    <MudText Typo="Typo.body2" Class="mb-3" Color="@(TotalOk ? Color.Success : Color.Error)">
+        Toplam: <b>@ExamLabels.Points(Total)</b> / @ExamLabels.Points(_maxScore)
+        @if (!TotalOk)
+        {
+            @: — soru puanlarının toplamı maksimum puana eşit olmalıdır.
+        }
+    </MudText>
+
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !TotalOk)" OnClick="SaveAsync">Kaydet</MudButton>
+        @if (_state.QuestionsSaved && !Dirty)
+        {
+            <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Kaydedildi ✓</MudChip>
+        }
+        else if (_state.QuestionsSaved)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaydedilmemiş değişiklik var</MudText>
+        }
+    </MudStack>
+}
+
+@code {
+    private const int DefaultQuestionCount = 5;
+
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>Soru ayarları kaydedildi (true) / kaydedilmedi (false).</summary>
+    [Parameter]
+    public EventCallback<bool> OnSavedChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private OpenEndedState? _state;
+    private int _count = DefaultQuestionCount;
+    private decimal _maxScore = 100;
+    private List<decimal> _points = [];
+    private List<string> _errors = [];
+    private bool _busy;
+
+    private decimal Total => _points.Sum();
+    private bool TotalOk => _points.Count > 0 && Total == _maxScore;
+
+    // Kayıtlı ayardan farklı mı
+    private bool Dirty =>
+        _maxScore != _state!.MaxScore || !_points.SequenceEqual(_state.Questions.Select(q => q.MaxPoints));
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+        if (!_state.Ok)
+            return;
+
+        _maxScore = _state.MaxScore;
+        if (_state.Questions.Count > 0)
+        {
+            _count = _state.Questions.Count;
+            _points = _state.Questions.Select(q => q.MaxPoints).ToList();
+        }
+        else
+            Distribute();
+    }
+
+    private void OnCountChanged(int value)
+    {
+        _count = Math.Clamp(value, 1, OpenEndedExamService.MaxQuestionCount);
+        Distribute();
+    }
+
+    private void OnMaxScoreChanged(decimal value)
+    {
+        _maxScore = value;
+        Distribute();
+    }
+
+    // Varsayılan: eşit dağıtım (100 / 3 → 33,33 + 33,33 + 33,34); kullanıcı sonra düzenleyebilir
+    private void Distribute() => _points = AnswerKeyService.DistributePoints(_maxScore, _count);
+
+    private async Task SaveAsync()
+    {
+        if (_state!.HasScores && Dirty)
+        {
+            var confirmed = await Dialogs.ShowMessageBoxAsync("Soru ayarlarını değiştir",
+                "Bu sınavın kaydedilmiş notları var. Değişiklikten sonra notlar Adım 3'te kontrol edilip yeniden kaydedilmelidir. " +
+                "Silinen soruların puanları ve öğrenme çıktısı ilişkileri kaldırılır. Devam edilsin mi?",
+                yesText: "Kaydet", cancelText: "Vazgeç");
+            if (confirmed != true)
+                return;
+        }
+
+        _busy = true;
+        _errors = [];
+        var user = (await AuthState).User;
+        var result = await OpenEnded.SaveQuestionsAsync(ExamId, _maxScore, _points, user.GetUserId(), user.GetRole());
+        _busy = false;
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Kayıt yapılamadı: sınava erişim yetkiniz yok."];
+            return;
+        }
+
+        Snackbar.Add("Soru ayarları kaydedildi", Severity.Success);
+        await LoadAsync();
+        await OnSavedChanged.InvokeAsync(true);
+    }
+}

@@ -114,6 +114,32 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         return (successful, total);
     }
 
+    /// <summary>
+    /// Açık uçlu sınavda bir çıktının başarısı (veritabanı yok). questions: çıktıya bağlı soru no'lar;
+    /// maxPoints: soru no → soru puanı; students: sınava girenlerin soru no → aldığı puan (boş = 0).
+    /// Bağlı soruların toplam puanının en az %50'sini alan öğrenci başarılıdır.
+    /// </summary>
+    public static (int Successful, int Total) CalculateOpenEndedOutcomeSuccess(
+        IReadOnlyCollection<int> questions,
+        IReadOnlyDictionary<int, decimal> maxPoints,
+        IEnumerable<IReadOnlyDictionary<int, decimal>> students)
+    {
+        var linked = questions.Where(maxPoints.ContainsKey).Distinct().ToList();
+        var possible = linked.Sum(q => maxPoints[q]);
+        if (possible <= 0)
+            return (0, 0);
+
+        int successful = 0, total = 0;
+        foreach (var student in students)
+        {
+            total++;
+            var earned = linked.Sum(q => student.TryGetValue(q, out var p) ? p : 0);
+            if (earned >= possible * SuccessThreshold)
+                successful++;
+        }
+        return (successful, total);
+    }
+
     // ---------- Bölüm A ----------
 
     public async Task<BookletMapState> GetBookletMapAsync(int examId, int userId, UserRole role)
@@ -362,6 +388,30 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (access.Status != CourseAccessStatus.Allowed)
             return null;
 
+        var links = await db.OutcomeQuestions.AsNoTracking()
+            .Where(q => q.ExamId == examId)
+            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
+            .ToListAsync();
+
+        // Açık uçlu sınav: öğretim üyesinin girdiği soru puanlarıyla hesaplanır
+        if (access.Exam!.Format == ExamFormat.AcikUcLu)
+        {
+            var maxPoints = await db.ExamQuestions.AsNoTracking()
+                .Where(q => q.ExamId == examId)
+                .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
+            var scores = await QuestionAnalysisService.LoadOpenEndedScoresAsync(db, examId);
+            return (await LoadOutcomesAsync(access.Exam.CourseId))
+                .Select(o =>
+                {
+                    var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
+                    if (questions.Count == 0)
+                        return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
+                    var (successful, total) = CalculateOpenEndedOutcomeSuccess(questions, maxPoints, scores);
+                    return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
+                })
+                .ToList();
+        }
+
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
         var map = await LoadMapAsync(examId);
 
@@ -371,11 +421,6 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
             .ToListAsync();
 
-        var links = await db.OutcomeQuestions.AsNoTracking()
-            .Where(q => q.ExamId == examId)
-            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
-            .ToListAsync();
-
         return (await LoadOutcomesAsync(access.Exam!.CourseId))
             .Select(o =>
             {
@@ -383,11 +428,13 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
                 if (questions.Count == 0)
                     return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
                 var (successful, total) = CalculateOutcomeSuccess(questions, keys, map, students);
-                decimal? rate = total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);
-                return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, rate);
+                return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
             })
             .ToList();
     }
+
+    private static decimal? Rate(int successful, int total) =>
+        total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);
 
     private static OutcomeOperationResult Success() => new() { Status = ExamFileStatus.Ok };
 

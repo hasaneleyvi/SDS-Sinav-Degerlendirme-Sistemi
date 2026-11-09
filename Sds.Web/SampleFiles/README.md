@@ -36,3 +36,11 @@ Sütunlar `OGRENCINO`, `ADSOYAD`; 40 öğrenci (233011001-233011040). `OGRENCINO
 Adım 4'te **Proje Notları Yükle** için örnek (OBİS ile aynı yapı): `OGRENCINO`, `ADSOYAD`, `SINAVNOTU` (50-100 arası, yarım puanlı).
 - `sinif-listesi-ornek.xlsx` öğrencileri (örn. Bulut Bilişim sınavı); **233011015 eksiktir** → girdiyse proje notu 0 kabul edilir, satır uyarı rengiyle gösterilir.
 - **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, kaydedilmez.
+
+## klasik-notlar-ornek.xlsx
+Açık uçlu (klasik) sınav için Adım 3'te **Excel'den Yükle** örneği: `OGRENCINO`, `ADSOYAD`, `S1`…`S5`.
+Adım 2'de **5 soru × 20 puan** (Maksimum Puan 100) ayarlanmalıdır. Puanlar yarım puanlıdır; S1 kolay, S5 zor.
+- `sinif-listesi-ornek.xlsx` öğrencileri (örn. Bulut Bilişim sınavı).
+- **233011008** ve **233011029** satırlarında tüm hücreler boş → "Girmedi" kabul edilir.
+- **233011012** öğrencisinin **S3** değeri **25** (sınır dışı, en fazla 20) → dialogda listelenir, tabloda kırmızı görünür; düzeltilmeden kaydedilemez.
+- **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, alınmaz.

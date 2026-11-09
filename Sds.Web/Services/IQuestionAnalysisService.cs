@@ -38,8 +38,25 @@ public class QuestionAnalysisResult
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
+/// <summary>
+/// Açık uçlu sınavda bir sorunun analizi (sadece sınava girenler; boş hücre 0).
+/// SuccessRate = ortalama / soru puanı (yüzde, 1 ondalık). Difficulty çoktan seçmeliyle aynı ölçek.
+/// </summary>
+public record OpenQuestionStat(int QuestionNo, decimal MaxPoints, decimal Mean, decimal SuccessRate, decimal Min, decimal Max, int Difficulty);
+
+public class OpenQuestionAnalysisResult
+{
+    public ExamFileStatus Status { get; init; }
+    public int StudentCount { get; init; }
+    public List<OpenQuestionStat> Questions { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
 public interface IQuestionAnalysisService
 {
+    /// <summary>Açık uçlu sınavın soru bazlı analizi (kayıtlı soru puanlarından).</summary>
+    Task<OpenQuestionAnalysisResult> GetOpenEndedAnalysisAsync(int examId, int userId, UserRole role);
+
     /// <summary>
     /// Kayıtlı puanlardan kitapçık bazında soru analizi. Sadece sınava giren, eşleşmesi onaylı
     /// ve kitapçığı okunabilen öğrenciler sayılır.

@@ -126,11 +126,18 @@ else
                                 <MudNumericField T="decimal" @bind-Value="booklet.Points[index]" Min="0" Margin="Margin.Dense" Format="0.##"
                                                  Variant="Variant.Outlined" Label="Puan" Style="width: 7rem;" />
                             }
-                            <MudCheckBox T="bool" Value="booklet.Cancelled[index]" ValueChanged="v => SetCancelled(booklet, index, v)"
-                                         Size="Size.Small" Dense="true" Color="Color.Error" Label="İptal" Class="ml-2" />
+                            @* Kaydedilmemiş kitapçıkta iptal pasif: kayıttan sonra ekran sunucudan yeniden yüklendiği için
+                               burada işaretlenen iptal sessizce kayboluyordu. İptal, kaydedilmiş kitapçık görünümünde yapılır. *@
+                            <MudTooltip Text="İptal işaretlemek için önce kitapçığı kaydedin">
+                                <MudCheckBox T="bool" Value="booklet.Cancelled[index]" Disabled="true"
+                                             Size="Size.Small" Dense="true" Color="Color.Error" Label="İptal" Class="ml-2" />
+                            </MudTooltip>
                         </MudStack>
                     }
                 </div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                    İptal işaretlemek için önce kitapçığı kaydedin.
+                </MudText>
 
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
                            Disabled="_busy" OnClick="() => SaveAsync(letter)">Kitapçığı Kaydet</MudButton>

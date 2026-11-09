@@ -103,6 +103,63 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
         return new QuestionAnalysisResult { Status = ExamFileStatus.Ok, Booklets = booklets };
     }
 
+    /// <summary>
+    /// Açık uçlu soru analizi (veritabanı yok). students: sınava giren her öğrencinin
+    /// soru no → puan sözlüğü (boş hücre yok = 0). Öğrenci yoksa değerler 0.
+    /// </summary>
+    public static List<OpenQuestionStat> AnalyzeOpenEnded(
+        IReadOnlyList<OpenQuestionInfo> questions, IReadOnlyList<IReadOnlyDictionary<int, decimal>> students)
+    {
+        var result = new List<OpenQuestionStat>();
+        foreach (var question in questions)
+        {
+            var points = students.Select(s => s.TryGetValue(question.QuestionNo, out var p) ? p : 0).ToList();
+            if (points.Count == 0)
+            {
+                result.Add(new OpenQuestionStat(question.QuestionNo, question.MaxPoints, 0, 0, 0, 0, Difficulty(0)));
+                continue;
+            }
+            var mean = points.Sum() / points.Count;
+            var rate = question.MaxPoints <= 0 ? 0 : Math.Round(mean * 100 / question.MaxPoints, 1, MidpointRounding.AwayFromZero);
+            result.Add(new OpenQuestionStat(question.QuestionNo, question.MaxPoints,
+                Math.Round(mean, 2, MidpointRounding.AwayFromZero), rate, points.Min(), points.Max(), Difficulty(rate)));
+        }
+        return result;
+    }
+
+    public async Task<OpenQuestionAnalysisResult> GetOpenEndedAnalysisAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new OpenQuestionAnalysisResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        var questions = (await db.ExamQuestions.AsNoTracking().Where(q => q.ExamId == examId).OrderBy(q => q.QuestionNo).ToListAsync())
+            .Select(q => new OpenQuestionInfo(q.QuestionNo, q.MaxPoints))
+            .ToList();
+        var students = await LoadOpenEndedScoresAsync(db, examId);
+        return new OpenQuestionAnalysisResult
+        {
+            Status = ExamFileStatus.Ok,
+            StudentCount = students.Count,
+            Questions = AnalyzeOpenEnded(questions, students)
+        };
+    }
+
+    /// <summary>Sınava giren her öğrencinin soru puanları (soru no → puan). Çıktı başarısı da bunu kullanır.</summary>
+    internal static async Task<List<IReadOnlyDictionary<int, decimal>>> LoadOpenEndedScoresAsync(AppDbContext db, int examId)
+    {
+        var attended = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended)
+            .Select(s => s.StudentNumber)
+            .ToListAsync();
+        var scores = (await db.QuestionScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync())
+            .GroupBy(s => s.StudentNumber)
+            .ToDictionary(g => g.Key, g => g.ToDictionary(s => s.QuestionNo, s => s.Points));
+        return attended
+            .Select(n => (IReadOnlyDictionary<int, decimal>)(scores.TryGetValue(n, out var d) ? d : new Dictionary<int, decimal>()))
+            .ToList();
+    }
+
     private static decimal Percent(int count, int total) =>
         total == 0 ? 0 : Math.Round(count * 100m / total, 1, MidpointRounding.AwayFromZero);
 }

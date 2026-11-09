@@ -150,7 +150,10 @@ else
     @* ---------- Bölüm C: Öğrenme Çıktıları – Soru İlişkilendirmesi (sınav seviyesi) ---------- *@
     <MudText Typo="Typo.h6" Class="mb-1">Öğrenme Çıktıları – Soru İlişkilendirmesi</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
-        Soru numaraları A kitapçığına göredir; diğer kitapçıklar eşleştirme ile otomatik çevrilir.
+        @if (_map.Required)
+        {
+            @:Soru numaraları A kitapçığına göredir; diğer kitapçıklar eşleştirme ile otomatik çevrilir.
+        }
         Bir soru birden fazla çıktıyla ilişkilendirilebilir.
     </MudText>
     @if (MatrixBlocked)

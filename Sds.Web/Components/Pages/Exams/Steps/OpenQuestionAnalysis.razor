@@ -1,0 +1,65 @@
+@* Açık uçlu sınav soru analizi: ortalama, başarı oranı (ortalama / soru puanı), en düşük/en yüksek, zorluk *@
+@inject IQuestionAnalysisService Analysis
+
+<MudText Typo="Typo.h6" Class="mb-2">Soru Analizi</MudText>
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-4" />
+}
+else if (_result.Ok)
+{
+    @if (_result.StudentCount == 0)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Sınava giren öğrenci yok.</MudAlert>
+    }
+    else
+    {
+        <MudTable Items="_result.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Outlined="true" Class="mb-6">
+            <HeaderContent>
+                <MudTh>Soru</MudTh>
+                <MudTh>Soru Puanı</MudTh>
+                <MudTh>Ortalama</MudTh>
+                <MudTh>Başarı Oranı</MudTh>
+                <MudTh>En Düşük</MudTh>
+                <MudTh>En Yüksek</MudTh>
+                <MudTh>Zorluk</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>S@(context.QuestionNo)</MudTd>
+                <MudTd>@ExamLabels.Points(context.MaxPoints)</MudTd>
+                <MudTd>@ExamLabels.Points(context.Mean)</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Color="@RateColor(context.SuccessRate)">%@context.SuccessRate.ToString("0.#")</MudChip>
+                </MudTd>
+                <MudTd>@ExamLabels.Points(context.Min)</MudTd>
+                <MudTd>@ExamLabels.Points(context.Max)</MudTd>
+                <MudTd>@QuestionAnalysisService.DifficultyLabel(context.Difficulty) (@context.Difficulty)</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private OpenQuestionAnalysisResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _result = await Analysis.GetOpenEndedAnalysisAsync(ExamId, user.GetUserId(), user.GetRole());
+    }
+
+    // Renk bandı çoktan seçmelidekiyle aynı: < %40 kırmızı, %40–70 sarı, > %70 yeşil
+    private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
+    {
+        RateBand.Low => Color.Error,
+        RateBand.Medium => Color.Warning,
+        _ => Color.Success
+    };
+}

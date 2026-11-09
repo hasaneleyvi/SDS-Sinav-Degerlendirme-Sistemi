@@ -1,0 +1,260 @@
+@* Açık uçlu sınav Adım 3: soru bazlı not girişi (ekranda tablo veya Excel şablonu; ikisi de aynı tabloya yazar) *@
+@inject IOpenEndedExamService OpenEnded
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_state.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok veya sınav bulunamadı.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+        Her sorunun puanını girin (ondalık olabilir). Boş hücre 0 sayılır; tüm hücreleri boş satır "Girmedi" kabul edilir.
+    </MudText>
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+        <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 18rem;" />
+        @* download özniteliği: Blazor bu bağlantıyı sayfa geçişi sanmaz, tarayıcı dosyayı indirir *@
+        <MudButton Href="@($"/sinav/{ExamId}/not-sablonu")" download="" Variant="Variant.Outlined" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Download">Şablonu İndir</MudButton>
+        <MudFileUpload T="IBrowserFile" Accept=".xlsx" FilesChanged="ImportAsync" Class="mt-0">
+            <CustomContent Context="upload">
+                <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Outlined" Color="Color.Primary"
+                           Disabled="_busy" StartIcon="@Icons.Material.Filled.UploadFile">Excel'den Yükle</MudButton>
+            </CustomContent>
+        </MudFileUpload>
+        <MudSpacer />
+        @if (_dirty)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaydedilmemiş değişiklik var</MudText>
+        }
+        else if (_state.HasScores)
+        {
+            <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Kaydedildi ✓</MudChip>
+        }
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
+                   Disabled="@(_busy || InvalidCount > 0)" OnClick="SaveClickedAsync">Kaydet</MudButton>
+    </MudStack>
+
+    @if (InvalidCount > 0)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">
+            @InvalidCount hücrede sınır dışı değer var (kırmızı). Düzeltmeden kaydedilemez.
+        </MudAlert>
+    }
+    @if (_errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-2">
+            @foreach (var error in _errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+
+    <MudPaper Outlined="true" Class="pa-2" Style="overflow-x: auto;">
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+            <thead>
+                <tr>
+                    <th>Öğrenci No</th>
+                    <th>Ad Soyad</th>
+                    <th style="text-align: center;">Girmedi</th>
+                    @foreach (var question in _state.Questions)
+                    {
+                        <th style="text-align: center;">S@(question.QuestionNo) <span class="mud-text-secondary">(@ExamLabels.Points(question.MaxPoints))</span></th>
+                    }
+                    <th style="text-align: right;">Toplam</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows.Where(Matches))
+                {
+                    <tr @key="row.StudentNumber" style="@(row.Absent ? "color: var(--mud-palette-text-disabled);" : null)">
+                        <td>@row.StudentNumber</td>
+                        <td style="white-space: nowrap;">@row.FullName</td>
+                        <td style="text-align: center;">
+                            <MudCheckBox T="bool" Value="row.Absent" ValueChanged="v => SetAbsent(row, v)" Size="Size.Small" Dense="true" />
+                        </td>
+                        @for (var q = 0; q < _state.Questions.Count; q++)
+                        {
+                            var index = q;
+                            var max = _state.Questions[index].MaxPoints;
+                            <td style="min-width: 5.5rem; padding: 2px 4px;">
+                                @* Min/Max verilmez: sınır dışı değer kırpılmasın, kırmızı görünsün *@
+                                <MudNumericField T="decimal?" Value="row.Points[index]" ValueChanged="v => SetCell(row, index, v)"
+                                                 Disabled="row.Absent" HideSpinButtons="true" Format="0.##"
+                                                 Error="@(!row.Absent && !OpenEndedExamService.IsCellValid(row.Points[index], max))"
+                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </td>
+                        }
+                        <td style="text-align: right;"><b>@(row.Absent || row.Points.All(p => p is null) ? "-" : ExamLabels.Points(OpenEndedExamService.RawScore(row.Points)))</b></td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+@code {
+    private sealed class RowEdit
+    {
+        public string StudentNumber { get; init; } = string.Empty;
+        public string FullName { get; init; } = string.Empty;
+        public bool Absent { get; set; }
+        public decimal?[] Points { get; set; } = [];
+    }
+
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>Notlar kaydedildi.</summary>
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private GradeEntryState? _state;
+    private List<RowEdit> _rows = [];
+    private List<string> _errors = [];
+    private string _search = string.Empty;
+    private bool _busy;
+    private bool _dirty;
+
+    // Girmedi olmayan satırlardaki sınır dışı hücre sayısı
+    private int InvalidCount => _state is null ? 0 : _rows
+        .Where(r => !r.Absent)
+        .Sum(r => r.Points.Where((p, i) => !OpenEndedExamService.IsCellValid(p, _state.Questions[i].MaxPoints)).Count());
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await OpenEnded.GetGradeEntryAsync(ExamId, user.GetUserId(), user.GetRole());
+        if (!_state.Ok)
+            return;
+
+        var n = _state.Questions.Count;
+        _rows = _state.Students.Select(s =>
+            {
+                _state.Saved.TryGetValue(s.StudentNumber, out var saved);
+                return new RowEdit
+                {
+                    StudentNumber = s.StudentNumber,
+                    FullName = s.FullName,
+                    Absent = saved?.Absent ?? false,
+                    Points = saved is null ? new decimal?[n] : (decimal?[])saved.Points.Clone()
+                };
+            })
+            .ToList();
+        _dirty = false;
+    }
+
+    private void SetAbsent(RowEdit row, bool value)
+    {
+        row.Absent = value;
+        _dirty = true;
+    }
+
+    private void SetCell(RowEdit row, int index, decimal? value)
+    {
+        row.Points[index] = value;
+        _dirty = true;
+    }
+
+    private bool Matches(RowEdit row)
+    {
+        var term = (_search ?? string.Empty).Trim();
+        return term.Length == 0
+            || row.StudentNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || row.FullName.Contains(term, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private async Task SaveClickedAsync()
+    {
+        if (await SaveAsync())
+            await OnSaved.InvokeAsync();
+    }
+
+    /// <summary>Notları kaydeder (sihirbazdaki "İleri" de bunu çağırır). Başarılıysa true.</summary>
+    public async Task<bool> SaveAsync()
+    {
+        if (_state is not { Ok: true })
+            return false;
+        // Değişiklik yoksa ve notlar zaten kayıtlıysa tekrar kaydetmeye gerek yok
+        if (!_dirty && _state.HasScores)
+            return true;
+
+        _busy = true;
+        _errors = [];
+        var user = (await AuthState).User;
+        var rows = _rows.Select(r => new GradeInput(r.StudentNumber, r.Absent, r.Points)).ToList();
+        var result = await OpenEnded.SaveGradesAsync(ExamId, rows, user.GetUserId(), user.GetRole());
+        _busy = false;
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Kayıt yapılamadı: sınava erişim yetkiniz yok."];
+            StateHasChanged();
+            return false;
+        }
+
+        Snackbar.Add($"Notlar kaydedildi: {result.AttendedCount} giren, {result.AbsentCount} girmeyen.", Severity.Success);
+        await LoadAsync();
+        StateHasChanged();
+        return true;
+    }
+
+    private async Task ImportAsync(IBrowserFile? file)
+    {
+        if (file is null)
+            return;
+
+        _busy = true;
+        _errors = [];
+        GradeImportResult result;
+        try
+        {
+            await using var stream = file.OpenReadStream(ExamFileService.MaxFileSize + 1);
+            var user = (await AuthState).User;
+            result = await OpenEnded.ImportGradesAsync(ExamId, new ExamUploadFile(file.Name, stream), user.GetUserId(), user.GetRole());
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 5 MB sınırını aşıyor."];
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (result.Status is ExamFileStatus.Forbidden or ExamFileStatus.NotFound)
+        {
+            _errors = ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+            return;
+        }
+
+        // Eşleşen satırlar ekrandaki tabloya yazılır (kaydetme kullanıcıda)
+        var byNumber = _rows.ToDictionary(r => r.StudentNumber);
+        foreach (var imported in result.Rows)
+        {
+            if (!byNumber.TryGetValue(imported.StudentNumber, out var row))
+                continue;
+            row.Absent = imported.IsAbsent;
+            row.Points = (decimal?[])imported.Points.Clone();
+            _dirty = true;
+        }
+
+        await Dialogs.ShowAsync<GradeImportDialog>("Excel'den Yükleme Sonucu",
+            new DialogParameters<GradeImportDialog> { { d => d.Result, result } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+    }
+}
