@@ -1,0 +1,390 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+/// <summary>
+/// Adım 5: kitapçık soru eşleştirme, dersin öğrenme çıktıları, çıktı ↔ soru ilişkisi ve
+/// çıktı başarı oranı. Her işlemde sunucuda ders eğitmeni kontrolü yapılır.
+/// </summary>
+public class LearningOutcomeService(AppDbContext db, IExamService examService, CourseService courseService) : ILearningOutcomeService
+{
+    public const int MaxTextLength = 500;
+    /// <summary>Başarı eşiği: çıktıya bağlı soruların toplam puanının en az %50'si.</summary>
+    public const decimal SuccessThreshold = 0.5m;
+
+    /// <summary>A dışındaki kitapçık harfleri: 3 kitapçık → B, C.</summary>
+    public static IEnumerable<string> OtherBooklets(int bookletCount) =>
+        "BCD".Take(Math.Max(bookletCount - 1, 0)).Select(c => c.ToString());
+
+    // ---------- Veritabanısız yardımcılar (testlerde doğrudan kullanılır) ----------
+
+    /// <summary>
+    /// Ekrandaki eşleştirme satırlarını doğrular: her kitapçık satırı var, tüm hücreler dolu,
+    /// numaralar 1..N aralığında ve satırda tekrar yok.
+    /// </summary>
+    public static List<string> ValidateBookletMap(int bookletCount, int questionCount, IReadOnlyDictionary<string, int?[]> rows)
+    {
+        var errors = new List<string>();
+        foreach (var booklet in OtherBooklets(bookletCount))
+        {
+            if (!rows.TryGetValue(booklet, out var row) || row.Length != questionCount)
+            {
+                errors.Add($"{booklet} kitapçığı satırı eksik.");
+                continue;
+            }
+            if (row.Any(v => v is null))
+                errors.Add($"{booklet} kitapçığında boş hücre var. Tüm hücreleri doldurun.");
+            if (row.Any(v => v is < 1 || v > questionCount))
+                errors.Add($"{booklet} kitapçığında geçersiz soru numarası var.");
+            var duplicates = row.Where(v => v is not null).GroupBy(v => v).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            if (duplicates.Count > 0)
+                errors.Add($"{booklet} kitapçığında tekrar eden numara: {string.Join(", ", duplicates)}.");
+        }
+        return errors;
+    }
+
+    /// <summary>
+    /// Herhangi bir kitapçıktaki soru numarasını A kitapçığındaki karşılığına çevirir.
+    /// map: kitapçık → (o kitapçıktaki soru no → A soru no). A için numara aynen döner;
+    /// eşleştirmesi olmayan kitapçık/soru için null.
+    /// </summary>
+    public static int? ToAQuestionNo(IReadOnlyDictionary<string, Dictionary<int, int>> map, string booklet, int questionNo)
+    {
+        var letter = (booklet ?? string.Empty).Trim().ToUpperInvariant();
+        if (letter == "A")
+            return questionNo;
+        return map.TryGetValue(letter, out var questions) && questions.TryGetValue(questionNo, out var a) ? a : null;
+    }
+
+    /// <summary>A soru no → verilen kitapçıktaki soru no (ToAQuestionNo'nun tersi).</summary>
+    public static int? FromAQuestionNo(IReadOnlyDictionary<string, Dictionary<int, int>> map, string booklet, int aQuestionNo)
+    {
+        var letter = (booklet ?? string.Empty).Trim().ToUpperInvariant();
+        if (letter == "A")
+            return aQuestionNo;
+        if (!map.TryGetValue(letter, out var questions))
+            return null;
+        foreach (var (questionNo, a) in questions)
+            if (a == aQuestionNo)
+                return questionNo;
+        return null;
+    }
+
+    /// <summary>
+    /// Bir çıktının başarısı (veritabanı yok). aQuestions: çıktıya bağlı A soru numaraları.
+    /// Her öğrenci için bu soruların kendi kitapçığındaki karşılıkları bulunur; toplam puanın
+    /// en az %50'sini alan öğrenci başarılıdır. Kitapçığı çevrilemeyen öğrenci sayılmaz.
+    /// Doğru kuralı ScoringService ile aynıdır.
+    /// </summary>
+    public static (int Successful, int Total) CalculateOutcomeSuccess(
+        IReadOnlyCollection<int> aQuestions,
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
+        IReadOnlyDictionary<string, Dictionary<int, int>> map,
+        IEnumerable<StudentAnswers> students)
+    {
+        int successful = 0, total = 0;
+        foreach (var student in students)
+        {
+            var booklet = (student.Booklet ?? string.Empty).Trim().ToUpperInvariant();
+            if (!keys.TryGetValue(booklet, out var key))
+                continue;
+            var byNo = key.ToDictionary(q => q.QuestionNo);
+
+            decimal possible = 0, earned = 0;
+            foreach (var a in aQuestions)
+            {
+                if (FromAQuestionNo(map, booklet, a) is not int questionNo || !byNo.TryGetValue(questionNo, out var question))
+                    continue;
+                possible += question.Points;
+                var mark = ScoringService.AnswerAt(student.Answers, questionNo);
+                if (mark is not null && question.CorrectAnswers.Contains(mark.Value))
+                    earned += question.Points;
+            }
+            if (possible <= 0)
+                continue;
+
+            total++;
+            if (earned >= possible * SuccessThreshold)
+                successful++;
+        }
+        return (successful, total);
+    }
+
+    // ---------- Bölüm A ----------
+
+    public async Task<BookletMapState> GetBookletMapAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new BookletMapState { Status = ExamFileService.MapStatus(access.Status) };
+
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var n = exam.QuestionCount;
+        var items = await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync();
+
+        var rows = new Dictionary<string, int?[]>();
+        foreach (var booklet in OtherBooklets(exam.BookletCount))
+        {
+            var row = new int?[n];
+            foreach (var item in items.Where(i => i.Booklet == booklet && i.AQuestionNo >= 1 && i.AQuestionNo <= n))
+                row[item.AQuestionNo - 1] = item.QuestionNo;
+            rows[booklet] = row;
+        }
+
+        // Soru sayısı değişmişse eski kayıt eksik/geçersiz kalır ve "kaydedilmemiş" sayılır
+        var saved = exam.BookletCount > 1 && n > 0 && ValidateBookletMap(exam.BookletCount, n, rows).Count == 0;
+        return new BookletMapState
+        {
+            Status = ExamFileStatus.Ok,
+            BookletCount = exam.BookletCount,
+            QuestionCount = n,
+            Saved = saved,
+            Rows = rows
+        };
+    }
+
+    public async Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return Fail(ExamFileService.MapStatus(access.Status));
+
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        if (exam.BookletCount < 2)
+            return Fail(ExamFileStatus.Invalid, "Tek kitapçıklı sınavda eşleştirme gerekmez.");
+
+        var errors = ValidateBookletMap(exam.BookletCount, exam.QuestionCount, rows);
+        if (errors.Count > 0)
+            return Fail(ExamFileStatus.Invalid, [.. errors]);
+
+        var items = OtherBooklets(exam.BookletCount)
+            .SelectMany(b => rows[b].Select((q, i) => new BookletQuestionMap
+            {
+                ExamId = examId, Booklet = b, QuestionNo = q!.Value, AQuestionNo = i + 1
+            }))
+            .ToList();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.BookletQuestionMaps.Where(m => m.ExamId == examId).ExecuteDeleteAsync();
+        db.BookletQuestionMaps.AddRange(items);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return Success();
+    }
+
+    /// <summary>Kayıtlı eşleştirme: kitapçık → (soru no → A soru no).</summary>
+    private async Task<Dictionary<string, Dictionary<int, int>>> LoadMapAsync(int examId) =>
+        (await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
+            .GroupBy(m => m.Booklet)
+            .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.QuestionNo, m => m.AQuestionNo));
+
+    // ---------- Bölüm B ----------
+
+    public async Task<OutcomeListResult> GetOutcomesAsync(int courseId, int userId, UserRole role)
+    {
+        var access = await courseService.GetCourseForUserAsync(courseId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new OutcomeListResult { Status = ExamFileService.MapStatus(access.Status) };
+        return new OutcomeListResult { Status = ExamFileStatus.Ok, Outcomes = await LoadOutcomesAsync(courseId) };
+    }
+
+    public async Task<OutcomeOperationResult> AddOutcomeAsync(int courseId, string text, int userId, UserRole role)
+    {
+        var access = await courseService.GetCourseForUserAsync(courseId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return Fail(ExamFileService.MapStatus(access.Status));
+        if (ValidateText(text) is { } error)
+            return Fail(ExamFileStatus.Invalid, error);
+
+        var maxOrder = await db.LearningOutcomes.Where(o => o.CourseId == courseId).MaxAsync(o => (int?)o.OrderNo) ?? 0;
+        db.LearningOutcomes.Add(new LearningOutcome { CourseId = courseId, OrderNo = maxOrder + 1, Text = text.Trim() });
+        await db.SaveChangesAsync();
+        return Success();
+    }
+
+    public async Task<OutcomeOperationResult> UpdateOutcomeAsync(int outcomeId, string text, int userId, UserRole role)
+    {
+        var (status, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
+        if (outcome is null)
+            return Fail(status);
+        if (ValidateText(text) is { } error)
+            return Fail(ExamFileStatus.Invalid, error);
+
+        outcome.Text = text.Trim();
+        await db.SaveChangesAsync();
+        return Success();
+    }
+
+    public async Task<List<string>> GetOtherExamUsagesAsync(int outcomeId, int exceptExamId, int userId, UserRole role)
+    {
+        var (_, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
+        if (outcome is null)
+            return [];
+
+        var types = await db.OutcomeQuestions.AsNoTracking()
+            .Where(q => q.LearningOutcomeId == outcomeId && q.ExamId != exceptExamId)
+            .Select(q => q.Exam.ExamType)
+            .Distinct()
+            .ToListAsync();
+        return types.OrderBy(t => t).Select(ExamLabels.ExamTypeName).ToList();
+    }
+
+    public async Task<OutcomeOperationResult> DeleteOutcomeAsync(int outcomeId, int userId, UserRole role)
+    {
+        var (status, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
+        if (outcome is null)
+            return Fail(status);
+
+        // İlişkiler veritabanında cascade ile silinir
+        db.LearningOutcomes.Remove(outcome);
+        await db.SaveChangesAsync();
+        return Success();
+    }
+
+    private async Task<(ExamFileStatus Status, LearningOutcome? Outcome)> FindOutcomeAsync(int outcomeId, int userId, UserRole role)
+    {
+        var outcome = await db.LearningOutcomes.FirstOrDefaultAsync(o => o.Id == outcomeId);
+        if (outcome is null)
+            return (ExamFileStatus.NotFound, null);
+        var access = await courseService.GetCourseForUserAsync(outcome.CourseId, userId, role);
+        return access.Status == CourseAccessStatus.Allowed
+            ? (ExamFileStatus.Ok, outcome)
+            : (ExamFileService.MapStatus(access.Status), null);
+    }
+
+    private async Task<List<OutcomeItem>> LoadOutcomesAsync(int courseId) =>
+        (await db.LearningOutcomes.AsNoTracking()
+            .Where(o => o.CourseId == courseId)
+            .OrderBy(o => o.OrderNo).ThenBy(o => o.Id)
+            .ToListAsync())
+        .Select((o, i) => new OutcomeItem(o.Id, i + 1, o.Text))
+        .ToList();
+
+    private static string? ValidateText(string? text)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+            return "Öğrenme çıktısı metni boş olamaz.";
+        if (trimmed.Length > MaxTextLength)
+            return $"Öğrenme çıktısı en fazla {MaxTextLength} karakter olabilir.";
+        return null;
+    }
+
+    // ---------- Bölüm C ----------
+
+    public async Task<OutcomeMatrixState> GetMatrixAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new OutcomeMatrixState { Status = ExamFileService.MapStatus(access.Status) };
+
+        var map = await GetBookletMapAsync(examId, userId, role);
+        var links = await db.OutcomeQuestions.AsNoTracking()
+            .Where(q => q.ExamId == examId)
+            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
+            .ToListAsync();
+
+        return new OutcomeMatrixState
+        {
+            Status = ExamFileStatus.Ok,
+            QuestionCount = map.QuestionCount,
+            Outcomes = await LoadOutcomesAsync(access.Exam!.CourseId),
+            Links = links.Select(l => (l.LearningOutcomeId, l.QuestionNo)).ToHashSet(),
+            BookletMapMissing = map.Required && !map.Saved
+        };
+    }
+
+    public async Task<OutcomeOperationResult> SaveMatrixAsync(int examId, IEnumerable<(int OutcomeId, int QuestionNo)> links, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return Fail(ExamFileService.MapStatus(access.Status));
+
+        var map = await GetBookletMapAsync(examId, userId, role);
+        if (map.Required && !map.Saved)
+            return Fail(ExamFileStatus.Invalid, "Önce kitapçık soru eşleştirmesini kaydedin.");
+
+        var courseOutcomes = await db.LearningOutcomes
+            .Where(o => o.CourseId == access.Exam!.CourseId)
+            .Select(o => o.Id)
+            .ToListAsync();
+        var list = links.Distinct().ToList();
+        if (list.Any(l => !courseOutcomes.Contains(l.OutcomeId)))
+            return Fail(ExamFileStatus.Invalid, "Bu derse ait olmayan öğrenme çıktısı seçildi.");
+        if (list.Any(l => l.QuestionNo < 1 || l.QuestionNo > map.QuestionCount))
+            return Fail(ExamFileStatus.Invalid, "Geçersiz soru numarası.");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.OutcomeQuestions.Where(q => q.ExamId == examId).ExecuteDeleteAsync();
+        db.OutcomeQuestions.AddRange(list.Select(l => new OutcomeQuestion
+        {
+            ExamId = examId, LearningOutcomeId = l.OutcomeId, QuestionNo = l.QuestionNo
+        }));
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return Success();
+    }
+
+    public async Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return Fail(ExamFileService.MapStatus(access.Status));
+
+        var map = await GetBookletMapAsync(examId, userId, role);
+        if (map.Required && !map.Saved)
+            return Fail(ExamFileStatus.Invalid, "Önce kitapçık soru eşleştirmesini kaydedin.");
+        if (!await db.ExamScores.AnyAsync(s => s.ExamId == examId))
+            return Fail(ExamFileStatus.Invalid, "Sınav puanları hesaplanmamış.");
+
+        var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        exam.Status = ExamStatus.Tamamlandi;
+        exam.CurrentStep = 5;
+        await db.SaveChangesAsync();
+        return Success();
+    }
+
+    // ---------- Çıktı başarı oranı ----------
+
+    public async Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return null;
+
+        var keys = (await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync())
+            .GroupBy(k => k.Booklet)
+            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+        var map = await LoadMapAsync(examId);
+
+        // Soru analiziyle aynı öğrenciler: sınava giren, eşleşmesi onaylı, kitapçığı okunabilen
+        var students = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
+            .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
+            .ToListAsync();
+
+        var links = await db.OutcomeQuestions.AsNoTracking()
+            .Where(q => q.ExamId == examId)
+            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
+            .ToListAsync();
+
+        return (await LoadOutcomesAsync(access.Exam!.CourseId))
+            .Select(o =>
+            {
+                var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
+                if (questions.Count == 0)
+                    return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
+                var (successful, total) = CalculateOutcomeSuccess(questions, keys, map, students);
+                decimal? rate = total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);
+                return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, rate);
+            })
+            .ToList();
+    }
+
+    private static OutcomeOperationResult Success() => new() { Status = ExamFileStatus.Ok };
+
+    private static OutcomeOperationResult Fail(ExamFileStatus status, params string[] errors) =>
+        new() { Status = status, Errors = [.. errors] };
+}

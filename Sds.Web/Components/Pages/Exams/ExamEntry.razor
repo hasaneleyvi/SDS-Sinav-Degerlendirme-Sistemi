@@ -51,8 +51,8 @@ else
                 <MudStep Title="@steps[3]" Disabled="@(ReachableIndex < 3)">
                     <StepGrades ExamId="ExamId" />
                 </MudStep>
-                <MudStep Title="@steps[4]" Disabled="true">
-                    <MudText Typo="Typo.body1" Class="pa-4">Bu adım yakında hazır olacak</MudText>
+                <MudStep Title="@steps[4]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < 4)">
+                    <StepOutcomes ExamId="ExamId" CourseId="course.Id" />
                 </MudStep>
             </ChildContent>
             <ActionContent>
@@ -105,8 +105,8 @@ else
     private bool _scored;
     private StepMatching? _matchingStep;
 
-    // Koşulları sağlanan en ileri adım (5. adım henüz yok, en fazla 4. adım)
-    private int MaxAllowedIndex => !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : 3;
+    // Koşulları sağlanan en ileri adım: puanlar hesaplandıysa Adım 4 ve 5 açıktır
+    private int MaxAllowedIndex => !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : 4;
 
     // Başlığına tıklanabilecek en ileri adım
     private int ReachableIndex => Math.Min(_reachedIndex, MaxAllowedIndex);
@@ -116,7 +116,8 @@ else
         0 => _filesReady,
         1 => _keyReady,
         2 => _matchingReady,
-        _ => false   // 5. adım henüz hazır değil
+        3 => _scored,
+        _ => false   // Adım 5'te bitiş "Kaydet ve Tamamla" butonuyla
     };
 
     protected override async Task OnParametersSetAsync()

@@ -1,0 +1,91 @@
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+/// <summary>Basit işlem sonucu (kaydet/sil/tamamla).</summary>
+public class OutcomeOperationResult
+{
+    public ExamFileStatus Status { get; init; }
+    public List<string> Errors { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
+/// <summary>
+/// Kitapçık soru eşleştirmesinin durumu. Rows: kitapçık (B, C, D) → A sorusu sırasına göre
+/// o kitapçıktaki soru numarası (dizi indeksi = A soru no - 1; boş hücre = null).
+/// </summary>
+public class BookletMapState
+{
+    public ExamFileStatus Status { get; init; }
+    public int BookletCount { get; init; } = 1;
+    public int QuestionCount { get; init; }
+    /// <summary>Kitapçık sayısı 1 ise eşleştirme gerekmez.</summary>
+    public bool Required => BookletCount > 1;
+    /// <summary>Tüm kitapçıklar için eksiksiz eşleştirme kaydedilmiş mi.</summary>
+    public bool Saved { get; init; }
+    public Dictionary<string, int?[]> Rows { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
+/// <summary>Ekrandaki öğrenme çıktısı: Number = sıradaki yeri (ÖÇ1, ÖÇ2…).</summary>
+public record OutcomeItem(int Id, int Number, string Text);
+
+public class OutcomeListResult
+{
+    public ExamFileStatus Status { get; init; }
+    public List<OutcomeItem> Outcomes { get; init; } = [];
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
+/// <summary>Sınavın çıktı-soru matrisi. Links: (çıktı Id, A soru no).</summary>
+public class OutcomeMatrixState
+{
+    public ExamFileStatus Status { get; init; }
+    public int QuestionCount { get; init; }
+    public List<OutcomeItem> Outcomes { get; init; } = [];
+    public HashSet<(int OutcomeId, int QuestionNo)> Links { get; init; } = [];
+    /// <summary>Kitapçık eşleştirmesi gerekli ama kaydedilmemişse matris kullanılamaz.</summary>
+    public bool BookletMapMissing { get; init; }
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
+
+/// <summary>Bir çıktının başarı oranı (yüzde, 1 ondalık). Sorusu yoksa Rate null.</summary>
+public record OutcomeSuccess(int OutcomeId, int Number, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
+
+/// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
+public record StudentAnswers(string Booklet, string Answers);
+
+public interface ILearningOutcomeService
+{
+    // --- Bölüm A: kitapçık soru eşleştirme (sınav seviyesi) ---
+    Task<BookletMapState> GetBookletMapAsync(int examId, int userId, UserRole role);
+
+    /// <summary>
+    /// rows: kitapçık → A sorusu sırasına göre o kitapçıktaki soru no. Tüm hücreler dolu ve
+    /// her satırda tekrar yok olmalı. Eski eşleştirme silinip yenisi yazılır.
+    /// </summary>
+    Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role);
+
+    // --- Bölüm B: öğrenme çıktıları (ders seviyesi) ---
+    Task<OutcomeListResult> GetOutcomesAsync(int courseId, int userId, UserRole role);
+    Task<OutcomeOperationResult> AddOutcomeAsync(int courseId, string text, int userId, UserRole role);
+    Task<OutcomeOperationResult> UpdateOutcomeAsync(int outcomeId, string text, int userId, UserRole role);
+
+    /// <summary>Çıktının ilişkilendirildiği diğer sınavların adları (Vize, Final…); exceptExamId hariç.</summary>
+    Task<List<string>> GetOtherExamUsagesAsync(int outcomeId, int exceptExamId, int userId, UserRole role);
+
+    /// <summary>Çıktıyı ve tüm sınavlardaki ilişkilerini siler.</summary>
+    Task<OutcomeOperationResult> DeleteOutcomeAsync(int outcomeId, int userId, UserRole role);
+
+    // --- Bölüm C: çıktı ↔ soru ilişkilendirmesi (sınav seviyesi) ---
+    Task<OutcomeMatrixState> GetMatrixAsync(int examId, int userId, UserRole role);
+
+    /// <summary>Sınavın tüm ilişkilerini verilenlerle değiştirir (soru no = A kitapçığı).</summary>
+    Task<OutcomeOperationResult> SaveMatrixAsync(int examId, IEnumerable<(int OutcomeId, int QuestionNo)> links, int userId, UserRole role);
+
+    /// <summary>Sınavı "Tamamlandı" yapar (kitapçık eşleştirmesi gerekiyorsa kaydedilmiş olmalı).</summary>
+    Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role);
+
+    /// <summary>Her çıktının başarı oranı (kayıtlı puanlar, kitapçık eşleştirmesi dikkate alınır).</summary>
+    Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role);
+}

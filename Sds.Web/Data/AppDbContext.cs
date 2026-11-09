@@ -19,6 +19,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ExamScore> ExamScores => Set<ExamScore>();
     public DbSet<ScoreAdjustment> ScoreAdjustments => Set<ScoreAdjustment>();
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
+    public DbSet<BookletQuestionMap> BookletQuestionMaps => Set<BookletQuestionMap>();
+    public DbSet<LearningOutcome> LearningOutcomes => Set<LearningOutcome>();
+    public DbSet<OutcomeQuestion> OutcomeQuestions => Set<OutcomeQuestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -109,6 +112,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.ExamId, x.StudentNumber }).IsUnique();
             e.Property(x => x.ManualNote).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Bir kitapçıkta her soru ve her A karşılığı en fazla bir kez kullanılır (tekrar yok)
+        modelBuilder.Entity<BookletQuestionMap>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.Booklet, x.QuestionNo }).IsUnique();
+            e.HasIndex(x => new { x.ExamId, x.Booklet, x.AQuestionNo }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LearningOutcome>(e =>
+        {
+            e.HasIndex(x => x.CourseId);
+            e.Property(x => x.Text).HasMaxLength(500);
+            e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Çıktı silinince sınavlardaki ilişkileri de silinir
+        modelBuilder.Entity<OutcomeQuestion>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.LearningOutcomeId, x.QuestionNo }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.LearningOutcome).WithMany().HasForeignKey(x => x.LearningOutcomeId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Talep eden ve işlemi yapan aynı tablodaki iki ayrı kullanıcıdır
