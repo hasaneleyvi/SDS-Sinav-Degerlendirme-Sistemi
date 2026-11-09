@@ -77,7 +77,7 @@ public class StatisticsTests
     // ---- Puan dağılımı ----
 
     private static ScoreRow Row(decimal? score, bool attended = true) =>
-        new("233011001", "Deneme Öğrenci", attended, "A", 0, 0, 0, score, null);
+        new("233011001", "Deneme Öğrenci", attended, "A", 0, 0, 0, score, null, score);
 
     [Fact]
     public void Distribution_has_ten_bins_with_labels()

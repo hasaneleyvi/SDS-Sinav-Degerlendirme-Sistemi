@@ -52,6 +52,36 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         return char.IsWhiteSpace(c) || c == '*' ? null : c;
     }
 
+    /// <summary>
+    /// Sınav puanı (projeden önce): ManuelPuan ?? min(HamPuan + Bonus, MaxPuan), en az 0; 2 ondalık.
+    /// </summary>
+    public static decimal CalculateExamScore(decimal rawScore, decimal bonus, decimal? manualScore, decimal maxScore)
+    {
+        var score = manualScore ?? Math.Min(rawScore + bonus, maxScore);
+        return Round(Math.Max(score, 0));
+    }
+
+    /// <summary>
+    /// Düzeltilmiş Puan — hesaplamanın TEK yeri (veritabanı yok).
+    /// Proje varsa: SınavPuanı × Sınav% + ProjeNotu × Proje% (proje notu yoksa 0); yoksa SınavPuanı.
+    /// Sınava girmeyen için null (bonus/proje uygulanmaz).
+    /// </summary>
+    public static decimal? CalculateAdjustedScore(
+        bool attended, decimal? rawScore, decimal bonus, decimal? manualScore, decimal maxScore,
+        ProjectWeights? project, decimal? projectScore)
+    {
+        if (!attended || rawScore is null)
+            return null;
+
+        var examScore = CalculateExamScore(rawScore.Value, bonus, manualScore, maxScore);
+        if (project is null)
+            return examScore;
+
+        return Round(examScore * project.ExamPercent / 100m + (projectScore ?? 0) * project.ProjectPercent / 100m);
+    }
+
+    private static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
     public async Task<ScoringResult> ScoreExamAsync(int examId, int userId, UserRole role)
     {
         var access = await examService.GetExamForUserAsync(examId, userId, role);
@@ -134,9 +164,30 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             .OrderBy(c => c.Id)
             .ToListAsync();
 
-        var rows = students.Select(c => scores.TryGetValue(c.StudentNumber, out var s) && s.Attended
-                ? new ScoreRow(c.StudentNumber, c.FullName, true, s.Booklet, s.CorrectCount, s.WrongCount, s.BlankCount, s.RawScore, s.Warning)
-                : new ScoreRow(c.StudentNumber, c.FullName, false, null, 0, 0, 0, null, null))
+        var adjustments = await db.ScoreAdjustments.AsNoTracking()
+            .Where(a => a.ExamId == examId)
+            .ToDictionaryAsync(a => a.StudentNumber);
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var project = GetProjectWeights(exam);
+
+        var rows = students.Select(c =>
+            {
+                if (!scores.TryGetValue(c.StudentNumber, out var s) || !s.Attended)
+                    return new ScoreRow(c.StudentNumber, c.FullName, false, null, 0, 0, 0, null, null, null);
+
+                adjustments.TryGetValue(c.StudentNumber, out var a);
+                var adjusted = CalculateAdjustedScore(true, s.RawScore, a?.Bonus ?? 0, a?.ManualScore,
+                    exam.MaxScore, project, a?.ProjectScore);
+                return new ScoreRow(c.StudentNumber, c.FullName, true, s.Booklet, s.CorrectCount, s.WrongCount,
+                    s.BlankCount, s.RawScore, s.Warning, adjusted)
+                {
+                    Bonus = a?.Bonus ?? 0,
+                    ManualScore = a?.ManualScore,
+                    ManualNote = a?.ManualNote,
+                    ProjectScore = a?.ProjectScore,
+                    ProjectMissing = project is not null && a?.ProjectScore is null
+                };
+            })
             .ToList();
 
         return new ExamScoresResult
@@ -144,9 +195,15 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             Status = ExamFileStatus.Ok,
             CourseCode = access.Course!.Code,
             ExamType = access.Exam!.ExamType,
+            MaxScore = exam.MaxScore,
+            Project = project,
             Rows = rows
         };
     }
+
+    /// <summary>Sınavda proje notu oranları kayıtlıysa döner.</summary>
+    public static ProjectWeights? GetProjectWeights(Exam exam) =>
+        exam.ExamWeightPercent is int e && exam.ProjectWeightPercent is int p ? new ProjectWeights(e, p) : null;
 
     public async Task<bool> HasScoresAsync(int examId, int userId, UserRole role)
     {

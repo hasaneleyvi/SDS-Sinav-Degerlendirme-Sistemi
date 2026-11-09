@@ -31,3 +31,8 @@ Sütunlar `OGRENCINO`, `ADSOYAD`; 40 öğrenci (233011001-233011040). `OGRENCINO
 
 ## sinif-listesi-2.xlsx
 İkinci şube gibi 5 öğrenci (233011041-233011045); birleştirme testi içindir. Ana listede yoktur.
+
+## proje-notlari-ornek.xlsx
+Adım 4'te **Proje Notları Yükle** için örnek (OBİS ile aynı yapı): `OGRENCINO`, `ADSOYAD`, `SINAVNOTU` (50-100 arası, yarım puanlı).
+- `sinif-listesi-ornek.xlsx` öğrencileri (örn. Bulut Bilişim sınavı); **233011015 eksiktir** → girdiyse proje notu 0 kabul edilir, satır uyarı rengiyle gösterilir.
+- **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, kaydedilmez.

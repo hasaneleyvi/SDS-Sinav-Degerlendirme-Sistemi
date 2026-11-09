@@ -25,8 +25,9 @@ public class ExcelExportService(IScoringService scoring) : IExcelExportService
         {
             sheet.Cell(r, 1).SetValue(row.StudentNumber); // string → metin hücresi
             sheet.Cell(r, 2).SetValue(row.FullName);
-            if (row.Attended && row.RawScore.HasValue)
-                sheet.Cell(r, 3).SetValue(row.RawScore.Value);
+            // Düzeltilmiş puan (bonus, manuel düzeltme, proje oranı dahil); girmeyende null
+            if (row.DisplayScore is decimal score)
+                sheet.Cell(r, 3).SetValue(score);
             r++;
         }
         sheet.Columns().AdjustToContents();

@@ -147,7 +147,7 @@ public class ExamFileService(
         fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
 
     // En fazla MaxFileSize bayt okur; fazlası hata
-    private static async Task<MemoryStream?> ReadLimitedAsync(ExamUploadFile file, List<string> errors)
+    internal static async Task<MemoryStream?> ReadLimitedAsync(ExamUploadFile file, List<string> errors)
     {
         var buffer = new MemoryStream();
         var chunk = new byte[81920];

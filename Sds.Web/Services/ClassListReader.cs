@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClosedXML.Excel;
 
 namespace Sds.Web.Services;
@@ -6,6 +7,7 @@ public class ClassListReader : IClassListReader
 {
     private const string NumberHeader = "OGRENCINO";
     private const string NameHeader = "ADSOYAD";
+    private const string ScoreHeader = "SINAVNOTU";
 
     public ClassListResult Read(IEnumerable<Stream> streams)
     {
@@ -30,47 +32,33 @@ public class ClassListReader : IClassListReader
         return result;
     }
 
+    public ScoreListResult ReadScoreList(Stream stream)
+    {
+        var result = new ScoreListResult();
+        try
+        {
+            using var workbook = new XLWorkbook(stream);
+            ReadScoreWorkbook(workbook, result);
+        }
+        catch (Exception)
+        {
+            result.Errors.Add("Excel dosyası okunamadı (geçerli bir .xlsx değil).");
+        }
+        return result;
+    }
+
     private static void ReadWorkbook(XLWorkbook workbook, int fileIndex, ClassListResult result, HashSet<string> seen)
     {
-        var sheet = workbook.Worksheets.FirstOrDefault();
-        var used = sheet?.RangeUsed();
-        if (sheet == null || used == null)
+        var columns = FindHeader(workbook, [NumberHeader, NameHeader], out var sheet, out var headerRow, out var lastRow, out var error);
+        if (columns is null)
         {
-            result.Errors.Add($"Dosya {fileIndex}: Sayfa boş.");
+            result.Errors.Add($"Dosya {fileIndex}: {error}");
             return;
         }
 
-        // Başlık satırını bul (büyük/küçük harf ve boşluk duyarsız)
-        int headerRow = 0, numberCol = 0, nameCol = 0;
-        foreach (var row in used.Rows())
+        for (var r = headerRow + 1; r <= lastRow; r++)
         {
-            int n = 0, a = 0;
-            foreach (var cell in row.Cells())
-            {
-                var key = Normalize(cell.GetString());
-                if (key == NumberHeader) n = cell.Address.ColumnNumber;
-                else if (key == NameHeader) a = cell.Address.ColumnNumber;
-            }
-            if (n > 0 && a > 0)
-            {
-                headerRow = row.RowNumber();
-                numberCol = n;
-                nameCol = a;
-                break;
-            }
-        }
-
-        if (headerRow == 0)
-        {
-            result.Errors.Add($"Dosya {fileIndex}: {NumberHeader} ve {NameHeader} sütunları bulunamadı.");
-            return;
-        }
-
-        for (var r = headerRow + 1; r <= used.LastRow().RowNumber(); r++)
-        {
-            // Sayısal hücrelerde bile metin olarak oku
-            var number = sheet.Cell(r, numberCol).GetFormattedString().Trim();
-            var name = sheet.Cell(r, nameCol).GetString().Trim();
+            var (number, name) = ReadNumberAndName(sheet!, r, columns[0], columns[1]);
             if (number.Length == 0 && name.Length == 0)
                 continue;
 
@@ -88,6 +76,111 @@ public class ClassListReader : IClassListReader
 
             result.Students.Add(new ClassListStudent(number, name));
         }
+    }
+
+    private static void ReadScoreWorkbook(XLWorkbook workbook, ScoreListResult result)
+    {
+        var columns = FindHeader(workbook, [NumberHeader, NameHeader, ScoreHeader], out var sheet, out var headerRow, out var lastRow, out var error);
+        if (columns is null)
+        {
+            result.Errors.Add(error!);
+            return;
+        }
+
+        var seen = new HashSet<string>();
+        for (var r = headerRow + 1; r <= lastRow; r++)
+        {
+            var (number, name) = ReadNumberAndName(sheet!, r, columns[0], columns[1]);
+            var scoreCell = sheet!.Cell(r, columns[2]);
+            if (number.Length == 0 && name.Length == 0 && scoreCell.IsEmpty())
+                continue;
+
+            if (number.Length == 0)
+            {
+                result.Warnings.Add($"Satır {r}: Öğrenci numarası boş; atlandı.");
+                continue;
+            }
+
+            var score = ParseScore(scoreCell);
+            if (score is null)
+            {
+                result.Warnings.Add($"Satır {r}: {number} için not boş veya geçersiz; atlandı.");
+                continue;
+            }
+            if (score < 0 || score > 100)
+            {
+                result.Warnings.Add($"Satır {r}: {number} için not 0-100 arasında olmalı; atlandı.");
+                continue;
+            }
+
+            if (!seen.Add(number))
+            {
+                result.Warnings.Add($"Satır {r}: {number} numarası daha önce geçti; yinelenen kayıt atlandı.");
+                continue;
+            }
+
+            result.Entries.Add(new ScoreListEntry(r, number, name, Math.Round(score.Value, 2, MidpointRounding.AwayFromZero)));
+        }
+    }
+
+    /// <summary>
+    /// İlk sayfada istenen tüm başlıkların bulunduğu satırı arar (büyük/küçük harf ve boşluk duyarsız).
+    /// Bulursa sütun numaralarını başlık sırasıyla döner; bulamazsa null ve hata mesajı.
+    /// Sınıf listesi ve notlu liste (proje notu) aynı kuralı kullanır.
+    /// </summary>
+    private static int[]? FindHeader(XLWorkbook workbook, string[] headers,
+        out IXLWorksheet? sheet, out int headerRow, out int lastRow, out string? error)
+    {
+        sheet = workbook.Worksheets.FirstOrDefault();
+        headerRow = 0;
+        lastRow = 0;
+        error = null;
+        var used = sheet?.RangeUsed();
+        if (sheet == null || used == null)
+        {
+            error = "Sayfa boş.";
+            return null;
+        }
+
+        lastRow = used.LastRow().RowNumber();
+        foreach (var row in used.Rows())
+        {
+            var columns = new int[headers.Length];
+            foreach (var cell in row.Cells())
+            {
+                var index = Array.IndexOf(headers, Normalize(cell.GetString()));
+                if (index >= 0) columns[index] = cell.Address.ColumnNumber;
+            }
+            if (columns.All(c => c > 0))
+            {
+                headerRow = row.RowNumber();
+                return columns;
+            }
+        }
+
+        error = $"{string.Join(", ", headers[..^1])} ve {headers[^1]} sütunları bulunamadı.";
+        return null;
+    }
+
+    // Sayısal hücrelerde bile numara metin olarak okunur
+    private static (string Number, string Name) ReadNumberAndName(IXLWorksheet sheet, int row, int numberCol, int nameCol) =>
+        (sheet.Cell(row, numberCol).GetFormattedString().Trim(), sheet.Cell(row, nameCol).GetString().Trim());
+
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    // Sayı hücresi doğrudan okunur; metin hücresi "85,5" (Türkçe) veya "85.5" olabilir
+    private static decimal? ParseScore(IXLCell cell)
+    {
+        if (cell.IsEmpty())
+            return null;
+        if (cell.DataType == XLDataType.Number)
+            return (decimal)cell.GetDouble();
+
+        var text = cell.GetString().Trim();
+        var culture = text.Contains(',') ? Turkish : CultureInfo.InvariantCulture;
+        return decimal.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, culture, out var value)
+            ? value
+            : null;
     }
 
     private static string Normalize(string value) =>

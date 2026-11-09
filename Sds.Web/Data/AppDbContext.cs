@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OptikFormSetting> OptikFormSettings => Set<OptikFormSetting>();
     public DbSet<StudentMatch> StudentMatches => Set<StudentMatch>();
     public DbSet<ExamScore> ExamScores => Set<ExamScore>();
+    public DbSet<ScoreAdjustment> ScoreAdjustments => Set<ScoreAdjustment>();
     public DbSet<PasswordResetRequest> PasswordResetRequests => Set<PasswordResetRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -100,6 +101,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<ExamScore>(e =>
         {
             e.HasIndex(x => new { x.ExamId, x.StudentNumber }).IsUnique();
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ScoreAdjustment>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.StudentNumber }).IsUnique();
+            e.Property(x => x.ManualNote).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 

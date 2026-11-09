@@ -7,10 +7,10 @@ namespace Sds.Tests;
 public class ExcelExportTests
 {
     private static ScoreRow Attended(string no, string name, decimal score) =>
-        new(no, name, true, "A", 0, 0, 0, score, null);
+        new(no, name, true, "A", 0, 0, 0, score, null, score);
 
     private static ScoreRow Absent(string no, string name) =>
-        new(no, name, false, null, 0, 0, 0, null, null);
+        new(no, name, false, null, 0, 0, 0, null, null, null);
 
     private static IXLWorksheet Read(byte[] content) =>
         new XLWorkbook(new MemoryStream(content)).Worksheet(1);

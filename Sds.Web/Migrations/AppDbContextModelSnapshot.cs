@@ -174,6 +174,9 @@ namespace Sds.Web.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ExamWeightPercent")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Format")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -184,6 +187,9 @@ namespace Sds.Web.Migrations
 
                     b.Property<decimal>("MaxScore")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProjectWeightPercent")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("QuestionCount")
                         .HasColumnType("INTEGER");
@@ -350,6 +356,40 @@ namespace Sds.Web.Migrations
                     b.HasIndex("UserId", "Status");
 
                     b.ToTable("PasswordResetRequests");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Bonus")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ManualNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ManualScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ProjectScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "StudentNumber")
+                        .IsUnique();
+
+                    b.ToTable("ScoreAdjustments");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.Student", b =>
@@ -557,6 +597,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("ProcessedBy");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.StudentMatch", b =>

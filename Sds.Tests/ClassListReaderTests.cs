@@ -139,4 +139,34 @@ public class ClassListReaderTests
 
         Assert.Single(result.Errors);
     }
+
+    [Fact]
+    public void Reads_project_sample_as_score_list()
+    {
+        using var file = File.OpenRead(Sample("proje-notlari-ornek.xlsx"));
+
+        var result = new ClassListReader().ReadScoreList(file);
+
+        Assert.Empty(result.Errors);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(40, result.Entries.Count);
+        Assert.DoesNotContain(result.Entries, e => e.StudentNumber == "233011015");
+        Assert.Contains(result.Entries, e => e.StudentNumber == "233011099");
+        Assert.All(result.Entries, e => Assert.InRange(e.Score, 50m, 100m));
+    }
+
+    [Fact]
+    public void Score_list_without_score_column_is_an_error()
+    {
+        using var file = Workbook(ws =>
+        {
+            ws.Cell(1, 1).Value = "OGRENCINO";
+            ws.Cell(1, 2).Value = "ADSOYAD";
+            ws.Cell(2, 1).Value = "233011001";
+        });
+
+        var result = new ClassListReader().ReadScoreList(file);
+
+        Assert.Contains("SINAVNOTU", Assert.Single(result.Errors));
+    }
 }

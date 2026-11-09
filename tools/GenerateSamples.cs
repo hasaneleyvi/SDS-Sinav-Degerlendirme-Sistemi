@@ -77,4 +77,29 @@ WriteList("sinif-listesi-2.xlsx",
     ("233011044", "Orhan Çağlayan"), ("233011045", "İpek Şanlı")
 ]);
 
+// Proje notları (OBİS yapısı): 233011015 eksik, 233011099 sınıf listesinde yok
+var projectRng = new Random(13);
+var projectRows = names
+    .Select((n, i) => ((233011001 + i).ToString(), n))
+    .Where(s => s.Item1 != "233011015")
+    .Append(("233011099", "Listede Olmayan Öğrenci"))
+    .ToList();
+using (var wb = new XLWorkbook())
+{
+    var ws = wb.AddWorksheet("Notlar");
+    ws.Cell(1, 1).Value = "OGRENCINO";
+    ws.Cell(1, 2).Value = "ADSOYAD";
+    ws.Cell(1, 3).Value = "SINAVNOTU";
+    var r = 2;
+    foreach (var (no, name) in projectRows)
+    {
+        ws.Cell(r, 1).Style.NumberFormat.Format = "@";
+        ws.Cell(r, 1).Value = no;
+        ws.Cell(r, 2).Value = name;
+        ws.Cell(r, 3).Value = 50 + projectRng.Next(0, 101) / 2m;   // 50-100, yarım puanlı
+        r++;
+    }
+    wb.SaveAs(Path.Combine(outDir, "proje-notlari-ornek.xlsx"));
+}
+
 Console.WriteLine($"Üretildi: {outDir}");

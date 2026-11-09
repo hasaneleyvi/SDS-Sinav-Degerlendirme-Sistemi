@@ -1,5 +1,8 @@
 @inject IScoringService Scoring
 @inject IStatisticsService Statistics
+@inject IGradeAdjustmentService Adjustments
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
 
 @if (_result is null)
 {
@@ -37,10 +40,24 @@ else
 
     <QuestionAnalysis ExamId="ExamId" />
 
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-2">
         <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
                       Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                       Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 20rem;" />
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                   Disabled="_busy" OnClick="OpenBonusDialogAsync">Bonus Ekle</MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile"
+                   Disabled="_busy" OnClick="OpenProjectDialogAsync">Proje Notları Yükle</MudButton>
+        @if (_result.Project is { } project)
+        {
+            <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">
+                Sınav %@project.ExamPercent + Proje %@project.ProjectPercent
+            </MudChip>
+        }
+        @if (_selected.Count > 0)
+        {
+            <MudText Typo="Typo.body2">@_selected.Count öğrenci seçili</MudText>
+        }
         <MudSpacer />
         @* download özniteliği: Blazor bu bağlantıyı sayfa geçişi sanmaz, tarayıcı dosyayı indirir *@
         <MudButton Href="@($"/sinav/{ExamId}/excel")" download="" Variant="Variant.Filled" Color="Color.Success"
@@ -50,6 +67,9 @@ else
     <MudTable Items="_result.Rows" Filter="Matches" Dense="true" Hover="true" Elevation="0"
               RowStyleFunc="RowStyle">
         <HeaderContent>
+            <MudTh Style="width: 1%;">
+                <MudCheckBox T="bool" Value="AllVisibleSelected" ValueChanged="ToggleAllVisible" Size="Size.Small" />
+            </MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.StudentNumber" InitialDirection="SortDirection.Ascending">Öğrenci No</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.FullName">Ad Soyad</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Booklet ?? string.Empty">Kitapçık</MudTableSortLabel></MudTh>
@@ -57,9 +77,17 @@ else
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.RawScore ?? -1">Ham Puan</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Bonus">Eklemeler</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.ProjectScore ?? -1">Proje</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.DisplayScore ?? -1">Düzeltilmiş Puan</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended">Durum</MudTableSortLabel></MudTh>
         </HeaderContent>
         <RowTemplate>
+            <MudTd>
+                @* Girmedi satırlarında seçim pasif: bonus/proje uygulanmaz *@
+                <MudCheckBox T="bool" Value="@_selected.Contains(context.StudentNumber)" Disabled="@(!context.Attended)"
+                             ValueChanged="@(v => ToggleRow(context, v))" Size="Size.Small" />
+            </MudTd>
             <MudTd>@context.StudentNumber</MudTd>
             <MudTd>@context.FullName</MudTd>
             @if (context.Attended)
@@ -68,7 +96,60 @@ else
                 <MudTd>@context.CorrectCount</MudTd>
                 <MudTd>@context.WrongCount</MudTd>
                 <MudTd>@context.BlankCount</MudTd>
-                <MudTd><b>@ExamLabels.Points(context.DisplayScore ?? 0)</b></MudTd>
+                <MudTd>@ExamLabels.Points(context.RawScore ?? 0)</MudTd>
+                <MudTd>
+                    @if (context.Bonus != 0)
+                    {
+                        @if (context.ManualScore.HasValue)
+                        {
+                            <MudTooltip Text="Manuel puan girildiği için bonus uygulanmıyor">
+                                <s class="mud-text-secondary">@ExamLabels.SignedPoints(context.Bonus)</s>
+                            </MudTooltip>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Color="@(context.Bonus > 0 ? Color.Success : Color.Error)">
+                                @ExamLabels.SignedPoints(context.Bonus)
+                            </MudText>
+                        }
+                    }
+                    else
+                    {
+                        <span>-</span>
+                    }
+                </MudTd>
+                <MudTd>
+                    @if (context.ProjectMissing)
+                    {
+                        <MudTooltip Text="Proje notu yok; 0 kabul edildi">
+                            <span>0</span>
+                            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="ml-1" />
+                        </MudTooltip>
+                    }
+                    else if (_result.Project is not null && context.ProjectScore is decimal projectScore)
+                    {
+                        @ExamLabels.Points(projectScore)
+                    }
+                    else
+                    {
+                        <span>-</span>
+                    }
+                </MudTd>
+                <MudTd>
+                    <div class="d-flex align-center gap-1">
+                        <b>@ExamLabels.Points(context.DisplayScore ?? 0)</b>
+                        @if (context.ManualScore is decimal manual)
+                        {
+                            <MudTooltip Text="@ManualTooltip(manual, context.ManualNote)">
+                                <MudIcon Icon="@Icons.Material.Filled.EditNote" Color="Color.Secondary" Size="Size.Small" />
+                            </MudTooltip>
+                        }
+                        <MudTooltip Text="Puanı düzelt (itiraz)">
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" Disabled="_busy"
+                                           OnClick="@(() => OpenManualDialogAsync(context))" />
+                        </MudTooltip>
+                    </div>
+                </MudTd>
                 <MudTd>
                     Girdi
                     @if (context.Warning is not null)
@@ -81,6 +162,9 @@ else
             }
             else
             {
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
+                <MudTd>-</MudTd>
                 <MudTd>-</MudTd>
                 <MudTd>-</MudTd>
                 <MudTd>-</MudTd>
@@ -105,6 +189,11 @@ else
     private ExamScoresResult? _result;
     private ScoreStatistics _stats = new(0, 0, 0, 0, 0, 0);
     private string _search = string.Empty;
+    private bool _busy;
+    private int _userId;
+    private UserRole _role;
+    // Seçili öğrenci numaraları (sadece sınava girenler seçilebilir)
+    private readonly HashSet<string> _selected = [];
 
     // Her kartın ikonu ve rengi: ortalama mavi, en yüksek yeşil, en düşük kırmızı
     private IEnumerable<(string Label, string Value, string Icon, Color Color)> StatCards =>
@@ -120,8 +209,15 @@ else
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
-        _result = await Scoring.GetScoresAsync(ExamId, user.GetUserId(), user.GetRole());
-        // Hesaplama serviste (girenleri ayırmak dahil); sayfa sadece satırları verir
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await LoadAsync();
+    }
+
+    // Puanları yeniden okur; istatistik ve grafik düzeltilmiş puanla (DisplayScore) hesaplanır
+    private async Task LoadAsync()
+    {
+        _result = await Scoring.GetScoresAsync(ExamId, _userId, _role);
         _stats = Statistics.Calculate(_result.Rows);
         var bins = Statistics.CalculateDistribution(_result.Rows);
         _distributionLabels = bins.Select(b => b.Label).ToArray();
@@ -129,6 +225,8 @@ else
         [
             new ChartSeries<double> { Name = "Öğrenci Sayısı", Data = bins.Select(b => (double)b.Count).ToArray() }
         ];
+        var attended = _result.Rows.Where(r => r.Attended).Select(r => r.StudentNumber).ToHashSet();
+        _selected.IntersectWith(attended);
     }
 
     private string[] _distributionLabels = [];
@@ -143,6 +241,96 @@ else
         ShowValues = true
     };
 
+    private async Task OpenBonusDialogAsync()
+    {
+        var parameters = new DialogParameters<BonusDialog> { { d => d.SelectedCount, _selected.Count } };
+        var dialog = await DialogService.ShowAsync<BonusDialog>("Bonus Ekle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is not { Canceled: false, Data: BonusDialog.Result choice })
+            return;
+
+        var targets = choice.SelectedOnly ? _selected.ToList() : null;
+        var result = choice.Remove
+            ? await Adjustments.RemoveBonusAsync(ExamId, targets, _userId, _role)
+            : await Adjustments.AddBonusAsync(ExamId, choice.Amount, targets, _userId, _role);
+        await AfterChangeAsync(result, choice.Remove
+            ? $"{result.AffectedCount} öğrencinin bonusu kaldırıldı."
+            : $"{result.AffectedCount} öğrenciye {ExamLabels.SignedPoints(choice.Amount)} bonus eklendi.");
+    }
+
+    private async Task OpenManualDialogAsync(ScoreRow row)
+    {
+        var parameters = new DialogParameters<ManualScoreDialog>
+        {
+            { d => d.StudentNumber, row.StudentNumber },
+            { d => d.FullName, row.FullName },
+            { d => d.RawScore, row.RawScore ?? 0 },
+            { d => d.MaxScore, _result!.MaxScore },
+            { d => d.CurrentManualScore, row.ManualScore },
+            { d => d.CurrentNote, row.ManualNote }
+        };
+        var dialog = await DialogService.ShowAsync<ManualScoreDialog>("Puan Düzelt", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        if (await dialog.Result is not { Canceled: false, Data: ManualScoreDialog.Result choice })
+            return;
+
+        var result = choice.Reset
+            ? await Adjustments.ResetManualScoreAsync(ExamId, row.StudentNumber, _userId, _role)
+            : await Adjustments.SetManualScoreAsync(ExamId, row.StudentNumber, choice.Score, choice.Note, _userId, _role);
+        await AfterChangeAsync(result, choice.Reset ? "Manuel puan kaldırıldı." : "Puan düzeltildi.");
+    }
+
+    private async Task OpenProjectDialogAsync()
+    {
+        var parameters = new DialogParameters<ProjectScoresDialog>
+        {
+            { d => d.ExamId, ExamId },
+            { d => d.UserId, _userId },
+            { d => d.Role, _role },
+            { d => d.HasProject, _result!.Project is not null },
+            { d => d.ExamPercent, _result.Project?.ExamPercent ?? 80 },
+            { d => d.ProjectPercent, _result.Project?.ProjectPercent ?? 20 }
+        };
+        var dialog = await DialogService.ShowAsync<ProjectScoresDialog>("Proje Notları Yükle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await dialog.Result is { Canceled: false })
+            await LoadAsync();
+    }
+
+    private async Task AfterChangeAsync(AdjustmentResult result, string successMessage)
+    {
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Errors.Count > 0 ? string.Join(" ", result.Errors) : "Bu sınava erişim yetkiniz yok.", Severity.Error);
+            return;
+        }
+        Snackbar.Add(successMessage, Severity.Success);
+        _busy = true;
+        await LoadAsync();
+        _busy = false;
+    }
+
+    private void ToggleRow(ScoreRow row, bool selected)
+    {
+        if (!row.Attended) return;
+        if (selected) _selected.Add(row.StudentNumber);
+        else _selected.Remove(row.StudentNumber);
+    }
+
+    // Başlıktaki kutu: aramaya uyan, sınava giren tüm satırlar
+    private IEnumerable<ScoreRow> VisibleAttended => _result!.Rows.Where(r => r.Attended && Matches(r));
+
+    private bool AllVisibleSelected => VisibleAttended.Any() && VisibleAttended.All(r => _selected.Contains(r.StudentNumber));
+
+    private void ToggleAllVisible(bool selected)
+    {
+        foreach (var row in VisibleAttended)
+            ToggleRow(row, selected);
+    }
+
+    private static string ManualTooltip(decimal manual, string? note) =>
+        $"Manuel puan: {ExamLabels.Points(manual)}" + (note is null ? string.Empty : $" · {note}");
+
     private bool Matches(ScoreRow row)
     {
         var term = (_search ?? string.Empty).Trim();
@@ -151,7 +339,9 @@ else
             || row.FullName.Contains(term, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    // Girmeyen öğrenciler gri
+    // Girmeyen öğrenciler gri; proje notu eksik olanlar uyarı rengiyle
     private static string RowStyle(ScoreRow row, int index) =>
-        row.Attended ? string.Empty : "background-color: var(--mud-palette-background-gray); color: var(--mud-palette-text-disabled);";
+        !row.Attended ? "background-color: var(--mud-palette-background-gray); color: var(--mud-palette-text-disabled);"
+        : row.ProjectMissing ? "background-color: var(--mud-palette-warning-hover);"
+        : string.Empty;
 }

@@ -1,0 +1,180 @@
+@* Proje notu yükleme / kaldırma. Eşleşmeyen satırları göstermek için servisi kendisi çağırır. *@
+@inject IGradeAdjustmentService Adjustments
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Proje Notları Yükle</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_result is { Ok: true })
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-3">
+                @_result.ImportedCount öğrencinin proje notu kaydedildi (Sınav %@_examPercent + Proje %@_projectPercent).
+            </MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">
+                Excel dosyası OBİS ile aynı yapıda olmalı: <b>OGRENCINO</b>, <b>ADSOYAD</b>, <b>SINAVNOTU</b> (0-100).
+                Yeni dosya önceki proje notlarının yerine geçer.
+            </MudText>
+            <MudFileUpload T="IBrowserFile" Accept=".xlsx" FilesChanged="OnFileSelected">
+                <CustomContent Context="upload">
+                    <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Outlined" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.UploadFile">Excel Seç</MudButton>
+                </CustomContent>
+            </MudFileUpload>
+            <MudText Typo="Typo.body2" Class="mt-1 mb-3">@(_file?.Name ?? "Dosya seçilmedi")</MudText>
+
+            <MudStack Row="true" Spacing="2">
+                <MudNumericField T="int" @bind-Value="_examPercent" Label="Sınav %" Min="0" Max="100"
+                                 Variant="Variant.Outlined" Immediate="true" />
+                <MudNumericField T="int" @bind-Value="_projectPercent" Label="Proje %" Min="0" Max="100"
+                                 Variant="Variant.Outlined" Immediate="true" />
+            </MudStack>
+            @if (WeightError is string weightError)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error">@weightError</MudText>
+            }
+        }
+
+        @if (_errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">
+                @foreach (var error in _errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+
+        @if (_result is not null && _result.Unmatched.Count > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-3">
+                Sınıf listesinde olmayan @_result.Unmatched.Count satır kaydedilmedi:
+            </MudAlert>
+            <MudSimpleTable Dense="true" Class="mt-1">
+                <thead><tr><th>Satır</th><th>Öğrenci No</th><th>Ad Soyad</th><th>Not</th></tr></thead>
+                <tbody>
+                    @foreach (var row in _result.Unmatched)
+                    {
+                        <tr><td>@row.RowNumber</td><td>@row.StudentNumber</td><td>@row.FullName</td><td>@ExamLabels.Points(row.Score)</td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (_result is { Ok: true } && _result.MissingStudents.Count > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-3">
+                Sınava girip proje notu olmayan @_result.MissingStudents.Count öğrenci (proje notu 0 kabul edildi):
+                @string.Join(", ", _result.MissingStudents)
+            </MudAlert>
+        }
+
+        @if (_result is not null && _result.Warnings.Count > 0)
+        {
+            <MudAlert Severity="Severity.Info" Class="mt-3">
+                @foreach (var warning in _result.Warnings)
+                {
+                    <div>@warning</div>
+                }
+            </MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (HasProject && _result is not { Ok: true })
+        {
+            <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete"
+                       Disabled="_busy" OnClick="RemoveAsync">Proje Notlarını Kaldır</MudButton>
+        }
+        <MudSpacer />
+        @if (_result is { Ok: true })
+        {
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Close">Tamam</MudButton>
+        }
+        else
+        {
+            <MudButton OnClick="Cancel">Vazgeç</MudButton>
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_file is null || WeightError is not null || _busy)"
+                       OnClick="ImportAsync">Yükle</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int ExamId { get; set; }
+    [Parameter] public int UserId { get; set; }
+    [Parameter] public UserRole Role { get; set; }
+    [Parameter] public bool HasProject { get; set; }
+    [Parameter] public int ExamPercent { get; set; } = 80;
+    [Parameter] public int ProjectPercent { get; set; } = 20;
+
+    private IBrowserFile? _file;
+    private int _examPercent;
+    private int _projectPercent;
+    private bool _busy;
+    private List<string> _errors = [];
+    private ProjectImportResult? _result;
+
+    protected override void OnInitialized()
+    {
+        _examPercent = ExamPercent;
+        _projectPercent = ProjectPercent;
+    }
+
+    // Kullanıcıya anında gösterilir; asıl kontrol serviste yapılır
+    private string? WeightError => GradeAdjustmentService.ValidateWeights(_examPercent, _projectPercent);
+
+    private void OnFileSelected(IBrowserFile file)
+    {
+        _file = file;
+        _errors = [];
+        _result = null;
+    }
+
+    private async Task ImportAsync()
+    {
+        if (_file is null)
+            return;
+
+        _busy = true;
+        _errors = [];
+        try
+        {
+            await using var stream = _file.OpenReadStream(ExamFileService.MaxFileSize + 1);
+            _result = await Adjustments.ImportProjectScoresAsync(
+                ExamId, new ExamUploadFile(_file.Name, stream), _examPercent, _projectPercent, UserId, Role);
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 5 MB sınırını aşıyor."];
+            return;
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (!_result.Ok)
+            _errors = _result.Errors.Count > 0 ? _result.Errors : ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+    }
+
+    private async Task RemoveAsync()
+    {
+        _busy = true;
+        var result = await Adjustments.RemoveProjectScoresAsync(ExamId, UserId, Role);
+        _busy = false;
+        if (result.Ok)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            _errors = ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+    }
+
+    private void Close() => MudDialog.Close(DialogResult.Ok(true));
+
+    private void Cancel() => MudDialog.Cancel();
+}

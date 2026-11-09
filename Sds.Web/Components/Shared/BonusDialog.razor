@@ -1,0 +1,51 @@
+@* Bonus ekleme / kaldırma. Sadece seçimi döner; kaydetmeyi sayfa servis üzerinden yapar. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Bonus Ekle</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudNumericField T="decimal" @bind-Value="_amount" Label="Puan miktarı (+/-)" Variant="Variant.Outlined"
+                         Step="1" Format="0.##" Immediate="true" Class="mb-3"
+                         HelperText="Eksi değer puan düşürür. Mevcut bonusun üzerine eklenir." />
+
+        <MudText Typo="Typo.subtitle2">Hedef</MudText>
+        <MudRadioGroup T="bool" @bind-Value="_selectedOnly">
+            <MudRadio T="bool" Value="false" Color="Color.Primary">Tüm girenler</MudRadio>
+            <MudRadio T="bool" Value="true" Color="Color.Primary" Disabled="@(SelectedCount == 0)">
+                Seçili öğrenciler (@SelectedCount)
+            </MudRadio>
+        </MudRadioGroup>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+            Sınava girmeyen öğrencilere bonus uygulanmaz. Manuel puanı olan öğrencide manuel puan geçerlidir.
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete"
+                   OnClick="Remove">Bonusu Kaldır</MudButton>
+        <MudSpacer />
+        <MudButton OnClick="Cancel">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_amount == 0)" OnClick="Add">Ekle</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>Dialog sonucu: Remove true ise hedefteki bonuslar silinir, değilse Amount eklenir.</summary>
+    public record Result(bool Remove, decimal Amount, bool SelectedOnly);
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int SelectedCount { get; set; }
+
+    private decimal _amount = 5;
+    private bool _selectedOnly;
+
+    protected override void OnInitialized() => _selectedOnly = SelectedCount > 0;
+
+    private void Add() => MudDialog.Close(DialogResult.Ok(new Result(false, _amount, _selectedOnly)));
+
+    private void Remove() => MudDialog.Close(DialogResult.Ok(new Result(true, 0, _selectedOnly)));
+
+    private void Cancel() => MudDialog.Cancel();
+}
