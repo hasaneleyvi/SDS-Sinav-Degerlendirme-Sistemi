@@ -1,4 +1,5 @@
 @inject IAnswerKeyService AnswerKeys
+@inject ICancelledQuestionService Cancellations
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 
@@ -65,9 +66,19 @@ else
 
             @if (booklet.Locked)
             {
-                <MudText Typo="Typo.body2" Style="font-family: monospace; word-break: break-all;">
-                    @string.Join(" ", booklet.Answers.Select((a, i) => $"{i + 1}:{a}"))
-                </MudText>
+                @* Kaydedilmiş anahtar: her sorunun yanında "İptal" (iptaller aşağıdaki "İptalleri Kaydet" ile kaydedilir) *@
+                <div class="d-flex flex-wrap gap-1">
+                    @for (var q = 0; q < booklet.Answers.Length; q++)
+                    {
+                        var index = q;
+                        var cancelled = booklet.Cancelled[index];
+                        <MudPaper Outlined="true" Class="pl-2 d-flex align-center">
+                            <span style="font-family: monospace; @(cancelled ? "text-decoration: line-through; opacity: 0.6;" : null)">@(index + 1):@booklet.Answers[index]</span>
+                            <MudCheckBox T="bool" Value="cancelled" ValueChanged="v => SetCancelled(booklet, index, v)"
+                                         Size="Size.Small" Dense="true" Color="Color.Error" Label="İptal" />
+                        </MudPaper>
+                    }
+                </div>
             }
             else
             {
@@ -115,6 +126,8 @@ else
                                 <MudNumericField T="decimal" @bind-Value="booklet.Points[index]" Min="0" Margin="Margin.Dense" Format="0.##"
                                                  Variant="Variant.Outlined" Label="Puan" Style="width: 7rem;" />
                             }
+                            <MudCheckBox T="bool" Value="booklet.Cancelled[index]" ValueChanged="v => SetCancelled(booklet, index, v)"
+                                         Size="Size.Small" Dense="true" Color="Color.Error" Label="İptal" Class="ml-2" />
                         </MudStack>
                     }
                 </div>
@@ -122,6 +135,68 @@ else
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
                            Disabled="_busy" OnClick="() => SaveAsync(letter)">Kitapçığı Kaydet</MudButton>
             }
+        </MudPaper>
+    }
+
+    @* ---------- İptal edilen sorular (en az bir iptal işaretliyse veya kayıtlıysa görünür) ---------- *@
+    @if (AnyCancelled || _savedHasCancelled)
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-3">
+            <MudText Typo="Typo.h6" Class="mb-1">İptal Edilen Sorular</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                Soru numaraları her kitapçığın kendi numarasıdır (A3 ile B5 aynı soru olabilir).
+            </MudText>
+            @foreach (var letter in Letters)
+            {
+                var numbers = CancelledNumbers(letter);
+                <MudText Typo="Typo.body2">
+                    <b>Kitapçık @letter:</b> @(numbers.Count == 0 ? "iptal yok" : $"{string.Join(", ", numbers)} ({numbers.Count} soru)")
+                </MudText>
+            }
+            @if (!CancelCountsEqual)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                    Her kitapçıkta iptal edilen soru sayısı aynı olmalıdır; bu haliyle kaydedilemez.
+                </MudAlert>
+            }
+
+            <MudRadioGroup T="CancelMethod" Value="_cancelMethod" ValueChanged="OnCancelMethodChanged" Class="mt-2">
+                <MudRadio T="CancelMethod" Value="CancelMethod.FullPoints">Herkese tam puan ver</MudRadio>
+                <MudRadio T="CancelMethod" Value="CancelMethod.Redistribute">Puanı diğer sorulara dağıt</MudRadio>
+            </MudRadioGroup>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                @if (_cancelMethod == CancelMethod.FullPoints)
+                {
+                    @:İptal edilen sorunun puanı sınava giren herkese verilir.
+                }
+                else
+                {
+                    @:İptal edilen soru değerlendirmeden çıkar; maksimum puan aynı kalır, puanı kalan sorulara oranlı dağıtılır.
+                }
+            </MudText>
+            @if (_cancelMethod == CancelMethod.Redistribute && RedistributedPointsText() is { } pointsText)
+            {
+                <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small" Class="ml-0 mt-1">@pointsText</MudChip>
+            }
+
+            @foreach (var warning in _cancelWarnings)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@warning</MudAlert>
+            }
+
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           Disabled="@(_busy || !IsKeyReady() || !CancelCountsEqual || !_cancelDirty)"
+                           OnClick="SaveCancellationsAsync">İptalleri Kaydet</MudButton>
+                @if (!IsKeyReady())
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Önce tüm kitapçıkları kaydedin.</MudText>
+                }
+                else if (_cancelDirty)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaydedilmemiş iptal değişikliği var</MudText>
+                }
+            </MudStack>
         </MudPaper>
     }
 
@@ -151,6 +226,8 @@ else
         public bool NoOptikKeyLine { get; set; }
         public string[] Answers { get; set; } = [];
         public decimal[] Points { get; set; } = [];
+        // Ekrandaki iptal işaretleri (bu kitapçığın soru numaralarıyla)
+        public bool[] Cancelled { get; set; } = [];
     }
 
     [Parameter, EditorRequired]
@@ -172,6 +249,12 @@ else
     private bool _multiple;
     private bool _busy;
 
+    // İptal edilen sorular
+    private CancelMethod _cancelMethod;
+    private bool _cancelDirty;
+    private bool _savedHasCancelled;
+    private List<string> _cancelWarnings = [];
+
     private IEnumerable<string> Letters => "ABCD".Take(_bookletCount).Select(c => c.ToString());
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -187,6 +270,10 @@ else
         _bookletCount = _state.Settings.BookletCount;
         _dynamic = _state.Settings.DynamicScoring;
         _multiple = _state.Settings.AllowMultipleCorrect;
+        _cancelMethod = _state.CancelMethod;
+        _cancelDirty = false;
+        _cancelWarnings = [];
+        _savedHasCancelled = _state.Keys.Values.Any(k => k.Any(q => q.IsCancelled));
         _booklets.Clear();
         BuildBooklets();
         await OnKeyReadyChanged.InvokeAsync(IsKeyReady());
@@ -203,6 +290,7 @@ else
             {
                 Answers = Enumerable.Repeat(string.Empty, _state.QuestionCount).ToArray(),
                 Points = AnswerKeyService.DistributePoints(_maxScore, _state.QuestionCount).ToArray(),
+                Cancelled = new bool[_state.QuestionCount],
                 NoOptikKeyLine = i >= keyLines.Count
             };
 
@@ -213,6 +301,7 @@ else
                 {
                     edit.Answers[q.QuestionNo - 1] = q.CorrectAnswers;
                     edit.Points[q.QuestionNo - 1] = q.Points;
+                    edit.Cancelled[q.QuestionNo - 1] = q.IsCancelled;
                 }
             }
             else if (i < keyLines.Count)
@@ -306,6 +395,66 @@ else
 
         Snackbar.Add($"Kitapçık {letter} kaydedildi", Severity.Success);
         await LoadAsync();
+    }
+
+    // ----- İptal edilen sorular -----
+
+    private bool AnyCancelled => Letters.Any(l => _booklets[l].Cancelled.Any(c => c));
+
+    private List<int> CancelledNumbers(string letter) =>
+        _booklets[letter].Cancelled.Select((c, i) => (c, i)).Where(x => x.c).Select(x => x.i + 1).ToList();
+
+    private bool CancelCountsEqual => Letters.Select(l => CancelledNumbers(l).Count).Distinct().Count() <= 1;
+
+    private void SetCancelled(BookletEdit edit, int index, bool value)
+    {
+        edit.Cancelled[index] = value;
+        _cancelDirty = true;
+        _cancelWarnings = [];
+    }
+
+    private void OnCancelMethodChanged(CancelMethod method)
+    {
+        _cancelMethod = method;
+        _cancelDirty = true;
+    }
+
+    // "Puanı diğer sorulara dağıt" seçiliyken yeni soru puanı (A kitapçığına göre; tüm kitapçıklarda iptal sayısı aynı)
+    private string? RedistributedPointsText()
+    {
+        var a = _booklets["A"];
+        var points = _dynamic ? AnswerKeyService.DistributePoints(_maxScore, a.Cancelled.Length) : a.Points.ToList();
+        var key = points.Select((p, i) => new AnswerKeyQuestion(i + 1, string.Empty, p, a.Cancelled[i])).ToList();
+        var active = key.Where(q => !q.IsCancelled).ToList();
+        if (active.Count == 0 || active.Count == key.Count)
+            return null;
+
+        if (_dynamic)
+            return $"Yeni soru puanı: {ExamLabels.PrecisePoints(Math.Round(_maxScore / active.Count, 4))} ({active.Count} soru, toplam {ExamLabels.Points(_maxScore)})";
+        var factor = key.Sum(q => q.Points) / active.Sum(q => q.Points);
+        return $"Kalan {active.Count} sorunun puanı ×{ExamLabels.PrecisePoints(Math.Round(factor, 4))} oranında artırılır";
+    }
+
+    private async Task SaveCancellationsAsync()
+    {
+        _busy = true;
+        _errors = [];
+        var cancelled = Letters.ToDictionary(l => l, l => (IReadOnlyCollection<int>)CancelledNumbers(l));
+        var user = (await AuthState).User;
+        var result = await Cancellations.SaveAsync(ExamId, cancelled, _cancelMethod, user.GetUserId(), user.GetRole());
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Kayıt yapılamadı: sınava erişim yetkiniz yok."];
+            return;
+        }
+
+        Snackbar.Add(result.Rescored ? "İptaller kaydedildi; puanlar yeniden hesaplandı." : "İptaller kaydedildi.", Severity.Success);
+        await LoadAsync();
+        _cancelWarnings = result.Warnings.Count > 0
+            ? ["İptaller kitapçık soru eşleştirmesiyle (Adım 5) çelişiyor:", .. result.Warnings]
+            : [];
     }
 
     private async Task ResetAsync()

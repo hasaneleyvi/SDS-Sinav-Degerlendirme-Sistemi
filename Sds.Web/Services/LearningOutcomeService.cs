@@ -95,7 +95,9 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             decimal possible = 0, earned = 0;
             foreach (var a in aQuestions)
             {
-                if (FromAQuestionNo(map, booklet, a) is not int questionNo || !byNo.TryGetValue(questionNo, out var question))
+                // İptal edilen soru (öğrencinin kitapçığında) başarı hesabına girmez
+                if (FromAQuestionNo(map, booklet, a) is not int questionNo || !byNo.TryGetValue(questionNo, out var question)
+                    || question.IsCancelled)
                     continue;
                 possible += question.Points;
                 var mark = ScoringService.AnswerAt(student.Answers, questionNo);
@@ -135,13 +137,19 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
         // Soru sayısı değişmişse eski kayıt eksik/geçersiz kalır ve "kaydedilmemiş" sayılır
         var saved = exam.BookletCount > 1 && n > 0 && ValidateBookletMap(exam.BookletCount, n, rows).Count == 0;
+
+        // Kayıtlı eşleştirme, Adım 2'deki iptallerle çelişiyorsa uyarı (A3 iptal ama karşılığı B5 değil)
+        var conflicts = saved
+            ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), await LoadMapAsync(examId))
+            : [];
         return new BookletMapState
         {
             Status = ExamFileStatus.Ok,
             BookletCount = exam.BookletCount,
             QuestionCount = n,
             Saved = saved,
-            Rows = rows
+            Rows = rows,
+            CancelConflicts = conflicts
         };
     }
 
@@ -354,9 +362,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (access.Status != CourseAccessStatus.Allowed)
             return null;
 
-        var keys = (await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync())
-            .GroupBy(k => k.Booklet)
-            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+        var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
         var map = await LoadMapAsync(examId);
 
         // Soru analiziyle aynı öğrenciler: sınava giren, eşleşmesi onaylı, kitapçığı okunabilen

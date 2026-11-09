@@ -11,10 +11,14 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
     /// <summary>
     /// Bir optik satırını puanlar (veritabanı yok). Boş / boşluk / '*' = boş cevap;
     /// doğru şıklardan biri işaretlenmişse doğru (çoklu doğru dahil); diğerleri yanlış (ceza yok).
+    /// İptal edilen sorular Doğru/Yanlış/Boş sayımına girmez. Puanı yönteme göre:
+    /// FullPoints → herkese verilir; Redistribute → kalan soruların puanı oranlı artırılır
+    /// (toplam aynı kalır: 25 × 4 = 100, 1 iptal → 24 × 4,1667 = 100).
     /// </summary>
     public static ScoreOutcome Score(
         string? booklet, string answers,
-        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys, int bookletCount, decimal maxScore)
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys, int bookletCount, decimal maxScore,
+        CancelMethod cancelMethod = CancelMethod.FullPoints)
     {
         // Tek kitapçıklı sınavda öğrencinin işaretlediği harfe bakılmaz
         var effective = bookletCount == 1 ? "A" : (booklet ?? string.Empty).Trim().ToUpperInvariant();
@@ -22,9 +26,14 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             return new ScoreOutcome(effective.Length == 0 ? null : effective, 0, 0, 0, 0, BookletWarning);
 
         int correct = 0, wrong = 0, blank = 0;
-        decimal total = 0;
+        decimal total = 0, cancelledPoints = 0;
         foreach (var question in key)
         {
+            if (question.IsCancelled)
+            {
+                cancelledPoints += question.Points;
+                continue;
+            }
             var c = AnswerAt(answers, question.QuestionNo);
             if (c is null)
                 blank++;
@@ -37,8 +46,37 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 wrong++;
         }
 
+        if (cancelledPoints > 0)
+            total = cancelMethod == CancelMethod.FullPoints
+                ? total + cancelledPoints
+                : ScaleToAllPoints(total, key);
+
         var raw = Math.Min(Math.Round(total, 2, MidpointRounding.AwayFromZero), maxScore);
         return new ScoreOutcome(effective, correct, wrong, blank, raw, null);
+    }
+
+    // "Puanı diğer sorulara dağıt": kazanılan × (tüm puan / iptal dışı puan). Yuvarlama en sonda yapılır,
+    // böylece kalan soruların hepsini bilen öğrenci tam olarak maksimum puanı alır.
+    private static decimal ScaleToAllPoints(decimal earned, IReadOnlyList<AnswerKeyQuestion> key)
+    {
+        var active = key.Where(q => !q.IsCancelled).Sum(q => q.Points);
+        return active <= 0 ? 0 : earned * key.Sum(q => q.Points) / active;
+    }
+
+    /// <summary>
+    /// Ekranda gösterilecek soru puanları (iptal sonrası). İptal edilen soru: FullPoints'te kendi puanı
+    /// (herkese verilir), Redistribute'ta 0. Redistribute'ta diğer sorular oranlı artırılır (4 ondalık).
+    /// </summary>
+    public static List<decimal> EffectivePoints(IReadOnlyList<AnswerKeyQuestion> key, CancelMethod cancelMethod)
+    {
+        var all = key.Sum(q => q.Points);
+        var active = key.Where(q => !q.IsCancelled).Sum(q => q.Points);
+        var redistribute = cancelMethod == CancelMethod.Redistribute && active > 0 && active != all;
+        return key
+            .Select(q => q.IsCancelled
+                ? (cancelMethod == CancelMethod.FullPoints ? q.Points : 0)
+                : redistribute ? Math.Round(q.Points * all / active, 4, MidpointRounding.AwayFromZero) : q.Points)
+            .ToList();
     }
 
     /// <summary>
@@ -89,12 +127,9 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             return new ScoringResult { Status = ExamFileService.MapStatus(access.Status) };
 
         var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
-        var keys = (await db.AnswerKeyItems.AsNoTracking()
-                .Where(k => k.ExamId == examId)
-                .OrderBy(k => k.QuestionNo)
-                .ToListAsync())
-            .GroupBy(k => k.Booklet)
-            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+        var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking()
+            .Where(k => k.ExamId == examId)
+            .ToListAsync());
         if (keys.Count == 0)
             return new ScoringResult { Status = ExamFileStatus.Invalid, Errors = ["Cevap anahtarı kaydedilmemiş."] };
 
@@ -117,7 +152,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 continue;
             }
 
-            var outcome = Score(record.Booklet, record.Answers, keys, exam.BookletCount, exam.MaxScore);
+            var outcome = Score(record.Booklet, record.Answers, keys, exam.BookletCount, exam.MaxScore, exam.CancelMethod);
             scores.Add(new ExamScore
             {
                 ExamId = examId,

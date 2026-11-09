@@ -100,10 +100,10 @@ else
                             }
                             else
                             {
-                                @* Ayrı analiz sayfası henüz yok; sihirbaz kaldığı (son) adımdan açılır *@
+                                @* Ayrı analiz sayfası henüz yok; "Görüntüle" sihirbazı kaldığı (son) adımdan açar *@
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                           StartIcon="@Icons.Material.Outlined.Assessment"
-                                           Href="@($"/sinav/{exam.Id}/giris")">Analiz</MudButton>
+                                           StartIcon="@Icons.Material.Outlined.Visibility"
+                                           Href="@($"/sinav/{exam.Id}/giris")">Görüntüle</MudButton>
                             }
                         </MudCardActions>
                     </MudCard>

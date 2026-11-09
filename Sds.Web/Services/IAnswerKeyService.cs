@@ -4,7 +4,8 @@ namespace Sds.Web.Services;
 
 public record AnswerKeySettings(decimal MaxScore, int BookletCount, bool DynamicScoring, bool AllowMultipleCorrect);
 
-public record AnswerKeyQuestion(int QuestionNo, string CorrectAnswers, decimal Points);
+/// <summary>Anahtardaki bir soru. IsCancelled: iptal edilen soru (bu kitapçıktaki numarasıyla).</summary>
+public record AnswerKeyQuestion(int QuestionNo, string CorrectAnswers, decimal Points, bool IsCancelled = false);
 
 /// <summary>"Optikten seç" listesindeki bir satır.</summary>
 public record OptikLineOption(int LineNumber, bool IsKeyLine, string Label, string Booklet, string Answers);
@@ -16,6 +17,8 @@ public class AnswerKeyState
     /// <summary>Optik form ayarından türetilen soru sayısı.</summary>
     public int QuestionCount { get; init; }
     public List<string> SavedBooklets { get; init; } = [];
+    /// <summary>İptal edilen soru varsa kullanılan yöntem.</summary>
+    public CancelMethod CancelMethod { get; init; }
     public Dictionary<string, List<AnswerKeyQuestion>> Keys { get; init; } = [];
     public List<OptikLineOption> OptikLines { get; init; } = [];
 }

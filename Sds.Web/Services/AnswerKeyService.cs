@@ -22,6 +22,14 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
         return points;
     }
 
+    /// <summary>Kayıtlı anahtar satırlarını kitapçık → sorular (soru no sırasıyla) sözlüğüne çevirir.</summary>
+    public static Dictionary<string, List<AnswerKeyQuestion>> ToKeys(IEnumerable<AnswerKeyItem> items) =>
+        items
+            .GroupBy(k => k.Booklet)
+            .OrderBy(g => g.Key)
+            .ToDictionary(g => g.Key, g => g.OrderBy(k => k.QuestionNo)
+                .Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points, k.IsCancelled)).ToList());
+
     public async Task<AnswerKeyState> GetStateAsync(int examId, int userId, UserRole role)
     {
         var access = await examService.GetExamForUserAsync(examId, userId, role);
@@ -36,9 +44,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             .Where(k => k.ExamId == examId)
             .OrderBy(k => k.Booklet).ThenBy(k => k.QuestionNo)
             .ToListAsync();
-        var keys = items
-            .GroupBy(k => k.Booklet)
-            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+        var keys = ToKeys(items);
 
         var lines = await db.OptikRecords.AsNoTracking()
             .Where(r => r.ExamId == examId)
@@ -51,6 +57,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             Settings = new AnswerKeySettings(exam.MaxScore, exam.BookletCount, exam.DynamicScoring, exam.AllowMultipleCorrect),
             QuestionCount = questionCount,
             SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
+            CancelMethod = exam.CancelMethod,
             Keys = keys,
             OptikLines = lines.Select(ToOption).ToList()
         };
@@ -84,6 +91,12 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             ? DistributePoints(settings.MaxScore, questionCount)
             : points!.ToList();
 
+        // İptal işaretleri ayrı kaydedilir (CancelledQuestionService); anahtar yeniden kaydedilince korunur
+        var cancelled = await db.AnswerKeyItems
+            .Where(k => k.ExamId == examId && k.Booklet == booklet && k.IsCancelled)
+            .Select(k => k.QuestionNo)
+            .ToListAsync();
+
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId && k.Booklet == booklet).ExecuteDeleteAsync();
         // Anahtar değişti: puanlar geçersiz (eşleşmeler kalır)
@@ -96,7 +109,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
                 Booklet = booklet,
                 QuestionNo = i + 1,
                 CorrectAnswers = NormalizeAnswer(answers[i]),
-                Points = finalPoints[i]
+                Points = finalPoints[i],
+                IsCancelled = cancelled.Contains(i + 1)
             });
         }
 

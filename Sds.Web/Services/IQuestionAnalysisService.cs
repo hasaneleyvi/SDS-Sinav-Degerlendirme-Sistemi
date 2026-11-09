@@ -19,7 +19,11 @@ public record OptionShare(char Option, int Count, decimal Percent, bool IsCorrec
 /// </summary>
 public record QuestionStat(
     int QuestionNo, string CorrectAnswers, int CorrectCount, int WrongCount, int BlankCount,
-    decimal CorrectRate, List<OptionShare> Options, char? MostChosenWrong, int Difficulty);
+    decimal CorrectRate, List<OptionShare> Options, char? MostChosenWrong, int Difficulty)
+{
+    /// <summary>İptal edilen soru: sayımlar boş, En Zor/En Kolay özetlerine girmez.</summary>
+    public bool IsCancelled { get; init; }
+}
 
 /// <summary>Bir kitapçığın soru analizi; Hardest / Easiest en fazla 3 soru.</summary>
 public record BookletAnalysis(

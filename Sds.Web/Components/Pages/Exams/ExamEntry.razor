@@ -48,7 +48,8 @@ else
                 <MudStep Title="@steps[2]" Completed="_scored" Disabled="@(ReachableIndex < 2)">
                     <StepMatching @ref="_matchingStep" ExamId="ExamId" OnReadyChanged="OnMatchingReadyChanged" />
                 </MudStep>
-                <MudStep Title="@steps[3]" Disabled="@(ReachableIndex < 3)">
+                @* Adım 4'ün ayrı bir "bitti" koşulu yok: puanlar varken Adım 5'e geçildiyse geçilmiş sayılır (✓) *@
+                <MudStep Title="@steps[3]" Completed="@(_scored && _reachedIndex >= 4)" Disabled="@(ReachableIndex < 3)">
                     <StepGrades ExamId="ExamId" />
                 </MudStep>
                 <MudStep Title="@steps[4]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < 4)">

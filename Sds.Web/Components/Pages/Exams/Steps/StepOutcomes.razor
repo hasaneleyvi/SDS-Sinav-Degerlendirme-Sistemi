@@ -26,6 +26,16 @@ else
                 Bu eşleştirme kaydedilmeden öğrenme çıktısı – soru ilişkilendirmesi yapılamaz.
             </MudAlert>
         }
+        @if (_map.CancelConflicts.Count > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                <div><b>İptal edilen sorular bu eşleştirmeyle çelişiyor</b> (Adım 2'deki iptalleri veya eşleştirmeyi kontrol edin):</div>
+                @foreach (var conflict in _map.CancelConflicts)
+                {
+                    <div>@conflict</div>
+                }
+            </MudAlert>
+        }
         <MudPaper Outlined="true" Class="pa-2 mb-2" Style="overflow-x: auto;">
             <MudSimpleTable Dense="true" Bordered="true" Elevation="0">
                 <thead>
@@ -173,7 +183,8 @@ else
                 <tbody>
                     @foreach (var outcome in _matrix.Outcomes)
                     {
-                        <tr>
+                        @* @key: çıktı eklenip silinince satırlar yer değiştirse de her satır kendi çıktısına bağlı kalır *@
+                        <tr @key="outcome.Id">
                             <td>
                                 <MudTooltip Text="@outcome.Text"><b>ÖÇ@(outcome.Number)</b></MudTooltip>
                             </td>
@@ -182,7 +193,7 @@ else
                                 var question = q;
                                 <td style="text-align: center; padding: 0;">
                                     <MudCheckBox T="bool" Size="Size.Small" Disabled="_busy"
-                                                 Value="@_links.Contains((outcome.Id, question))"
+                                                 Value="@_draft!.Contains(outcome.Id, question)"
                                                  ValueChanged="@(v => ToggleLink(outcome.Id, question, v))" />
                                 </td>
                             }
@@ -193,7 +204,7 @@ else
         </MudPaper>
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-6">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="SaveMatrixAsync">İlişkileri Kaydet</MudButton>
-            @if (_matrixDirty)
+            @if (_draft!.Dirty)
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaydedilmemiş değişiklikler var</MudText>
             }
@@ -233,8 +244,7 @@ else
 
     // Bölüm C: ekrandaki işaretli kutular (çıktı Id, A soru no)
     private OutcomeMatrixState? _matrix;
-    private HashSet<(int OutcomeId, int QuestionNo)> _links = [];
-    private bool _matrixDirty;
+    private OutcomeMatrixDraft? _draft;
 
     private bool MapLocked => _map!.Saved && !_editingMap;
     private bool MapComplete => _mapRows.Values.All(r => r.All(v => v is not null));
@@ -242,7 +252,7 @@ else
     private bool MatrixBlocked => _map!.Required && (!_map.Saved || _editingMap);
 
     private List<int> UnlinkedQuestions =>
-        Enumerable.Range(1, _matrix!.QuestionCount).Where(q => !_links.Any(l => l.QuestionNo == q)).ToList();
+        Enumerable.Range(1, _matrix!.QuestionCount).Where(q => !_draft!.Links.Any(l => l.QuestionNo == q)).ToList();
 
     protected override async Task OnInitializedAsync()
     {
@@ -264,16 +274,12 @@ else
     private async Task LoadMatrixAsync(bool keepLocalLinks)
     {
         _matrix = await Outcomes.GetMatrixAsync(ExamId, _userId, _role);
-        if (keepLocalLinks)
-        {
-            var ids = _matrix.Outcomes.Select(o => o.Id).ToHashSet();
-            _links.RemoveWhere(l => !ids.Contains(l.OutcomeId));
-        }
+        if (_draft is null)
+            _draft = new OutcomeMatrixDraft(_matrix);
+        else if (keepLocalLinks)
+            _draft.Rebase(_matrix);
         else
-        {
-            _links = [.. _matrix.Links];
-            _matrixDirty = false;
-        }
+            _draft.Reset(_matrix);
     }
 
     // ----- Bölüm A -----
@@ -360,21 +366,16 @@ else
 
     // ----- Bölüm C -----
 
-    private void ToggleLink(int outcomeId, int questionNo, bool value)
-    {
-        if (value) _links.Add((outcomeId, questionNo));
-        else _links.Remove((outcomeId, questionNo));
-        _matrixDirty = true;
-    }
+    private void ToggleLink(int outcomeId, int questionNo, bool value) => _draft!.Set(outcomeId, questionNo, value);
 
     private async Task<bool> SaveLinksAsync()
     {
         _busy = true;
-        var result = await Outcomes.SaveMatrixAsync(ExamId, _links, _userId, _role);
+        var result = await Outcomes.SaveMatrixAsync(ExamId, _draft!.Links.ToList(), _userId, _role);
         _busy = false;
         if (!ShowErrors(result))
             return false;
-        _matrixDirty = false;
+        _draft.MarkSaved();
         return true;
     }
 

@@ -69,6 +69,7 @@ builder.Services.AddScoped<IExcelExportService, ExcelExportService>();
 builder.Services.AddScoped<IOptikSettingsService, OptikSettingsService>();
 builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<ILearningOutcomeService, LearningOutcomeService>();
+builder.Services.AddScoped<ICancelledQuestionService, CancelledQuestionService>();
 
 var app = builder.Build();
 

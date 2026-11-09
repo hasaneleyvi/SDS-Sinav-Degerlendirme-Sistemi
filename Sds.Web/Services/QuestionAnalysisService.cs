@@ -42,6 +42,13 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
         var questions = new List<QuestionStat>();
         foreach (var question in key.OrderBy(q => q.QuestionNo))
         {
+            // İptal edilen soru analiz edilmez; tabloda "İptal" etiketiyle gösterilir, özetlere girmez
+            if (question.IsCancelled)
+            {
+                questions.Add(new QuestionStat(question.QuestionNo, question.CorrectAnswers, 0, 0, 0, 0, [], null, 0) { IsCancelled = true });
+                continue;
+            }
+
             var marks = answers.Select(a => ScoringService.AnswerAt(a, question.QuestionNo)).ToList();
             var blank = marks.Count(m => m is null);
             var correct = marks.Count(m => m is not null && question.CorrectAnswers.Contains(m.Value));
@@ -66,8 +73,9 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
         }
 
         // Öğrenci yoksa oranlar anlamsız; özet boş kalır
-        var hardest = n == 0 ? [] : questions.OrderBy(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
-        var easiest = n == 0 ? [] : questions.OrderByDescending(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
+        var active = questions.Where(q => !q.IsCancelled).ToList();
+        var hardest = n == 0 ? [] : active.OrderBy(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
+        var easiest = n == 0 ? [] : active.OrderByDescending(q => q.CorrectRate).ThenBy(q => q.QuestionNo).Take(SummarySize).ToList();
         return new BookletAnalysis(booklet, n, questions, hardest, easiest);
     }
 
@@ -77,12 +85,9 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
         if (access.Status != CourseAccessStatus.Allowed)
             return new QuestionAnalysisResult { Status = ExamFileService.MapStatus(access.Status) };
 
-        var keys = (await db.AnswerKeyItems.AsNoTracking()
-                .Where(k => k.ExamId == examId)
-                .ToListAsync())
-            .GroupBy(k => k.Booklet)
-            .OrderBy(g => g.Key)
-            .ToDictionary(g => g.Key, g => g.Select(k => new AnswerKeyQuestion(k.QuestionNo, k.CorrectAnswers, k.Points)).ToList());
+        var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking()
+            .Where(k => k.ExamId == examId)
+            .ToListAsync());
 
         // ExamScore sadece onaylı eşleşmesi olan, göz ardı edilmeyen giren öğrencilerde dolu;
         // Booklet puanlamadaki geçerli kitapçıktır (tek kitapçıklı sınavda hep "A").

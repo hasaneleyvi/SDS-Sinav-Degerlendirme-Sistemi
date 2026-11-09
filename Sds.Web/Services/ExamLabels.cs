@@ -24,6 +24,9 @@ public static class ExamLabels
     /// <summary>Puan gösterimi: tam sayıysa "4", değilse "3,85" (Türkçe ondalık virgül).</summary>
     public static string Points(decimal value) => value.ToString("0.##", Turkish);
 
+    /// <summary>İptal sonrası dağıtılmış soru puanı: "4,1667" (4 ondalığa kadar).</summary>
+    public static string PrecisePoints(decimal value) => value.ToString("0.####", Turkish);
+
     /// <summary>İşaretli puan (bonus için): "+5", "-2,5", "0".</summary>
     public static string SignedPoints(decimal value) => (value > 0 ? "+" : string.Empty) + Points(value);
 }

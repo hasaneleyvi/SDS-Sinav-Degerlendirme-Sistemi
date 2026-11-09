@@ -34,7 +34,9 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                         </MudItem>
                     </MudGrid>
 
-                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0">
+                    @* İptal edilen soru gri ve "İptal" etiketli; sayımları ve özetleri yok *@
+                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0"
+                              RowStyleFunc="@((q, _) => q.IsCancelled ? "opacity: 0.55; background-color: var(--mud-palette-action-disabled-background);" : string.Empty)">
                         <HeaderContent>
                             <MudTh>Soru No</MudTh>
                             <MudTh>Doğru Cevap</MudTh>
@@ -52,6 +54,21 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                         <RowTemplate>
                             <MudTd>@context.QuestionNo</MudTd>
                             <MudTd><b>@context.CorrectAnswers</b></MudTd>
+                            @if (context.IsCancelled)
+                            {
+                                <MudTd>-</MudTd>
+                                <MudTd>-</MudTd>
+                                <MudTd>-</MudTd>
+                                <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Default">İptal</MudChip></MudTd>
+                                @foreach (var _ in QuestionAnalysisService.Choices)
+                                {
+                                    <MudTd>-</MudTd>
+                                }
+                                <MudTd>-</MudTd>
+                                <MudTd>İptal</MudTd>
+                            }
+                            else
+                            {
                             <MudTd>@context.CorrectCount</MudTd>
                             <MudTd>@context.WrongCount</MudTd>
                             <MudTd>@context.BlankCount</MudTd>
@@ -67,6 +84,7 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                             }
                             <MudTd>@(context.MostChosenWrong?.ToString() ?? "-")</MudTd>
                             <MudTd>@QuestionAnalysisService.DifficultyLabel(context.Difficulty) (@context.Difficulty)</MudTd>
+                            }
                         </RowTemplate>
                     </MudTable>
                 }

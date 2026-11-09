@@ -59,6 +59,9 @@ namespace Sds.Web.Migrations
                     b.Property<int>("ExamId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("INTEGER");
+
                     b.Property<decimal>("Points")
                         .HasColumnType("TEXT");
 
@@ -186,6 +189,9 @@ namespace Sds.Web.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("BookletCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CancelMethod")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("CourseId")

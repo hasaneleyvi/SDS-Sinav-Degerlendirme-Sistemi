@@ -24,6 +24,8 @@ public class BookletMapState
     /// <summary>Tüm kitapçıklar için eksiksiz eşleştirme kaydedilmiş mi.</summary>
     public bool Saved { get; init; }
     public Dictionary<string, int?[]> Rows { get; init; } = [];
+    /// <summary>Kayıtlı eşleştirme ile iptal edilen sorular çelişiyorsa uyarı metinleri.</summary>
+    public List<string> CancelConflicts { get; init; } = [];
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 

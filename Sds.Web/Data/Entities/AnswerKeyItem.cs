@@ -11,4 +11,9 @@ public class AnswerKeyItem
     /// <summary>Doğru şık(lar), örn. "C" veya "AC".</summary>
     public string CorrectAnswers { get; set; } = string.Empty;
     public decimal Points { get; set; }
+    /// <summary>
+    /// İptal edilen soru (kitapçık başına ayrı: A3 iptalse karşılığı B5 de iptal edilmelidir).
+    /// Doğru/Yanlış/Boş sayımına, soru analizine ve çıktı başarısına girmez.
+    /// </summary>
+    public bool IsCancelled { get; set; }
 }
