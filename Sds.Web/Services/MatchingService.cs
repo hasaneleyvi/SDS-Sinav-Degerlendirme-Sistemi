@@ -106,7 +106,8 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
                 : MatchRowStatus.Suggested;
             var listNo = status is MatchRowStatus.Matched or MatchRowStatus.Suggested ? match!.StudentNumber : null;
             return new MatchRow(r.Id, r.LineNumber, r.StudentNoRaw, r.Name,
-                listNo, listNo is null ? null : names.GetValueOrDefault(listNo), status, duplicates.Contains(r.Id));
+                listNo, listNo is null ? null : names.GetValueOrDefault(listNo), status, duplicates.Contains(r.Id),
+                listNo is null ? null : match!.Method);
         }).ToList();
 
         // Eşleşmesi (veya bekleyen önerisi) olmayan liste öğrencisi sınava girmemiştir
@@ -159,6 +160,61 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
         if (updated == 0) return ExamFileStatus.NotFound;
         await ClearScoresAsync(examId);
         return ExamFileStatus.Ok;
+    }
+
+    public async Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role)
+    {
+        var status = await CheckAccessAsync(examId, userId, role);
+        if (status != ExamFileStatus.Ok) return status;
+        if (decisions.IsEmpty) return ExamFileStatus.Ok;
+
+        var records = await db.OptikRecords
+            .Where(r => r.ExamId == examId && !r.IsKeyLine)
+            .ToDictionaryAsync(r => r.Id);
+        var listNumbers = (await db.ClassListEntries.Where(c => c.ExamId == examId)
+            .Select(c => c.StudentNumber).ToListAsync()).ToHashSet();
+        var matches = await db.StudentMatches.Where(m => m.ExamId == examId).ToListAsync();
+        var matchedRecords = matches.Select(m => m.OptikRecordId).ToHashSet();
+        var takenStudents = matches.Select(m => m.StudentNumber).ToHashSet();
+
+        // Ekrandaki veri eskimiş olabilir: her karar sunucuda yeniden doğrulanır
+        if (!IsValid(decisions, records, listNumbers, matchedRecords, takenStudents))
+            return ExamFileStatus.Invalid;
+
+        foreach (var id in decisions.UnignoreIds) records[id].IsIgnored = false;
+        foreach (var id in decisions.IgnoreIds) records[id].IsIgnored = true;
+        db.StudentMatches.AddRange(decisions.Matches.Select(m => new StudentMatch
+        {
+            ExamId = examId,
+            OptikRecordId = m.OptikRecordId,
+            StudentNumber = m.StudentNumber,
+            Method = MatchMethod.Manual,
+            Confirmed = true
+        }));
+        await db.SaveChangesAsync();   // tek SaveChanges = tek işlem: hepsi kaydedilir ya da hiçbiri
+        await ClearScoresAsync(examId);
+        return ExamFileStatus.Ok;
+    }
+
+    private static bool IsValid(ManualDecisions d, Dictionary<int, OptikRecord> records, HashSet<string> listNumbers,
+        HashSet<int> matchedRecords, HashSet<string> takenStudents)
+    {
+        var usedRecords = new HashSet<int>();
+        var usedStudents = new HashSet<string>();
+        foreach (var m in d.Matches)
+        {
+            // Aynı optik satırı veya aynı öğrenci iki kez eşleştirilemez
+            if (!records.TryGetValue(m.OptikRecordId, out var record)
+                || matchedRecords.Contains(m.OptikRecordId) || !usedRecords.Add(m.OptikRecordId)
+                || !listNumbers.Contains(m.StudentNumber) || takenStudents.Contains(m.StudentNumber)
+                || !usedStudents.Add(m.StudentNumber))
+                return false;
+            // Göz ardı edilmiş satır, ancak aynı istekte geri alınıyorsa eşleştirilebilir
+            if (record.IsIgnored && !d.UnignoreIds.Contains(m.OptikRecordId)) return false;
+        }
+        if (d.IgnoreIds.Any(id => !records.ContainsKey(id) || matchedRecords.Contains(id) || usedRecords.Contains(id)))
+            return false;
+        return d.UnignoreIds.All(id => records.ContainsKey(id) && !d.IgnoreIds.Contains(id));
     }
 
     public async Task<ScoringResult> CompleteAsync(int examId, int userId, UserRole role)

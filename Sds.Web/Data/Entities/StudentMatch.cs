@@ -6,7 +6,7 @@ public enum MatchMethod
     Exact,
     /// <summary>İlk veya son hanesi farklı; sistem önerdi.</summary>
     Suggested,
-    /// <summary>Kullanıcı elle eşleştirdi (ileride).</summary>
+    /// <summary>Kullanıcı Adım 3'te elle eşleştirdi.</summary>
     Manual
 }
 

@@ -23,7 +23,7 @@ public enum MatchRowStatus
 
 public record MatchRow(
     int OptikRecordId, int LineNumber, string OptikNo, string OptikName,
-    string? ListNo, string? ListName, MatchRowStatus Status, bool IsDuplicate);
+    string? ListNo, string? ListName, MatchRowStatus Status, bool IsDuplicate, MatchMethod? Method = null);
 
 public record AbsentStudent(string StudentNumber, string FullName);
 
@@ -44,8 +44,22 @@ public class MatchingState
     public bool CanComplete => Status == ExamFileStatus.Ok && Rows.Count > 0 && SuggestedCount == 0 && UnmatchedCount == 0;
 }
 
+/// <summary>Adım 3'te ekranda biriken kararlar; İleri basılınca birlikte kaydedilir.</summary>
+public record ManualDecisions(
+    IReadOnlyList<ManualMatchPair> Matches,
+    IReadOnlyCollection<int> IgnoreIds,
+    IReadOnlyCollection<int> UnignoreIds)
+{
+    public bool IsEmpty => Matches.Count == 0 && IgnoreIds.Count == 0 && UnignoreIds.Count == 0;
+}
+
+public record ManualMatchPair(int OptikRecordId, string StudentNumber);
+
 public interface IMatchingService
 {
+    /// <summary>Manuel eşleştirmeleri ve göz ardı kararlarını tek seferde kaydeder (hepsi ya da hiçbiri).</summary>
+    Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role);
+
     /// <summary>Kayıtlı eşleşmeleri getirir; hiç kayıt yoksa otomatik eşleştirmeyi çalıştırıp kaydeder.</summary>
     Task<MatchingState> GetStateAsync(int examId, int userId, UserRole role);
 

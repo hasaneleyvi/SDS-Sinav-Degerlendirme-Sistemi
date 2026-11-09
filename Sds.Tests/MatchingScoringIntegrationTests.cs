@@ -341,6 +341,111 @@ public sealed class MatchingScoringIntegrationTests : IDisposable
             (await _keys.SaveSettingsAsync(_examId, settings, _strangerId, Role)).Status);
     }
 
+    // ---- Manuel eşleştirme (Adım 3) ----
+
+    // Bir öneri reddedilir: satırı eşleşmeyen optik, öğrencisi "Girmedi" olur
+    private async Task<(MatchingState State, MatchRow Rejected)> RejectOneSuggestionAsync()
+    {
+        await UploadAsync("sinif-listesi-ornek.xlsx");
+        await SaveKeysFromKeyLinesAsync();
+        var suggestions = (await StateAsync()).Rows.Where(r => r.Status == MatchRowStatus.Suggested).ToList();
+        await _matching.AcceptSuggestionsAsync(_examId, [suggestions[1].OptikRecordId], _ownerId, Role);
+        await _matching.RejectSuggestionAsync(_examId, suggestions[0].OptikRecordId, _ownerId, Role);
+        return (await StateAsync(), suggestions[0]);
+    }
+
+    [Fact]
+    public async Task Manual_match_is_saved_and_scored_on_next()
+    {
+        var (state, rejected) = await RejectOneSuggestionAsync();
+        var draft = new MatchingDraft(state);
+        Assert.False(draft.AllProcessed);
+        Assert.True(draft.Match(rejected.OptikRecordId, "233011017"));
+        Assert.True(draft.AllProcessed);
+
+        var saved = await _matching.SaveDecisionsAsync(_examId, draft.ToDecisions(), _ownerId, Role);
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+
+        Assert.Equal(ExamFileStatus.Ok, saved);
+        Assert.True(result.Ok, string.Join("; ", result.Errors));
+        var match = await _db.StudentMatches.SingleAsync(m => m.OptikRecordId == rejected.OptikRecordId);
+        Assert.Equal((MatchMethod.Manual, true, "233011017"), (match.Method, match.Confirmed, match.StudentNumber));
+        Assert.Equal(MatchDisplayStatus.Manual,
+            new MatchingDraft(await StateAsync()).Overview().Single(r => r.OptikNo == "033011017").Status);
+        Assert.True((await _db.ExamScores.SingleAsync(s => s.StudentNumber == "233011017")).Attended);
+        Assert.Equal((38, 2), (result.AttendedCount, result.AbsentCount));
+    }
+
+    [Fact]
+    public async Task Absent_students_get_blank_score_and_stay_out_of_statistics()
+    {
+        var (state, rejected) = await RejectOneSuggestionAsync();
+        var draft = new MatchingDraft(state);
+        draft.Ignore([rejected.OptikRecordId]);
+        Assert.Equal(["233011008", "233011017", "233011029"], draft.UnmatchedStudents.Select(s => s.StudentNumber));
+
+        await _matching.SaveDecisionsAsync(_examId, draft.ToDecisions(), _ownerId, Role);
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+        var scores = await _db.ExamScores.ToListAsync();
+
+        Assert.True(result.Ok);
+        Assert.Equal(3, result.AbsentCount);
+        Assert.All(scores.Where(s => draft.UnmatchedStudents.Any(a => a.StudentNumber == s.StudentNumber)),
+            s => Assert.Equal((false, (decimal?)null), (s.Attended, s.RawScore)));
+        Assert.Equal(37, new StatisticsService().Calculate(scores).Count);
+        Assert.True((await _db.OptikRecords.SingleAsync(r => r.Id == rejected.OptikRecordId)).IsIgnored);
+    }
+
+    [Fact]
+    public async Task Unignore_is_saved_and_blocks_complete_until_processed()
+    {
+        var (_, rejected) = await RejectOneSuggestionAsync();
+        await _matching.SetIgnoredAsync(_examId, rejected.OptikRecordId, true, _ownerId, Role);
+        var draft = new MatchingDraft(await StateAsync());
+        Assert.True(draft.AllProcessed);
+        draft.Unignore(rejected.OptikRecordId);
+
+        await _matching.SaveDecisionsAsync(_examId, draft.ToDecisions(), _ownerId, Role);
+        var result = await _matching.CompleteAsync(_examId, _ownerId, Role);
+
+        Assert.False((await _db.OptikRecords.SingleAsync(r => r.Id == rejected.OptikRecordId)).IsIgnored);
+        Assert.Equal(ExamFileStatus.Invalid, result.Status);   // işlenmemiş kayıt varken puanlama yok
+        Assert.Empty(_db.ExamScores);
+    }
+
+    [Fact]
+    public async Task Server_rejects_matching_an_already_matched_student_or_row()
+    {
+        var (state, rejected) = await RejectOneSuggestionAsync();
+        var matchedRow = state.Rows.First(r => r.Status == MatchRowStatus.Matched);
+        var before = await _db.StudentMatches.CountAsync();
+
+        // Eşleşmiş öğrenci, eşleşmiş satır, aynı öğrenci iki kez, aynı satır hem eşleştirilip hem göz ardı
+        ManualDecisions[] invalid =
+        [
+            new([new(rejected.OptikRecordId, matchedRow.ListNo!)], [], []),
+            new([new(matchedRow.OptikRecordId, "233011017")], [], []),
+            new([new(rejected.OptikRecordId, "233011017"), new(rejected.OptikRecordId, "233011008")], [], []),
+            new([new(rejected.OptikRecordId, "233011017")], [rejected.OptikRecordId], []),
+            new([new(rejected.OptikRecordId, "999999999")], [], [])
+        ];
+        foreach (var decisions in invalid)
+            Assert.Equal(ExamFileStatus.Invalid, await _matching.SaveDecisionsAsync(_examId, decisions, _ownerId, Role));
+
+        Assert.Equal(before, await _db.StudentMatches.CountAsync());
+        Assert.False((await _db.OptikRecords.SingleAsync(r => r.Id == rejected.OptikRecordId)).IsIgnored);
+    }
+
+    [Fact]
+    public async Task Stranger_cannot_save_manual_decisions()
+    {
+        var (_, rejected) = await RejectOneSuggestionAsync();
+        var decisions = new ManualDecisions([new(rejected.OptikRecordId, "233011017")], [], []);
+
+        Assert.Equal(ExamFileStatus.Forbidden, await _matching.SaveDecisionsAsync(_examId, decisions, _strangerId, Role));
+        Assert.DoesNotContain(_db.StudentMatches, m => m.OptikRecordId == rejected.OptikRecordId);
+    }
+
     [Fact]
     public async Task Stranger_cannot_read_or_change_matching()
     {
