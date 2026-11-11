@@ -194,6 +194,10 @@ namespace Sds.Web.Migrations
                     b.Property<int>("CancelMethod")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ClassListFileNames")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CourseId")
                         .HasColumnType("INTEGER");
 
@@ -222,6 +226,10 @@ namespace Sds.Web.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("MaxScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptikFileName")
+                        .HasMaxLength(260)
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("ProjectWeightPercent")

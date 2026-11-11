@@ -488,4 +488,31 @@ public sealed class OpenEndedExamTests : IDisposable
         Assert.Equal(ExamFileStatus.Invalid, (await _service.CreateTemplateAsync(_mcExamId, _ownerId, Role)).Status);
         Assert.Empty(_db.ExamQuestions);
     }
+
+    // ---------- Düzenleme modu (Görev 17) ----------
+
+    [Fact]
+    public async Task Completed_exam_locks_questions_and_list_but_grades_can_change_keeping_bonus()
+    {
+        await SaveSampleAsync();
+        _db.ScoreAdjustments.Add(new ScoreAdjustment { ExamId = _examId, StudentNumber = "233011001", Bonus = 3 });
+        await _db.Exams.Where(e => e.Id == _examId).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExamStatus.Tamamlandi));
+        await _db.SaveChangesAsync();
+
+        // Soru sayısı / puanları ve sınıf listesi kilitli
+        Assert.False((await _service.SaveQuestionsAsync(_examId, 100, [25, 25, 25, 25], _ownerId, Role)).Ok);
+        Assert.False((await _service.SaveQuestionsAsync(_examId, 100, [30, 10, 20, 20, 20], _ownerId, Role)).Ok);
+        Assert.Equal(5, await _db.ExamQuestions.CountAsync(q => q.ExamId == _examId));
+        var list = Workbook("liste.xlsx", ws => { ws.Cell(1, 1).Value = "OGRENCINO"; ws.Cell(1, 2).Value = "ADSOYAD"; ws.Cell(2, 1).Value = "233011009"; ws.Cell(2, 2).Value = "Yeni"; });
+        Assert.Equal(ExamFileStatus.Invalid, (await _service.UploadClassListAsync(_examId, [list], _ownerId, Role)).Status);
+
+        // Öğrenci puanı değiştirilebilir; bonus korunur
+        var grades = SampleGrades();
+        grades[0] = Row("233011001", 20, 20, 20, 20, 0);
+        Assert.True((await _service.SaveGradesAsync(_examId, grades, _ownerId, Role)).Ok);
+        var scoring = new ScoringService(_db, _exams);
+        var row = (await scoring.GetScoresAsync(_examId, _ownerId, Role)).Rows.Single(r => r.StudentNumber == "233011001");
+        Assert.Equal(80m, row.RawScore);
+        Assert.Equal(83m, row.AdjustedScore);
+    }
 }

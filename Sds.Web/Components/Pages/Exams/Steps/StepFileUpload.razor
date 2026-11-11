@@ -37,7 +37,21 @@ else if (_summary.HasFiles && !_replacing)
             </ul>
         </MudAlert>
     }
-    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Dosyaları Değiştir</MudButton>
+    @if (ReadOnly)
+    {
+        @* Düzenleme modu: dosyalar salt okunur (sunucu da tamamlanmış sınavda yüklemeyi reddeder) *@
+        <MudPaper Outlined="true" Class="pa-3 mb-3">
+            <MudText Typo="Typo.body2"><b>Optik dosyası:</b> @(_summary.OptikFileName ?? "(dosya adı kayıtlı değil)")</MudText>
+            <MudText Typo="Typo.body2"><b>Sınıf listesi:</b> @(_summary.ClassListFileNames ?? "(dosya adı kayıtlı değil)")</MudText>
+        </MudPaper>
+        <MudAlert Severity="Severity.Info" Dense="true" Icon="@Icons.Material.Filled.Lock">
+            Dosyaları değiştirmek için sınavı silip yeniden girin.
+        </MudAlert>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Dosyaları Değiştir</MudButton>
+    }
 }
 else
 {
@@ -96,6 +110,10 @@ else
 
     [Parameter]
     public EventCallback OnFilesChanged { get; set; }
+
+    /// <summary>Düzenleme modu (tamamlanmış sınav): dosya adları gösterilir, değiştirilemez.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -173,7 +191,7 @@ else
             return;
         }
 
-        _summary = new ExamFileSummary(ExamFileStatus.Ok, _result.OptikRecordCount, _result.KeyLineCount, _result.StudentCount);
+        _summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
         _replacing = false;
         Snackbar.Add("Dosyalar yüklendi", Severity.Success);
         await OnFilesChanged.InvokeAsync();

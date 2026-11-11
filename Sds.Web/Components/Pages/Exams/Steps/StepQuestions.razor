@@ -16,15 +16,15 @@ else
     <MudGrid Class="mb-2">
         <MudItem xs="12" sm="4">
             <MudNumericField T="int" Value="_count" ValueChanged="OnCountChanged" Label="Soru Sayısı"
-                             Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" />
+                             Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
         <MudItem xs="12" sm="4">
             <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan"
-                             Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" />
+                             Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
         <MudItem xs="12" sm="4" Class="d-flex align-center">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
-                       OnClick="Distribute">Eşit Dağıt</MudButton>
+                       OnClick="Distribute" Disabled="Locked">Eşit Dağıt</MudButton>
         </MudItem>
     </MudGrid>
 
@@ -35,7 +35,7 @@ else
             var index = i;
             <MudNumericField T="decimal" Value="_points[index]" ValueChanged="v => _points[index] = v"
                              Label="@($"S{index + 1}")" Min="0" Format="0.##" Variant="Variant.Outlined"
-                             Margin="Margin.Dense" Style="width: 7rem;" />
+                             Margin="Margin.Dense" Style="width: 7rem;" Disabled="Locked" />
         }
     </div>
 
@@ -57,8 +57,15 @@ else
         </MudAlert>
     }
 
+    @if (Locked)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.Lock">
+            Sınav tamamlandı: soru sayısı ve soru puanları kilitli. Öğrenci puanlarını Not Girişi adımında değiştirebilirsiniz.
+        </MudAlert>
+    }
+
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !TotalOk)" OnClick="SaveAsync">Kaydet</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !TotalOk || Locked)" OnClick="SaveAsync">Kaydet</MudButton>
         @if (_state.QuestionsSaved && !Dirty)
         {
             <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Kaydedildi ✓</MudChip>
@@ -79,6 +86,10 @@ else
     /// <summary>Soru ayarları kaydedildi (true) / kaydedilmedi (false).</summary>
     [Parameter]
     public EventCallback<bool> OnSavedChanged { get; set; }
+
+    /// <summary>Düzenleme modu: soru sayısı ve puanları kilitli (sunucu da reddeder).</summary>
+    [Parameter]
+    public bool Locked { get; set; }
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;

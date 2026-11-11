@@ -17,6 +17,8 @@ public class OpenEndedState
     public bool QuestionsSaved { get; init; }
     /// <summary>Notlar kaydedilmiş mi (Adım 3 hazır).</summary>
     public bool HasScores { get; init; }
+    /// <summary>Yüklenen sınıf listelerinin adları (eski kayıtlarda null).</summary>
+    public string? ClassListFileNames { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 

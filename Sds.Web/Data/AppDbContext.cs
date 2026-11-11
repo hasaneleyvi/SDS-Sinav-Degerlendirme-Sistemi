@@ -68,6 +68,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.ExamType).HasConversion<string>();
             e.Property(x => x.Format).HasConversion<string>();
             e.Property(x => x.Status).HasConversion<string>();
+            e.Property(x => x.OptikFileName).HasMaxLength(260);
+            e.Property(x => x.ClassListFileNames).HasMaxLength(2000);
             e.HasOne(x => x.Course)
                 .WithMany()
                 .HasForeignKey(x => x.CourseId)

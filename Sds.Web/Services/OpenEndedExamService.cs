@@ -125,6 +125,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             MaxScore = exam.MaxScore,
             Questions = questions,
             QuestionsSaved = questions.Count > 0 && questions.Count == exam.QuestionCount,
+            ClassListFileNames = exam.ClassListFileNames,
             HasScores = await db.ExamScores.AnyAsync(s => s.ExamId == examId)
         };
     }
@@ -134,6 +135,9 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var (status, exam) = await AccessAsync(examId, userId, role);
         if (exam is null)
             return new ExamFileUploadResult { Status = status };
+        // Düzenleme modu: tamamlanmış sınavın sınıf listesi değiştirilemez
+        if (exam.Status == ExamStatus.Tamamlandi)
+            return new ExamFileUploadResult { Status = ExamFileStatus.Invalid, Errors = [ExamService.LockedMessage] };
 
         var errors = new List<string>();
         if (classLists.Count == 0)
@@ -171,6 +175,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         }));
         var tracked = await db.Exams.FirstAsync(e => e.Id == examId);
         tracked.CurrentStep = Math.Min(tracked.CurrentStep, 3);
+        tracked.ClassListFileNames = ExamFileService.JoinFileNames(classLists);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
@@ -200,6 +205,9 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             || exam.MaxScore != maxScore;
         if (!changed && exam.QuestionCount == rounded.Count)
             return new OpenEndedResult { Status = ExamFileStatus.Ok };
+        // Düzenleme modu: soru sayısı ve soru puanları kilitli (sadece öğrenci puanları değişir)
+        if (exam.Status == ExamStatus.Tamamlandi)
+            return Fail(ExamFileStatus.Invalid, "Sınav tamamlandı; soru sayısı ve soru puanları değiştirilemez.");
 
         var n = rounded.Count;
         await using var tx = await db.Database.BeginTransactionAsync();

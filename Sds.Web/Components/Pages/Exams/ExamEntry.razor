@@ -6,6 +6,9 @@
 @inject IAnswerKeyService AnswerKeys
 @inject IScoringService Scoring
 @inject IOpenEndedExamService OpenEnded
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 <PageTitle>Sınav Girişi - SDS</PageTitle>
 
@@ -35,6 +38,15 @@ else
         @ExamLabels.ExamTypeName(exam.ExamType) · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
     </MudText>
 
+    @if (EditMode)
+    {
+        @* Tamamlanmış sınav = düzenleme modu: kilitler sunucuda da uygulanır (servisler Tamamlandı durumunu kontrol eder) *@
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Filled.EditNote">
+            <b>Düzenleme modu.</b> Dosyalar ve soru yapısı kilitli. Cevaplar, iptaller, eşleştirme, notlar ve öğrenme çıktıları
+            değiştirilebilir; kayıttan sonra puanlar yeniden hesaplanır, bonus/manuel puan/proje notu korunur.
+        </MudAlert>
+    }
+
     @* Çoktan seçmeli ve açık uçlu aynı sihirbazı kullanır; Adım 1-3 biçime göre farklı, Adım 4-5 ortak bileşen *@
     @* NonLinear: ulaşılmış adımların başlığına tıklanarak geri dönülebilir; ulaşılmamış adımlar Disabled *@
     <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" NonLinear="true" Class="mb-4">
@@ -42,21 +54,21 @@ else
             <MudStep Title="@steps[0]" Completed="_filesReady">
                 @if (_openEnded)
                 {
-                    <StepClassList ExamId="ExamId" OnListChanged="OnClassListChanged" />
+                    <StepClassList ExamId="ExamId" ReadOnly="EditMode" OnListChanged="OnClassListChanged" />
                 }
                 else
                 {
-                    <StepFileUpload ExamId="ExamId" OnFilesChanged="OnFilesChanged" />
+                    <StepFileUpload ExamId="ExamId" ReadOnly="EditMode" OnFilesChanged="OnFilesChanged" />
                 }
             </MudStep>
             <MudStep Title="@steps[1]" Completed="_keyReady" Disabled="@(ReachableIndex < 1)">
                 @if (_openEnded)
                 {
-                    <StepQuestions ExamId="ExamId" OnSavedChanged="OnQuestionsSavedAsync" />
+                    <StepQuestions ExamId="ExamId" Locked="EditMode" OnSavedChanged="OnQuestionsSavedAsync" />
                 }
                 else
                 {
-                    <StepAnswerKey ExamId="ExamId" OnKeyReadyChanged="OnKeyReadyChanged" />
+                    <StepAnswerKey ExamId="ExamId" EditMode="EditMode" OnKeyReadyChanged="OnKeyReadyChanged" />
                 }
             </MudStep>
             <MudStep Title="@steps[2]" Completed="_scored" Disabled="@(ReachableIndex < 2)">
@@ -72,6 +84,12 @@ else
             @* Adım 4'ün ayrı bir "bitti" koşulu yok: puanlar varken Adım 5'e geçildiyse geçilmiş sayılır (✓) *@
             <MudStep Title="@steps[3]" Completed="@(_scored && _reachedIndex >= 4)" Disabled="@(ReachableIndex < 3)">
                 <StepGrades ExamId="ExamId" OpenEnded="_openEnded" />
+                <MudDivider Class="my-6" />
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever"
+                               OnClick="DeleteExamAsync">Sınavı Sil</MudButton>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Sınav ve tüm verileri kalıcı olarak silinir (şifre gerekir).</MudText>
+                </MudStack>
             </MudStep>
             <MudStep Title="@steps[4]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < 4)">
                 <StepOutcomes ExamId="ExamId" CourseId="course.Id" />
@@ -88,6 +106,13 @@ else
 @code {
     [Parameter]
     public int ExamId { get; set; }
+
+    /// <summary>?duzenle=1: ders sayfasındaki "Sınavı Düzenle" ile açıldı → doğrudan Adım 4.</summary>
+    [SupplyParameterFromQuery(Name = "duzenle")]
+    public int? EditRequested { get; set; }
+
+    // Tamamlanmış sınav her zaman düzenleme modunda açılır (Görüntüle veya Sınavı Düzenle)
+    private bool EditMode => _result?.Exam?.Status == ExamStatus.Tamamlandi;
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -164,8 +189,32 @@ else
             _activeIndex = ReachableIndex;
         }
 
+        // "Sınavı Düzenle": tamamlanmış sınav Adım 4'ten (Not Düzenleme) açılır; stepper'dan diğer adımlara gidilebilir
+        if (EditRequested == 1 && result.Exam?.Status == ExamStatus.Tamamlandi && ReachableIndex >= 3)
+            _activeIndex = 3;
+
         // Sihirbaz, tüm veriler hazır olunca ilk kez çizilsin (aksi halde önce Adım 1 ile çizilir)
         _result = result;
+    }
+
+    private async Task DeleteExamAsync()
+    {
+        if (_result is not { Exam: { } exam, Course: { } course })
+            return;
+        var parameters = new DialogParameters<DeleteExamDialog>
+        {
+            { x => x.ExamId, exam.Id },
+            { x => x.ExamTitle, ExamLabels.ExamTypeName(exam.ExamType) }
+        };
+        var dialog = await DialogService.ShowAsync<DeleteExamDialog>("Sınavı Sil", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled)
+            return;
+
+        // Silindi: ders sayfasına dön (Snackbar sayfa geçişinden sonra da görünür)
+        Snackbar.Add("Sınav silindi.", Severity.Success);
+        Navigation.NavigateTo($"/dersler/{course.Id}");
     }
 
     private static bool IsKeyComplete(AnswerKeyState key) =>

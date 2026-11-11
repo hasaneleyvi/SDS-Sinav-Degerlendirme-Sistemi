@@ -21,6 +21,9 @@ public class ExamFileService(
             return Fail(MapStatus(access.Status));
         if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
             return Fail(ExamFileStatus.Invalid, "Dosya yükleme sadece çoktan seçmeli sınavlar içindir.");
+        // Düzenleme modu: tamamlanmış sınavın dosyaları değiştirilemez (puanlar ve eşleşmeler silinirdi)
+        if (access.Exam.Status == ExamStatus.Tamamlandi)
+            return Fail(ExamFileStatus.Invalid, ExamService.LockedMessage);
 
         var errors = new List<string>();
         if (!HasExtension(optik.FileName, ".txt"))
@@ -102,6 +105,8 @@ public class ExamFileService(
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         exam.KeyBookletsSaved = string.Empty;
         exam.QuestionCount = answerLength;
+        exam.OptikFileName = optik.FileName;
+        exam.ClassListFileNames = JoinFileNames(classLists);
         if (exam.CurrentStep > 1) exam.CurrentStep = 1;
 
         await db.SaveChangesAsync();
@@ -126,7 +131,19 @@ public class ExamFileService(
         var keyLines = await db.OptikRecords.CountAsync(r => r.ExamId == examId && r.IsKeyLine);
         var records = await db.OptikRecords.CountAsync(r => r.ExamId == examId && !r.IsKeyLine);
         var students = await db.ClassListEntries.CountAsync(c => c.ExamId == examId);
-        return new ExamFileSummary(ExamFileStatus.Ok, records, keyLines, students);
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        return new ExamFileSummary(ExamFileStatus.Ok, records, keyLines, students)
+        {
+            OptikFileName = exam.OptikFileName,
+            ClassListFileNames = exam.ClassListFileNames
+        };
+    }
+
+    /// <summary>Dosya adlarını virgülle birleştirir (sütun sınırı 2000 karakter).</summary>
+    internal static string JoinFileNames(IEnumerable<ExamUploadFile> files)
+    {
+        var joined = string.Join(", ", files.Select(f => Path.GetFileName(f.FileName)));
+        return joined.Length <= 2000 ? joined : joined[..2000];
     }
 
     /// <summary>Optik form ayarından soru sayısı (cevap alanı - varsa kitapçık karakteri).</summary>

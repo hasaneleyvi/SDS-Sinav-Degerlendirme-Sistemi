@@ -43,7 +43,14 @@ else
         </MudItem>
     </MudGrid>
 
-    @if (settingsLocked)
+    @if (EditMode)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2 d-block">
+            Sınav tamamlandı: soru sayısı ve kitapçık sayısı kilitli. Cevapları "Düzenle" ile, iptalleri "İptal" kutularıyla
+            değiştirebilirsiniz; kayıttan sonra puanlar yeniden hesaplanır (bonus, manuel puan ve proje notu korunur).
+        </MudText>
+    }
+    else if (settingsLocked)
     {
         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">
             Kaydedilmiş kitapçık olduğu için ayarlar kilitli. Değiştirmek için "Sıfırla" kullanın.
@@ -217,7 +224,11 @@ else
         </MudAlert>
     }
 
-    <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ResetAsync" Disabled="_busy">Sıfırla</MudButton>
+    @* Düzenleme modunda Sıfırla yok: tüm anahtar silinirse puanlar da silinirdi (sunucu da reddeder) *@
+    @if (!EditMode)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ResetAsync" Disabled="_busy">Sıfırla</MudButton>
+    }
 }
 
 @code {
@@ -243,6 +254,10 @@ else
     /// <summary>Tüm kitapçıklar kaydedildi mi (true) / değil (false).</summary>
     [Parameter]
     public EventCallback<bool> OnKeyReadyChanged { get; set; }
+
+    /// <summary>Düzenleme modu (tamamlanmış sınav): ayarlar kilitli, Sıfırla yok.</summary>
+    [Parameter]
+    public bool EditMode { get; set; }
 
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
@@ -400,8 +415,35 @@ else
             return;
         }
 
-        Snackbar.Add($"Kitapçık {letter} kaydedildi", Severity.Success);
+        Snackbar.Add(result.Rescored
+            ? $"Kitapçık {letter} kaydedildi; puanlar yeniden hesaplandı."
+            : $"Kitapçık {letter} kaydedildi", Severity.Success);
+
+        // Ekran sunucudan yeniden yüklenir. Diğer kitapçıklardaki (veya bu kitapçıktaki) kaydedilmemiş
+        // İptal işaretleri ve yöntem seçimi kaybolmasın diye önce saklanır, sonra geri yazılır.
+        var pendingCancels = _cancelDirty
+            ? _booklets.ToDictionary(b => b.Key, b => (bool[])b.Value.Cancelled.Clone())
+            : null;
+        var pendingMethod = _cancelMethod;
+        // Düzenle ile açık olan diğer kitapçıklar açık kalsın (girilen ama kaydedilmemiş cevaplarıyla)
+        var openOthers = _booklets
+            .Where(b => b.Key != letter && !b.Value.Locked && _state!.SavedBooklets.Contains(b.Key))
+            .ToDictionary(b => b.Key, b => b.Value);
+
         await LoadAsync();
+
+        foreach (var (key, openEdit) in openOthers)
+            _booklets[key] = openEdit;
+        if (pendingCancels is not null)
+        {
+            foreach (var (key, cancelled) in pendingCancels)
+            {
+                if (_booklets.TryGetValue(key, out var target) && target.Cancelled.Length == cancelled.Length)
+                    target.Cancelled = cancelled;
+            }
+            _cancelMethod = pendingMethod;
+            _cancelDirty = true;
+        }
     }
 
     // ----- İptal edilen sorular -----

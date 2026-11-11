@@ -29,6 +29,10 @@ public class ExamFileUploadResult
 public record ExamFileSummary(ExamFileStatus Status, int OptikRecordCount, int KeyLineCount, int StudentCount)
 {
     public bool HasFiles => OptikRecordCount > 0 && StudentCount > 0;
+    /// <summary>Yüklenen optik dosyasının adı (eski kayıtlarda null).</summary>
+    public string? OptikFileName { get; init; }
+    /// <summary>Yüklenen sınıf listelerinin adları (eski kayıtlarda null).</summary>
+    public string? ClassListFileNames { get; init; }
 }
 
 public interface IExamFileService

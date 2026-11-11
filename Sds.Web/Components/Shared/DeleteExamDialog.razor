@@ -1,0 +1,74 @@
+@* Sınavı şifreyle silme. Şifre ve yetki sunucuda (ExamService.DeleteExamAsync) kontrol edilir;
+   dialog sadece başarılı silmede DialogResult.Ok döner. *@
+@inject IExamService Exams
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Sınavı Sil · @ExamTitle</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">
+            Bu sınavın tüm verileri — puanlar, eşleştirmeler, öğrenme çıktısı ilişkileri — kalıcı olarak silinecek.
+        </MudAlert>
+        <MudText Typo="Typo.body2" Class="mb-2">Onaylamak için şifrenizi girin:</MudText>
+        <MudTextField T="string" @bind-Value="_password" Label="Şifre" InputType="InputType.Password"
+                      Variant="Variant.Outlined" Immediate="true" AutoFocus="true"
+                      Error="@(_error is not null)" ErrorText="@_error" OnKeyDown="OnKeyDownAsync" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever"
+                   Disabled="@(_busy || string.IsNullOrEmpty(_password))" OnClick="DeleteAsync">Sınavı Sil</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [Parameter]
+    public string ExamTitle { get; set; } = string.Empty;
+
+    private string _password = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrEmpty(_password))
+            await DeleteAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        var user = (await AuthState).User;
+        var status = await Exams.DeleteExamAsync(ExamId, _password, user.GetUserId(), user.GetRole());
+        _busy = false;
+
+        switch (status)
+        {
+            case DeleteExamStatus.Deleted:
+                MudDialog.Close(DialogResult.Ok(true));
+                break;
+            case DeleteExamStatus.WrongPassword:
+                _error = "Şifre hatalı.";
+                _password = string.Empty;
+                break;
+            case DeleteExamStatus.NotFound:
+                _error = "Sınav bulunamadı (başka bir oturumda silinmiş olabilir).";
+                break;
+            default:
+                _error = "Bu sınavı silme yetkiniz yok.";
+                break;
+        }
+    }
+}

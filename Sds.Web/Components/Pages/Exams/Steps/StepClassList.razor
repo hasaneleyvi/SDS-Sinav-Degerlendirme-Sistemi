@@ -31,7 +31,20 @@ else if (_studentCount > 0 && !_replacing)
             </ul>
         </MudAlert>
     }
-    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Listeyi Değiştir</MudButton>
+    @if (ReadOnly)
+    {
+        @* Düzenleme modu: liste salt okunur (sunucu da tamamlanmış sınavda yüklemeyi reddeder) *@
+        <MudPaper Outlined="true" Class="pa-3 mb-3">
+            <MudText Typo="Typo.body2"><b>Sınıf listesi:</b> @(_fileNames ?? "(dosya adı kayıtlı değil)")</MudText>
+        </MudPaper>
+        <MudAlert Severity="Severity.Info" Dense="true" Icon="@Icons.Material.Filled.Lock">
+            Dosyaları değiştirmek için sınavı silip yeniden girin.
+        </MudAlert>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="StartReplace">Listeyi Değiştir</MudButton>
+    }
 }
 else
 {
@@ -80,6 +93,12 @@ else
     [Parameter]
     public EventCallback OnListChanged { get; set; }
 
+    /// <summary>Düzenleme modu (tamamlanmış sınav): dosya adları gösterilir, değiştirilemez.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private string? _fileNames;
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -95,6 +114,7 @@ else
         var user = (await AuthState).User;
         var state = await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
         _studentCount = state.StudentCount;
+        _fileNames = state.ClassListFileNames;
     }
 
     private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
@@ -146,6 +166,7 @@ else
         }
 
         _studentCount = result.StudentCount;
+        _fileNames = string.Join(", ", _lists.Select(f => f.Name));
         _warnings = result.Warnings;
         _replacing = false;
         Snackbar.Add("Sınıf listesi yüklendi", Severity.Success);

@@ -4,6 +4,7 @@
 @inject IExamService Exams
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
+@inject ISnackbar Snackbar
 
 <PageTitle>Ders - SDS</PageTitle>
 
@@ -64,8 +65,14 @@ else
                                         {
                                             <MudMenuItem Disabled="true">Yeni Sınav Girişi</MudMenuItem>
                                         }
-                                        <MudMenuItem Disabled="true">Sınavı Düzenle (Yakında)</MudMenuItem>
+                                        @* Düzenleme sadece tamamlanmış sınavda; sihirbaz Adım 4'ten açılır *@
+                                        <MudMenuItem Disabled="@(exam.Status != ExamStatus.Tamamlandi)"
+                                                     Href="@(exam.Status == ExamStatus.Tamamlandi ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
                                         <MudMenuItem Disabled="true">Analiz (Yakında)</MudMenuItem>
+                                        <MudDivider />
+                                        <MudMenuItem OnClick="@(() => DeleteExamAsync(exam))">
+                                            <MudText Color="Color.Error" Typo="Typo.body2">Sınavı Sil</MudText>
+                                        </MudMenuItem>
                                     </MudMenu>
                                 }
                             </CardHeaderActions>
@@ -183,6 +190,27 @@ else
         _result = await CourseService.GetCourseForUserAsync(Id, user.GetUserId(), user.GetRole());
         if (_result.Status == CourseAccessStatus.Allowed)
             _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
+    }
+
+    private async Task DeleteExamAsync(ExamInfo exam)
+    {
+        _errorMessage = null;
+        // Şifre ve yetki dialogun çağırdığı servis tarafından sunucuda kontrol edilir
+        var parameters = new DialogParameters<DeleteExamDialog>
+        {
+            { x => x.ExamId, exam.Id },
+            { x => x.ExamTitle, ExamLabels.ExamTypeName(exam.ExamType) }
+        };
+        var dialog = await DialogService.ShowAsync<DeleteExamDialog>("Sınavı Sil", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled)
+            return;
+
+        Snackbar.Add("Sınav silindi.", Severity.Success);
+        // Kart "Henüz sınav girilmedi" olur; "Yeni Sınav Girişi" tekrar kullanılabilir
+        var user = (await AuthState).User;
+        _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
     }
 
     private async Task StartNewExamAsync(ExamType type)

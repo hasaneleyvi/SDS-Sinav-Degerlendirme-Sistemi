@@ -27,6 +27,8 @@ public class SaveBookletResult
 {
     public ExamFileStatus Status { get; init; }
     public List<string> Errors { get; init; } = [];
+    /// <summary>Tamamlanmış sınavda puanlar yeni anahtarla yeniden hesaplandı.</summary>
+    public bool Rescored { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 

@@ -4,8 +4,11 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnswerKeyService
+public class AnswerKeyService(AppDbContext db, IExamService examService, IScoringService? scoring = null) : IAnswerKeyService
 {
+    // Testlerde verilmezse aynı veritabanıyla oluşturulur
+    private readonly IScoringService _scoring = scoring ?? new ScoringService(db, examService);
+
     public const int MaxBooklets = 4;
     private const string Choices = "ABCDE";
 
@@ -99,8 +102,11 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId && k.Booklet == booklet).ExecuteDeleteAsync();
-        // Anahtar değişti: puanlar geçersiz (eşleşmeler kalır)
-        await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
+        // Anahtar değişti: puanlar geçersiz (eşleşmeler kalır). Tamamlanmış sınavda (düzenleme modu)
+        // puanlar silinmez, kayıttan sonra yeniden hesaplanır.
+        var completed = exam.Status == ExamStatus.Tamamlandi;
+        if (!completed)
+            await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
         for (var i = 0; i < questionCount; i++)
         {
             db.AnswerKeyItems.Add(new AnswerKeyItem
@@ -123,6 +129,16 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+
+        // Düzenleme modu: yeni anahtarla yeniden puanla. ScoreAdjustment ayrı tabloda olduğu için
+        // bonus, manuel puan ve proje notu korunur (iptal edilen soruyla aynı mantık).
+        if (completed && await db.ExamScores.AnyAsync(s => s.ExamId == examId))
+        {
+            var rescore = await _scoring.ScoreExamAsync(examId, userId, role);
+            if (!rescore.Ok)
+                return new SaveBookletResult { Status = rescore.Status, Errors = rescore.Errors };
+            return new SaveBookletResult { Status = ExamFileStatus.Ok, Rescored = true };
+        }
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 
@@ -133,6 +149,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
 
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        if (exam.Status == ExamStatus.Tamamlandi)
+            return Invalid("Sınav tamamlandı; soru sayısı ve kitapçık sayısı değiştirilemez.");
         if (SplitSaved(exam.KeyBookletsSaved).Count > 0)
             return Invalid("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
         if (settings.MaxScore <= 0 || settings.BookletCount is < 1 or > MaxBooklets)
@@ -151,6 +169,9 @@ public class AnswerKeyService(AppDbContext db, IExamService examService) : IAnsw
         var access = await examService.GetExamForUserAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
+        // Düzenleme modu: anahtar tamamen silinemez (puanlar kaybolurdu); cevaplar Düzenle ile değiştirilir
+        if (access.Exam!.Status == ExamStatus.Tamamlandi)
+            return Invalid("Sınav tamamlandı; cevap anahtarı sıfırlanamaz. Cevapları kitapçıktaki Düzenle ile değiştirin.");
 
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();

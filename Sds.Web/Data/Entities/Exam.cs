@@ -51,4 +51,8 @@ public class Exam
     public int? ExamWeightPercent { get; set; }
     /// <summary>Proje notu yüklendiyse projenin yüzdesi (örn. 20); proje yoksa null.</summary>
     public int? ProjectWeightPercent { get; set; }
+    /// <summary>Yüklenen optik dosyasının adı (düzenleme modunda Adım 1'de gösterilir).</summary>
+    public string? OptikFileName { get; set; }
+    /// <summary>Yüklenen sınıf listesi dosyalarının adları, örn. "liste1.xlsx, liste2.xlsx".</summary>
+    public string? ClassListFileNames { get; set; }
 }

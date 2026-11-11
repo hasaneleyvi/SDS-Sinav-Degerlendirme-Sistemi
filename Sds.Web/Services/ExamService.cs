@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Sds.Web.Data;
 using Sds.Web.Data.Entities;
@@ -71,6 +72,42 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         await db.SaveChangesAsync();
         return true;
     }
+
+    public async Task<DeleteExamStatus> DeleteExamAsync(int examId, string password, int userId, UserRole role)
+    {
+        // 1) Yetki: sadece dersin eğitmeni veya bölüm başkanı (şifreye bakmadan önce)
+        var access = await GetExamForUserAsync(examId, userId, role);
+        if (access.Status == CourseAccessStatus.NotFound)
+            return DeleteExamStatus.NotFound;
+        if (access.Status != CourseAccessStatus.Allowed)
+            return DeleteExamStatus.Forbidden;
+
+        // 2) Şifre: giriş yapmış kullanıcının kayıtlı şifresiyle karşılaştırılır
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null || string.IsNullOrEmpty(password)
+            || new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
+            return DeleteExamStatus.WrongPassword;
+
+        // 3) Bağlı kayıtlar tek işlemde silinir (hepsi ya da hiçbiri). LearningOutcome ders seviyesinde
+        //    olduğu için kalır; sadece bu sınavın OutcomeQuestion ilişkileri silinir.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.OutcomeQuestions.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.BookletQuestionMaps.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.ScoreAdjustments.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.ExamScores.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.QuestionScores.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.ExamQuestions.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.StudentMatches.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.AnswerKeyItems.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.OptikRecords.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.ClassListEntries.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.Exams.Where(x => x.Id == examId).ExecuteDeleteAsync();
+        await tx.CommitAsync();
+        return DeleteExamStatus.Deleted;
+    }
+
+    /// <summary>Tamamlanmış sınav düzenleme modundadır: dosyalar ve soru yapısı kilitlidir.</summary>
+    public const string LockedMessage = "Sınav tamamlandı; dosyalar ve soru yapısı değiştirilemez. Dosyaları değiştirmek için sınavı silip yeniden girin.";
 
     private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep);
 }

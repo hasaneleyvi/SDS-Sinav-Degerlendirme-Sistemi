@@ -86,12 +86,15 @@ else
                         {
                             var index = q;
                             var max = _state.Questions[index].MaxPoints;
-                            <td style="min-width: 5.5rem; padding: 2px 4px;">
+                            var invalid = !row.Absent && !OpenEndedExamService.IsCellValid(row.Points[index], max);
+                            @* Kırmızı görünüm kendi CSS sınıfımızla (app.css: .sds-cell-invalid). MudBlazor'un Error
+                               parametresi, alanın kendi doğrulaması değer değişince onu sıfırladığı için güvenilir değildi. *@
+                            <td class="@(invalid ? "sds-cell-invalid" : null)" style="min-width: 5.5rem; padding: 2px 4px;"
+                                title="@(invalid ? $"En fazla {ExamLabels.Points(max)} puan girilebilir" : null)">
                                 @* Min/Max verilmez: sınır dışı değer kırpılmasın, kırmızı görünsün *@
                                 <MudNumericField T="decimal?" Value="row.Points[index]" ValueChanged="v => SetCell(row, index, v)"
                                                  Disabled="row.Absent" HideSpinButtons="true" Format="0.##"
-                                                 Error="@(!row.Absent && !OpenEndedExamService.IsCellValid(row.Points[index], max))"
-                                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                                 Error="invalid" Variant="Variant.Outlined" Margin="Margin.Dense" />
                             </td>
                         }
                         <td style="text-align: right;"><b>@(row.Absent || row.Points.All(p => p is null) ? "-" : ExamLabels.Points(OpenEndedExamService.RawScore(row.Points)))</b></td>

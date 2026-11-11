@@ -135,3 +135,18 @@ h1:focus {
     .sds-full-height > .mud-card-content {
         flex-grow: 1;
     }
+
+/* Açık uçlu not girişi: soru puanını aşan / negatif hücre (Error parametresinden bağımsız, her zaman kırmızı) */
+.sds-cell-invalid {
+    background-color: rgba(244, 67, 54, 0.12);
+}
+
+    .sds-cell-invalid .mud-input-outlined-border {
+        border-color: var(--mud-palette-error) !important;
+        border-width: 2px !important;
+    }
+
+    .sds-cell-invalid input {
+        color: var(--mud-palette-error) !important;
+        font-weight: 600;
+    }
