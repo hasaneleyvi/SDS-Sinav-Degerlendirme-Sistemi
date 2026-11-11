@@ -73,10 +73,65 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     }
 
     /// <summary>
+    /// Öğrencinin bir A sorusundaki sonucu (TEK KURAL): A sorusunun öğrencinin kendi kitapçığındaki
+    /// karşılığı bulunur ve öğrencinin KENDİ kitapçığının cevap anahtarıyla kontrol edilir
+    /// (doğru/boş kuralı ScoringService.Score ile aynı). Çıktı başarısı ve analiz raporundaki soru
+    /// başarısı bunu kullanır; böylece ikisi asla çelişmez. Kitapçık/karşılık bulunamazsa null.
+    /// </summary>
+    public static AQuestionResult? ResultForAQuestion(
+        StudentAnswers student, int aQuestionNo,
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
+        IReadOnlyDictionary<string, Dictionary<int, int>> map)
+    {
+        var booklet = (student.Booklet ?? string.Empty).Trim().ToUpperInvariant();
+        if (!keys.TryGetValue(booklet, out var key) || FromAQuestionNo(map, booklet, aQuestionNo) is not int questionNo)
+            return null;
+        var question = key.FirstOrDefault(q => q.QuestionNo == questionNo);
+        if (question is null)
+            return null;
+
+        var mark = ScoringService.AnswerAt(student.Answers, questionNo);
+        var status = question.IsCancelled ? AnswerStatus.Cancelled
+            : mark is null ? AnswerStatus.Blank
+            : question.CorrectAnswers.Contains(mark.Value) ? AnswerStatus.Correct
+            : AnswerStatus.Wrong;
+        return new AQuestionResult(question, mark, status);
+    }
+
+    /// <summary>
+    /// Kayıtlı kitapçık eşleştirmesi cevap anahtarıyla uyuşuyor mu? A sorusu ile karşılığının doğru
+    /// cevabı farklıysa eşleştirme büyük ihtimalle yanlış girilmiştir (örn. "A1 (A) ↔ B8 (E)").
+    /// Şıklar da karıştırılmış olabileceği için kayıt engellenmez, sadece uyarı verilir.
+    /// </summary>
+    public static List<string> FindKeyConflicts(
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
+        IReadOnlyDictionary<string, Dictionary<int, int>> map)
+    {
+        var conflicts = new List<string>();
+        if (!keys.TryGetValue("A", out var keyA))
+            return conflicts;
+        var aByNo = keyA.ToDictionary(q => q.QuestionNo);
+        foreach (var (booklet, questions) in map.OrderBy(m => m.Key))
+        {
+            if (!keys.TryGetValue(booklet, out var key))
+                continue;
+            var byNo = key.ToDictionary(q => q.QuestionNo);
+            foreach (var (questionNo, a) in questions.OrderBy(q => q.Value))
+            {
+                if (!aByNo.TryGetValue(a, out var qa) || !byNo.TryGetValue(questionNo, out var qb))
+                    continue;
+                if (!string.Concat(qa.CorrectAnswers.Order()).Equals(string.Concat(qb.CorrectAnswers.Order()), StringComparison.Ordinal))
+                    conflicts.Add($"A{a} ({qa.CorrectAnswers}) ↔ {booklet}{questionNo} ({qb.CorrectAnswers})");
+            }
+        }
+        return conflicts;
+    }
+
+    /// <summary>
     /// Bir çıktının başarısı (veritabanı yok). aQuestions: çıktıya bağlı A soru numaraları.
-    /// Her öğrenci için bu soruların kendi kitapçığındaki karşılıkları bulunur; toplam puanın
-    /// en az %50'sini alan öğrenci başarılıdır. Kitapçığı çevrilemeyen öğrenci sayılmaz.
-    /// Doğru kuralı ScoringService ile aynıdır.
+    /// Her öğrenci için bu soruların kendi kitapçığındaki karşılıkları ResultForAQuestion ile
+    /// değerlendirilir; bu soruların toplam puanının en az %50'sini alan öğrenci başarılıdır.
+    /// İptal edilen sorular hesaba girmez; kitapçığı çevrilemeyen öğrenci sayılmaz.
     /// </summary>
     public static (int Successful, int Total) CalculateOutcomeSuccess(
         IReadOnlyCollection<int> aQuestions,
@@ -87,22 +142,15 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         int successful = 0, total = 0;
         foreach (var student in students)
         {
-            var booklet = (student.Booklet ?? string.Empty).Trim().ToUpperInvariant();
-            if (!keys.TryGetValue(booklet, out var key))
-                continue;
-            var byNo = key.ToDictionary(q => q.QuestionNo);
-
             decimal possible = 0, earned = 0;
-            foreach (var a in aQuestions)
+            foreach (var a in aQuestions.Distinct())
             {
                 // İptal edilen soru (öğrencinin kitapçığında) başarı hesabına girmez
-                if (FromAQuestionNo(map, booklet, a) is not int questionNo || !byNo.TryGetValue(questionNo, out var question)
-                    || question.IsCancelled)
+                if (ResultForAQuestion(student, a, keys, map) is not { } result || result.Status == AnswerStatus.Cancelled)
                     continue;
-                possible += question.Points;
-                var mark = ScoringService.AnswerAt(student.Answers, questionNo);
-                if (mark is not null && question.CorrectAnswers.Contains(mark.Value))
-                    earned += question.Points;
+                possible += result.Question.Points;
+                if (result.Status == AnswerStatus.Correct)
+                    earned += result.Question.Points;
             }
             if (possible <= 0)
                 continue;
@@ -165,8 +213,12 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var saved = exam.BookletCount > 1 && n > 0 && ValidateBookletMap(exam.BookletCount, n, rows).Count == 0;
 
         // Kayıtlı eşleştirme, Adım 2'deki iptallerle çelişiyorsa uyarı (A3 iptal ama karşılığı B5 değil)
+        var savedMap = saved ? await LoadMapAsync(db, examId) : [];
         var conflicts = saved
-            ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), await LoadMapAsync(db, examId))
+            ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), savedMap)
+            : [];
+        var keyConflicts = saved
+            ? FindKeyConflicts(AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync()), savedMap)
             : [];
         return new BookletMapState
         {
@@ -175,7 +227,8 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             QuestionCount = n,
             Saved = saved,
             Rows = rows,
-            CancelConflicts = conflicts
+            CancelConflicts = conflicts,
+            KeyConflicts = keyConflicts
         };
     }
 

@@ -68,7 +68,7 @@ public sealed class ExamReportTests : IDisposable
         Assert.Equal(50m, q4.BlankPercent);
 
         // Başarı: A1 %50 (en çok seçilen yanlış B), diğerleri buna göre
-        var success = ExamReportService.ToQuestionSuccess(merged);
+        var success = ExamReportService.CalculateQuestionSuccess(Keys(), Map, students, merged);
         Assert.Equal(50m, success[0].Rate);
         Assert.Equal('B', success[0].MostChosenWrong);
         Assert.Equal(100m, success[1].Rate);
@@ -94,7 +94,7 @@ public sealed class ExamReportTests : IDisposable
         // A2 iptal (karşılığı B4); iki öğrenci de A2'yi yanlış yaptı
         var students = new[] { new StudentAnswers("A", "ACCD"), new StudentAnswers("B", "CADA") };
         var merged = ExamReportService.AnalyzeMerged(Keys(cancelledA: 2, cancelledB: 4), Map, students);
-        var success = ExamReportService.ToQuestionSuccess(merged);
+        var success = ExamReportService.CalculateQuestionSuccess(Keys(cancelledA: 2, cancelledB: 4), Map, students, merged);
 
         var q2 = success.Single(q => q.QuestionNo == 2);
         Assert.True(q2.IsCancelled);

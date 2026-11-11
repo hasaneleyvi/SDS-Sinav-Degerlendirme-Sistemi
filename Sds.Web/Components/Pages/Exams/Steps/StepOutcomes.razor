@@ -36,6 +36,17 @@ else
                 }
             </MudAlert>
         }
+        @if (_map.KeyConflicts.Count > 0)
+        {
+            @* Eşleşen iki sorunun doğru cevabı farklı: eşleştirme büyük ihtimalle yanlış girildi *@
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                <div>
+                    <b>Eşleştirme cevap anahtarıyla uyuşmuyor</b> (@_map.KeyConflicts.Count soru): eşleşen soruların doğru cevapları farklı.
+                    Şıklar karıştırılmadıysa eşleştirmeyi kontrol edin; yanlış eşleştirme soru analizini ve çıktı başarısını bozar.
+                </div>
+                <div>@string.Join(" · ", _map.KeyConflicts.Take(8))@(_map.KeyConflicts.Count > 8 ? " …" : "")</div>
+            </MudAlert>
+        }
         <MudPaper Outlined="true" Class="pa-2 mb-2" Style="overflow-x: auto;">
             <MudSimpleTable Dense="true" Bordered="true" Elevation="0">
                 <thead>
@@ -120,9 +131,12 @@ else
                 <MudChip T="string" Color="Color.Primary" Size="Size.Small" Class="ml-0">ÖÇ@(outcome.Number)</MudChip>
                 @if (_editingOutcomeId == outcome.Id)
                 {
-                    <MudTextField T="string" @bind-Value="_editText" Variant="Variant.Outlined" Margin="Margin.Dense"
+                    @* Immediate: buton yazarken güncellenir; Enter = Kaydet *@
+                    <MudTextField T="string" @bind-Value="_editText" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                  OnKeyDown="@(e => OnEnterAsync(e, SaveEditAsync))"
                                   MaxLength="LearningOutcomeService.MaxTextLength" Class="flex-grow-1" />
-                    <MudButton Size="Size.Small" Color="Color.Primary" Disabled="_busy" OnClick="SaveEditAsync">Kaydet</MudButton>
+                    <MudButton Size="Size.Small" Color="Color.Primary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_editText))"
+                               OnClick="SaveEditAsync">Kaydet</MudButton>
                     <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => _editingOutcomeId = null">Vazgeç</MudButton>
                 }
                 else
@@ -140,8 +154,10 @@ else
             </div>
         }
         <div class="d-flex align-center gap-2 mt-2">
+            @* Immediate: buton yazarken hemen aktif olur (Tab gerekmez); Enter = Ekle *@
             <MudTextField T="string" @bind-Value="_newText" Placeholder="Öğrenme çıktısı metni" Variant="Variant.Outlined"
-                          Margin="Margin.Dense" MaxLength="LearningOutcomeService.MaxTextLength" Class="flex-grow-1" />
+                          Margin="Margin.Dense" Immediate="true" OnKeyDown="@(e => OnEnterAsync(e, AddOutcomeAsync))"
+                          MaxLength="LearningOutcomeService.MaxTextLength" Class="flex-grow-1" />
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                        Disabled="@(_busy || string.IsNullOrWhiteSpace(_newText))" OnClick="AddOutcomeAsync">Yeni Öğrenme Çıktısı Ekle</MudButton>
         </div>
@@ -316,8 +332,17 @@ else
 
     // ----- Bölüm B -----
 
+    // Enter tuşu: boş metin veya devam eden işlem varsa hiçbir şey yapmaz (çift kayıt olmaz)
+    private async Task OnEnterAsync(KeyboardEventArgs e, Func<Task> action)
+    {
+        if (e.Key is "Enter" or "NumpadEnter")
+            await action();
+    }
+
     private async Task AddOutcomeAsync()
     {
+        if (_busy || string.IsNullOrWhiteSpace(_newText))
+            return;
         _busy = true;
         var result = await Outcomes.AddOutcomeAsync(CourseId, _newText, _userId, _role);
         _busy = false;
@@ -335,7 +360,7 @@ else
 
     private async Task SaveEditAsync()
     {
-        if (_editingOutcomeId is not int id)
+        if (_editingOutcomeId is not int id || _busy || string.IsNullOrWhiteSpace(_editText))
             return;
         _busy = true;
         var result = await Outcomes.UpdateOutcomeAsync(id, _editText, _userId, _role);

@@ -64,12 +64,36 @@ public class ExamReportService(
         return QuestionAnalysisService.Analyze("A", keyA, answers);
     }
 
-    /// <summary>Soru bazlı başarı listesi (çoktan seçmeli); iptal edilen sorunun oranı yok.</summary>
-    public static List<QuestionSuccess> ToQuestionSuccess(BookletAnalysis analysis) =>
-        analysis.Questions
-            .Select(q => new QuestionSuccess(q.QuestionNo, q.IsCancelled ? null : q.CorrectRate, q.IsCancelled,
-                q.IsCancelled ? null : q.MostChosenWrong))
-            .ToList();
+    /// <summary>
+    /// Soru bazlı başarı (çoktan seçmeli, A numarasıyla). Doğru sayısı çıktı başarısıyla AYNI kuraldan
+    /// gelir (LearningOutcomeService.ResultForAQuestion: öğrencinin kendi kitapçığı ve kendi anahtarı).
+    /// Oran = doğru / değerlendirilen öğrenci. İptal edilen sorunun oranı yok.
+    /// En çok seçilen yanlış şık, A'ya göre birleştirilmiş şık dağılımından (merged) alınır.
+    /// </summary>
+    public static List<QuestionSuccess> CalculateQuestionSuccess(
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
+        IReadOnlyDictionary<string, Dictionary<int, int>> map,
+        IReadOnlyCollection<StudentAnswers> students,
+        BookletAnalysis merged)
+    {
+        var result = new List<QuestionSuccess>();
+        foreach (var q in merged.Questions)
+        {
+            if (q.IsCancelled)
+            {
+                result.Add(new QuestionSuccess(q.QuestionNo, null, true, null));
+                continue;
+            }
+            var answers = students
+                .Select(s => LearningOutcomeService.ResultForAQuestion(s, q.QuestionNo, keys, map))
+                .Where(r => r is not null && r.Status != AnswerStatus.Cancelled)
+                .ToList();
+            var correct = answers.Count(r => r!.Status == AnswerStatus.Correct);
+            var rate = answers.Count == 0 ? 0 : Math.Round(correct * 100m / answers.Count, 1, MidpointRounding.AwayFromZero);
+            result.Add(new QuestionSuccess(q.QuestionNo, rate, false, q.MostChosenWrong) { CorrectCount = correct });
+        }
+        return result;
+    }
 
     /// <summary>Şık dağılımı (A'ya göre birleştirilmiş); boş yüzdesi girenlere göre.</summary>
     public static List<OptionDistributionRow> ToOptionRows(BookletAnalysis analysis) =>
@@ -130,15 +154,18 @@ public class ExamReportService(
         List<QuestionSuccess> questions;
         List<OptionDistributionRow> options = [];
         List<int> cancelled = [];
+        List<string> mapWarnings = [];
         int questionCount;
 
         if (exam.Format == ExamFormat.CoktanSecmeli)
         {
             var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
             var map = await LearningOutcomeService.LoadMapAsync(db, examId);
-            var merged = AnalyzeMerged(keys, map, await LearningOutcomeService.LoadStudentAnswersAsync(db, examId));
-            questions = ToQuestionSuccess(merged);
+            var students = await LearningOutcomeService.LoadStudentAnswersAsync(db, examId);
+            var merged = AnalyzeMerged(keys, map, students);
+            questions = CalculateQuestionSuccess(keys, map, students, merged);
             options = ToOptionRows(merged);
+            mapWarnings = LearningOutcomeService.FindKeyConflicts(keys, map);
             cancelled = questions.Where(q => q.IsCancelled).Select(q => q.QuestionNo).ToList();
             questionCount = exam.QuestionCount;
         }
@@ -162,6 +189,7 @@ public class ExamReportService(
             MaxScore = exam.MaxScore,
             BookletCount = exam.BookletCount,
             CancelledQuestions = cancelled,
+            MapKeyConflicts = mapWarnings,
             TotalStudents = scores.Rows.Count,
             Statistics = statistics.Calculate(scores.Rows),
             PassRate = statistics.CalculatePassRate(scores.Rows),

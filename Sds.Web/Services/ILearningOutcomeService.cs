@@ -26,6 +26,8 @@ public class BookletMapState
     public Dictionary<string, int?[]> Rows { get; init; } = [];
     /// <summary>Kayıtlı eşleştirme ile iptal edilen sorular çelişiyorsa uyarı metinleri.</summary>
     public List<string> CancelConflicts { get; init; } = [];
+    /// <summary>Kayıtlı eşleştirmede doğru cevapları farklı olan soru çiftleri (yanlış eşleştirme uyarısı).</summary>
+    public List<string> KeyConflicts { get; init; } = [];
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
@@ -56,6 +58,9 @@ public record OutcomeSuccess(int OutcomeId, int Number, List<int> QuestionNos, i
 
 /// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
 public record StudentAnswers(string Booklet, string Answers);
+
+/// <summary>Öğrencinin bir A sorusundaki sonucu: kendi kitapçığındaki soru, işaretlediği şık ve durumu.</summary>
+public record AQuestionResult(AnswerKeyQuestion Question, char? Mark, AnswerStatus Status);
 
 public interface ILearningOutcomeService
 {

@@ -15,7 +15,11 @@ public enum ExamReportStatus
 /// Soru bazlı başarı (A kitapçığı numarasıyla). Rate yüzde (1 ondalık): çoktan seçmelide doğru oranı,
 /// açık uçluda ortalama / soru puanı. İptal edilen soruda Rate null. MostChosenWrong sadece çoktan seçmelide.
 /// </summary>
-public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, char? MostChosenWrong);
+public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, char? MostChosenWrong)
+{
+    /// <summary>Doğru yapan öğrenci sayısı (çoktan seçmeli).</summary>
+    public int CorrectCount { get; init; }
+}
 
 /// <summary>Şık dağılımı satırı (A'ya göre birleştirilmiş): A–E yüzdeleri ve boş yüzdesi.</summary>
 public record OptionDistributionRow(int QuestionNo, string CorrectAnswers, List<OptionShare> Options, decimal BlankPercent, bool IsCancelled);
@@ -68,6 +72,8 @@ public class ExamReport
     public int BookletCount { get; init; }
     /// <summary>İptal edilen sorular (A kitapçığı numarası).</summary>
     public List<int> CancelledQuestions { get; init; } = [];
+    /// <summary>Kitapçık eşleştirmesi cevap anahtarıyla uyuşmuyorsa uyarılar (LearningOutcomeService.FindKeyConflicts).</summary>
+    public List<string> MapKeyConflicts { get; init; } = [];
 
     // Özet
     public int TotalStudents { get; init; }

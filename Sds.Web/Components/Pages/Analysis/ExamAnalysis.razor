@@ -44,6 +44,15 @@ else
                    StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync">Yazdır</MudButton>
     </MudStack>
 
+    @if (r.MapKeyConflicts.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
+            <b>Kitapçık eşleştirmesi cevap anahtarıyla uyuşmuyor</b> (@r.MapKeyConflicts.Count soru):
+            @string.Join(" · ", r.MapKeyConflicts.Take(5))@(r.MapKeyConflicts.Count > 5 ? " …" : "").
+            Soru ve çıktı sonuçları yanlış olabilir; sihirbaz Adım 5'te eşleştirmeyi kontrol edin.
+        </MudAlert>
+    }
+
     @* 1. Özet kartları *@
     <MudText Typo="Typo.h6" Class="mb-2">Özet</MudText>
     <MudGrid Spacing="2" Class="mb-6 report-block">
