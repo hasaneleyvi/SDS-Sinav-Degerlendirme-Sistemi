@@ -88,8 +88,8 @@ public class QuestionAnalysisTests
     [Theory]
     [InlineData(39.9, RateBand.Low)]
     [InlineData(40, RateBand.Medium)]
-    [InlineData(70, RateBand.Medium)]
-    [InlineData(70.1, RateBand.High)]
+    [InlineData(69.9, RateBand.Medium)]
+    [InlineData(70, RateBand.High)]
     public void Rate_color_band_boundaries(double rate, RateBand expected)
     {
         Assert.Equal(expected, QuestionAnalysisService.Band((decimal)rate));

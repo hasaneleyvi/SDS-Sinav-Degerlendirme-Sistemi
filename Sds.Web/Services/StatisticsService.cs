@@ -50,6 +50,17 @@ public class StatisticsService : IStatisticsService
             .ToList();
     }
 
+    /// <summary>Analiz raporundaki başarı eşiği (puan ≥ 50).</summary>
+    public const decimal PassingScore = 50;
+
+    public decimal CalculatePassRate(IEnumerable<ScoreRow> rows, decimal passingScore = PassingScore)
+    {
+        var scores = AttendedScores(rows).ToList();
+        return scores.Count == 0
+            ? 0
+            : Math.Round(scores.Count(s => s >= passingScore) * 100m / scores.Count, 1, MidpointRounding.AwayFromZero);
+    }
+
     // Sadece sınava girenler; puan tek yerden (ScoreRow.DisplayScore) alınır
     private static IEnumerable<decimal> AttendedScores(IEnumerable<ScoreRow> rows) =>
         rows.Where(r => r.Attended && r.DisplayScore.HasValue).Select(r => r.DisplayScore!.Value);

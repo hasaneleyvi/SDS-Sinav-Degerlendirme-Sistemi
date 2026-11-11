@@ -1,0 +1,383 @@
+@page "/sinav/{ExamId:int}/analiz"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@* Sınav Başarı Analiz Raporu. Tüm hesaplar ExamReportService'te; sayfa sadece gösterir.
+   Yetki (eğitmen / bölüm başkanı) ve "Tamamlandı" kontrolü sunucuda, serviste yapılır. *@
+@inject IExamReportService Reports
+@inject IJSRuntime JS
+
+<PageTitle>Sınav Analizi - SDS</PageTitle>
+
+<div class="no-print">
+    <MudBreadcrumbs Items="Breadcrumbs" />
+</div>
+
+@if (_report is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_report.Status == ExamReportStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Sınav bulunamadı.</MudAlert>
+}
+else if (_report.Status == ExamReportStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok.</MudAlert>
+}
+else if (_report.Status == ExamReportStatus.NotCompleted)
+{
+    <MudAlert Severity="Severity.Warning">
+        Analiz raporu sadece tamamlanmış sınavlar için açılabilir. Önce sınav girişini tamamlayın.
+    </MudAlert>
+}
+else
+{
+    var r = _report;
+    <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Class="mb-5">
+        <div>
+            <MudText Typo="Typo.overline" Class="mud-text-secondary">@r.CourseCode · @r.TermName</MudText>
+            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Sınav Başarı Analiz Raporu</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                @r.CourseName · @ExamLabels.ExamTypeName(r.ExamType) · @ExamLabels.FormatName(r.Format)
+            </MudText>
+        </div>
+        <MudButton Class="no-print" Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync">Yazdır</MudButton>
+    </MudStack>
+
+    @* 1. Özet kartları *@
+    <MudText Typo="Typo.h6" Class="mb-2">Özet</MudText>
+    <MudGrid Spacing="2" Class="mb-6 report-block">
+        @foreach (var (label, value) in SummaryCards)
+        {
+            <MudItem xs="6" sm="3">
+                <MudPaper Outlined="true" Class="pa-3" Style="height: 100%;">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@label</MudText>
+                    <MudText Typo="Typo.h6" Style="line-height: 1.2;">@value</MudText>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @* 2. Genel bilgiler *@
+    <MudText Typo="Typo.h6" Class="mb-2">Genel Bilgiler</MudText>
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <tbody>
+                <tr><th>Ders</th><td>@r.CourseName</td></tr>
+                <tr><th>Ders Kodu</th><td>@r.CourseCode</td></tr>
+                <tr><th>Dönem</th><td>@r.TermName</td></tr>
+                <tr><th>Sınav Türü</th><td>@ExamLabels.ExamTypeName(r.ExamType)</td></tr>
+                <tr><th>Sınav Şekli</th><td>@ExamLabels.FormatName(r.Format)</td></tr>
+                <tr><th>Soru Sayısı</th><td>@r.QuestionCount</td></tr>
+                <tr><th>Maksimum Puan</th><td>@ExamLabels.Points(r.MaxScore)</td></tr>
+                @if (r.IsMultipleChoice)
+                {
+                    <tr><th>Kitapçık Sayısı</th><td>@r.BookletCount</td></tr>
+                }
+                @if (r.CancelledQuestions.Count > 0)
+                {
+                    <tr><th>İptal Edilen Sorular</th><td>@string.Join(", ", r.CancelledQuestions.Select(q => $"{q}. soru"))</td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    @* 3. Puan dağılımı *@
+    <MudText Typo="Typo.h6" Class="mb-2">Puan Dağılımı</MudText>
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        <ScoreDistributionChart Bins="r.Distribution" />
+    </MudPaper>
+
+    @* 4. Soru bazlı başarı *@
+    <MudText Typo="Typo.h6" Class="mb-1">Soru Bazlı Başarı</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+        @(r.IsMultipleChoice ? "Soru numaraları A kitapçığına göredir. Başarı = doğru cevaplayanların oranı." : "Başarı = ortalama puan / soru puanı.")
+        &lt; %40 kırmızı, %40–69 turuncu, ≥ %70 yeşil; iptal edilen sorular gri.
+    </MudText>
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var q in r.Questions)
+            {
+                <MudChip T="string" Size="Size.Small" Color="@(q.IsCancelled ? Color.Default : RateColor(q.Rate!.Value))"
+                         Variant="@(q.IsCancelled ? Variant.Outlined : Variant.Filled)">
+                    @QuestionLabel(q.QuestionNo): @(q.IsCancelled ? "İptal" : $"%{Percent(q.Rate!.Value)}")
+                </MudChip>
+            }
+        </div>
+    </MudPaper>
+
+    @* 5. En çok yanlış yapılan sorular *@
+    <MudText Typo="Typo.h6" Class="mb-2">En Çok Yanlış Yapılan Sorular</MudText>
+    <MudPaper Outlined="true" Class="mb-6 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <thead>
+                <tr>
+                    <th>Soru</th>
+                    <th>Başarı</th>
+                    @if (r.IsMultipleChoice)
+                    {
+                        <th>En Çok Seçilen Yanlış Şık</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var q in r.MostMissed)
+                {
+                    <tr>
+                        <td>@QuestionLabel(q.QuestionNo)</td>
+                        <td><MudChip T="string" Size="Size.Small" Color="@RateColor(q.Rate!.Value)">%@Percent(q.Rate!.Value)</MudChip></td>
+                        @if (r.IsMultipleChoice)
+                        {
+                            <td>@(q.MostChosenWrong?.ToString() ?? "-")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    @* 6. Şık dağılımı (sadece çoktan seçmeli, A'ya göre birleştirilmiş) *@
+    @if (r.IsMultipleChoice)
+    {
+        <MudText Typo="Typo.h6" Class="mb-1">Şık Bazlı Seçenek Dağılımı</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+            Tüm kitapçıklar A kitapçığı sırasına göre birleştirilmiştir. Doğru şık yeşil ve kalın.
+        </MudText>
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                <thead>
+                    <tr>
+                        <th>Soru</th>
+                        @foreach (var option in QuestionAnalysisService.Choices)
+                        {
+                            <th>@option</th>
+                        }
+                        <th>Boş</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in r.Options)
+                    {
+                        <tr class="@(row.IsCancelled ? "report-cancelled" : null)">
+                            <td>@row.QuestionNo</td>
+                            @if (row.IsCancelled)
+                            {
+                                <td colspan="6">İptal</td>
+                            }
+                            else
+                            {
+                                @foreach (var option in row.Options)
+                                {
+                                    <td class="@(option.IsCorrect ? "report-correct" : null)">%@Percent(option.Percent)</td>
+                                }
+                                <td>%@Percent(row.BlankPercent)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+
+    @* 7. Öğrenci performansı *@
+    <MudText Typo="Typo.h6" Class="mb-2">Öğrenci Performans İncelemesi</MudText>
+    <div class="no-print mb-3">
+        <MudAutocomplete T="ReportStudent" Value="_selectedStudent" ValueChanged="OnStudentChangedAsync"
+                         SearchFunc="SearchStudents" ToStringFunc="@(s => s is null ? null : $"{s.StudentNumber} - {s.FullName}")"
+                         Placeholder="Numara veya ad ile öğrenci arayın" Variant="Variant.Outlined" Margin="Margin.Dense"
+                         Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                         MaxItems="null" Clearable="true" ResetValueOnEmptyText="true" Style="max-width: 28rem;" />
+    </div>
+    @if (_student is { Ok: true, Score: { } score })
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@score.StudentNumber</b> · @score.FullName</MudText>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary">Puan: @ExamLabels.Points(score.DisplayScore ?? 0)</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Ham Puan: @ExamLabels.Points(score.RawScore ?? 0)</MudChip>
+                @if (score.Bonus != 0)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Bonus: @ExamLabels.SignedPoints(score.Bonus)</MudChip>
+                }
+                @if (score.ManualScore is { } manual)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Manuel Puan: @ExamLabels.Points(manual)</MudChip>
+                }
+                @if (score.ProjectScore is { } project)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Proje: @ExamLabels.Points(project)</MudChip>
+                }
+                @if (r.IsMultipleChoice)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Kitapçık: @(score.Booklet ?? "-")</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">D/Y/B: @score.CorrectCount / @score.WrongCount / @score.BlankCount</MudChip>
+                }
+            </div>
+
+            @if (_student.Warning is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@_student.Warning</MudAlert>
+            }
+            else if (r.IsMultipleChoice)
+            {
+                <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                    <thead>
+                        <tr><th>Soru (@score.Booklet)</th><th>A Karşılığı</th><th>Öğrenci Cevabı</th><th>Doğru Cevap</th><th>Durum</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var q in _student.Questions)
+                        {
+                            <tr class="@(q.Status == AnswerStatus.Cancelled ? "report-cancelled" : null)">
+                                <td>@q.QuestionNo</td>
+                                <td>@(q.AQuestionNo?.ToString() ?? "-")</td>
+                                <td>@(q.Answer?.ToString() ?? "-")</td>
+                                <td><b>@q.CorrectAnswers</b></td>
+                                <td><MudChip T="string" Size="Size.Small" Color="@StatusColor(q.Status)">@StatusName(q.Status)</MudChip></td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                    <thead>
+                        <tr><th>Soru</th><th>Aldığı Puan / Soru Puanı</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var q in _student.Questions)
+                        {
+                            <tr>
+                                <td>S@(q.QuestionNo)</td>
+                                <td>@ExamLabels.Points(q.Points ?? 0) / @ExamLabels.Points(q.MaxPoints ?? 0)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudPaper>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6 no-print">
+            Soru soru sonuçlarını görmek için bir öğrenci seçin (sadece sınava girenler listelenir).
+        </MudText>
+    }
+
+    @* 8. Öğrenme çıktıları *@
+    <MudText Typo="Typo.h6" Class="mb-2">Öğrenme Çıktıları</MudText>
+    @if (r.Outcomes.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Bu sınav için öğrenme çıktısı ilişkilendirilmemiş.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0">
+                <thead>
+                    <tr><th>Çıktı</th><th>Açıklama</th><th>İlişkili Sorular</th><th>Başarılı / Öğrenci</th><th>Başarı Oranı</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in r.Outcomes)
+                    {
+                        <tr>
+                            <td>ÖÇ@(o.Number)</td>
+                            <td>@o.Text</td>
+                            <td>@string.Join(", ", o.QuestionNos.Select(QuestionLabel))</td>
+                            <td>@o.SuccessfulCount / @o.StudentCount</td>
+                            <td>
+                                @if (o.Rate is { } rate)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="@RateColor(rate)">%@Percent(rate)</MudChip>
+                                }
+                                else
+                                {
+                                    <span>-</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+}
+
+@code {
+    [Parameter]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ExamReport? _report;
+    private ReportStudent? _selectedStudent;
+    private StudentReport? _student;
+    private int _userId;
+    private UserRole _role;
+
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _report is { Ok: true } r
+            ? [new("Derslerim", "/derslerim"), new(r.CourseName, $"/dersler/{r.CourseId}"),
+               new($"{ExamLabels.ExamTypeName(r.ExamType)} Analizi", null, disabled: true)]
+            : [new("Derslerim", "/derslerim")];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _report = await Reports.GetReportAsync(ExamId, _userId, _role);
+    }
+
+    private IEnumerable<(string Label, string Value)> SummaryCards =>
+    [
+        ("Toplam Öğrenci", _report!.TotalStudents.ToString()),
+        ("Giren", _report.Statistics.Count.ToString()),
+        ("Ortalama", ExamLabels.Points(_report.Statistics.Mean)),
+        ("Medyan", ExamLabels.Points(_report.Statistics.Median)),
+        ("Std. Sapma (n-1)", ExamLabels.Points(_report.Statistics.StdDev)),
+        ("En Düşük", ExamLabels.Points(_report.Statistics.Min)),
+        ("En Yüksek", ExamLabels.Points(_report.Statistics.Max)),
+        ("Başarı Oranı (≥ 50)", $"%{Percent(_report.PassRate)}")
+    ];
+
+    private Task<IEnumerable<ReportStudent>> SearchStudents(string? term, CancellationToken _) =>
+        Task.FromResult(_report!.Students.Where(s => TextSearch.Matches(term, s.StudentNumber, s.FullName)));
+
+    private async Task OnStudentChangedAsync(ReportStudent? student)
+    {
+        _selectedStudent = student;
+        _student = student is null ? null : await Reports.GetStudentReportAsync(ExamId, student.StudentNumber, _userId, _role);
+    }
+
+    // Tarayıcının yazdırma penceresi; menü ve butonlar print CSS ile gizlenir (app.css)
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+
+    private string QuestionLabel(int questionNo) => _report!.IsMultipleChoice ? questionNo.ToString() : $"S{questionNo}";
+
+    private static string Percent(decimal value) => value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+
+    private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
+    {
+        RateBand.Low => Color.Error,
+        RateBand.Medium => Color.Warning,
+        _ => Color.Success
+    };
+
+    private static Color StatusColor(AnswerStatus status) => status switch
+    {
+        AnswerStatus.Correct => Color.Success,
+        AnswerStatus.Wrong => Color.Error,
+        AnswerStatus.Blank => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static string StatusName(AnswerStatus status) => status switch
+    {
+        AnswerStatus.Correct => "Doğru",
+        AnswerStatus.Wrong => "Yanlış",
+        AnswerStatus.Blank => "Boş",
+        _ => "İptal"
+    };
+}

@@ -150,3 +150,41 @@ h1:focus {
         color: var(--mud-palette-error) !important;
         font-weight: 600;
     }
+
+/* ---------- Sınav analiz raporu ---------- */
+.report-correct {
+    font-weight: 700;
+    color: var(--mud-palette-success);
+    background-color: rgba(76, 175, 80, 0.12);
+}
+
+.report-cancelled td {
+    color: var(--mud-palette-text-disabled);
+    background-color: var(--mud-palette-action-disabled-background);
+}
+
+/* Yazdırırken menü, butonlar ve öğrenci seçme kutusu gizlenir; sadece rapor basılır */
+@media print {
+    .mud-appbar,
+    .mud-drawer,
+    .no-print,
+    #blazor-error-ui,
+    #components-reconnect-modal {
+        display: none !important;
+    }
+
+    .mud-main-content,
+    .sds-main {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .report-block {
+        break-inside: avoid;
+    }
+
+    .mud-chip {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}

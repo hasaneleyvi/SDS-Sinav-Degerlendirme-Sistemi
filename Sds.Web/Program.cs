@@ -71,6 +71,7 @@ builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
 builder.Services.AddScoped<ILearningOutcomeService, LearningOutcomeService>();
 builder.Services.AddScoped<ICancelledQuestionService, CancelledQuestionService>();
 builder.Services.AddScoped<IOpenEndedExamService, OpenEndedExamService>();
+builder.Services.AddScoped<IExamReportService, ExamReportService>();
 
 var app = builder.Build();
 

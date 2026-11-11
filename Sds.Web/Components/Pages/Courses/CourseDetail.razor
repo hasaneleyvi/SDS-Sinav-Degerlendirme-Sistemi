@@ -68,7 +68,9 @@ else
                                         @* Düzenleme sadece tamamlanmış sınavda; sihirbaz Adım 4'ten açılır *@
                                         <MudMenuItem Disabled="@(exam.Status != ExamStatus.Tamamlandi)"
                                                      Href="@(exam.Status == ExamStatus.Tamamlandi ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
-                                        <MudMenuItem Disabled="true">Analiz (Yakında)</MudMenuItem>
+                                        @* Analiz raporu sadece tamamlanmış sınavda (sunucuda da kontrol edilir) *@
+                                        <MudMenuItem Disabled="@(exam.Status != ExamStatus.Tamamlandi)"
+                                                     Href="@(exam.Status == ExamStatus.Tamamlandi ? $"/sinav/{exam.Id}/analiz" : null)">Analiz</MudMenuItem>
                                         <MudDivider />
                                         <MudMenuItem OnClick="@(() => DeleteExamAsync(exam))">
                                             <MudText Color="Color.Error" Typo="Typo.body2">Sınavı Sil</MudText>
@@ -107,7 +109,7 @@ else
                             }
                             else
                             {
-                                @* Ayrı analiz sayfası henüz yok; "Görüntüle" sihirbazı kaldığı (son) adımdan açar *@
+                                @* "Görüntüle" sihirbazı kaldığı (son) adımdan açar; analiz raporu ⋮ menüsünde *@
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                            StartIcon="@Icons.Material.Outlined.Visibility"
                                            Href="@($"/sinav/{exam.Id}/giris")">Görüntüle</MudButton>

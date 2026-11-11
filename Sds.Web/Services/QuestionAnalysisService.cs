@@ -28,8 +28,9 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
         _ => "Çok Zor"
     };
 
+    /// <summary>Renk bandı: &lt; 40 kırmızı, 40–69,9 turuncu, ≥ 70 yeşil (sihirbaz ve analiz raporu aynı).</summary>
     public static RateBand Band(decimal correctRate) =>
-        correctRate < 40 ? RateBand.Low : correctRate > 70 ? RateBand.High : RateBand.Medium;
+        correctRate < 40 ? RateBand.Low : correctRate >= 70 ? RateBand.High : RateBand.Medium;
 
     /// <summary>
     /// Bir kitapçığın sorularını analiz eder (veritabanı yok). answers: o kitapçığı kullanan

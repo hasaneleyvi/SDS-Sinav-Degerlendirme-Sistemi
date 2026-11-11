@@ -24,4 +24,10 @@ public interface IStatisticsService
     /// Girmeyenler sayılmaz; liste boşsa 10 aralığın hepsi 0 döner.
     /// </summary>
     IReadOnlyList<ScoreBin> CalculateDistribution(IEnumerable<ScoreRow> rows);
+
+    /// <summary>
+    /// Başarı oranı: puanı (DisplayScore) en az passingScore olan girenlerin yüzdesi (1 ondalık).
+    /// Giren yoksa 0.
+    /// </summary>
+    decimal CalculatePassRate(IEnumerable<ScoreRow> rows, decimal passingScore = StatisticsService.PassingScore);
 }

@@ -55,7 +55,7 @@ else if (_result.Ok)
         _result = await Analysis.GetOpenEndedAnalysisAsync(ExamId, user.GetUserId(), user.GetRole());
     }
 
-    // Renk bandı çoktan seçmelidekiyle aynı: < %40 kırmızı, %40–70 sarı, > %70 yeşil
+    // Renk bandı çoktan seçmelidekiyle aynı: < %40 kırmızı, %40–69,9 turuncu, ≥ %70 yeşil
     private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
     {
         RateBand.Low => Color.Error,

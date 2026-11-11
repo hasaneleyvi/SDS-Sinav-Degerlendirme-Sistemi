@@ -34,8 +34,7 @@ else
 
     <MudText Typo="Typo.h6" Class="mb-2">Puan Dağılımı</MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-6">
-        <MudChart ChartType="ChartType.Bar" ChartSeries="_distributionSeries" ChartLabels="_distributionLabels"
-                  ChartOptions="_chartOptions" Height="300px" LegendPosition="Position.Bottom" />
+        <ScoreDistributionChart Bins="_distribution" />
     </MudPaper>
 
     @if (OpenEnded)
@@ -241,27 +240,12 @@ else
     {
         _result = await Scoring.GetScoresAsync(ExamId, _userId, _role);
         _stats = Statistics.Calculate(_result.Rows);
-        var bins = Statistics.CalculateDistribution(_result.Rows);
-        _distributionLabels = bins.Select(b => b.Label).ToArray();
-        _distributionSeries =
-        [
-            new ChartSeries<double> { Name = "Öğrenci Sayısı", Data = bins.Select(b => (double)b.Count).ToArray() }
-        ];
+        _distribution = Statistics.CalculateDistribution(_result.Rows);
         var attended = _result.Rows.Where(r => r.Attended).Select(r => r.StudentNumber).ToHashSet();
         _selected.IntersectWith(attended);
     }
 
-    private string[] _distributionLabels = [];
-    private List<ChartSeries<double>> _distributionSeries = [];
-
-    private readonly BarChartOptions _chartOptions = new()
-    {
-        XAxisTitle = "Puan Aralığı",
-        YAxisTitle = "Öğrenci Sayısı",
-        YAxisTicks = 1,
-        YAxisFormat = "0",
-        ShowValues = true
-    };
+    private IReadOnlyList<ScoreBin> _distribution = [];
 
     private async Task OpenBonusDialogAsync()
     {

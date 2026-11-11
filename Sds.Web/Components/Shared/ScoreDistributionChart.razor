@@ -1,0 +1,34 @@
+@* Puan dağılımı grafiği (Not Düzenleme adımı ve analiz raporu aynı bileşeni kullanır).
+   Aralıklar StatisticsService.CalculateDistribution'dan gelir; burada hesap yok.
+   "Puan Aralığı" başlığı X ekseninin altında ayrı metin olarak gösterilir. *@
+
+<MudChart ChartType="ChartType.Bar" ChartSeries="_series" ChartLabels="_labels"
+          ChartOptions="_options" Height="@Height" />
+<MudText Typo="Typo.caption" Align="Align.Center" Class="d-block mud-text-secondary">Puan Aralığı</MudText>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ScoreBin> Bins { get; set; } = [];
+
+    [Parameter]
+    public string Height { get; set; } = "300px";
+
+    private string[] _labels = [];
+    private List<ChartSeries<double>> _series = [];
+
+    // Tek seri olduğu için lejant gizli; Y ekseni başlığı yeterli
+    private readonly BarChartOptions _options = new()
+    {
+        YAxisTitle = "Öğrenci Sayısı",
+        YAxisTicks = 1,
+        YAxisFormat = "0",
+        ShowValues = true,
+        ShowLegend = false
+    };
+
+    protected override void OnParametersSet()
+    {
+        _labels = Bins.Select(b => b.Label).ToArray();
+        _series = [new ChartSeries<double> { Name = "Öğrenci Sayısı", Data = Bins.Select(b => (double)b.Count).ToArray() }];
+    }
+}

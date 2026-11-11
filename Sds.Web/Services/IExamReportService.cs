@@ -1,0 +1,102 @@
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public enum ExamReportStatus
+{
+    Ok,
+    NotFound,
+    Forbidden,
+    /// <summary>Sınav henüz "Tamamlandı" değil; rapor açılmaz.</summary>
+    NotCompleted
+}
+
+/// <summary>
+/// Soru bazlı başarı (A kitapçığı numarasıyla). Rate yüzde (1 ondalık): çoktan seçmelide doğru oranı,
+/// açık uçluda ortalama / soru puanı. İptal edilen soruda Rate null. MostChosenWrong sadece çoktan seçmelide.
+/// </summary>
+public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, char? MostChosenWrong);
+
+/// <summary>Şık dağılımı satırı (A'ya göre birleştirilmiş): A–E yüzdeleri ve boş yüzdesi.</summary>
+public record OptionDistributionRow(int QuestionNo, string CorrectAnswers, List<OptionShare> Options, decimal BlankPercent, bool IsCancelled);
+
+/// <summary>Raporda bir öğrenme çıktısı: metni, ilişkili A soruları ve başarı oranı (sorusu yoksa null).</summary>
+public record OutcomeReportRow(int Number, string Text, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
+
+/// <summary>Öğrenci seçme kutusundaki öğrenci (sadece sınava girenler).</summary>
+public record ReportStudent(string StudentNumber, string FullName);
+
+public enum AnswerStatus
+{
+    Correct,
+    Wrong,
+    Blank,
+    Cancelled
+}
+
+/// <summary>
+/// Öğrencinin bir sorusu. Çoktan seçmeli: QuestionNo = kendi kitapçığındaki no, AQuestionNo = A karşılığı.
+/// Açık uçlu: Points / MaxPoints dolu, cevap alanları boş.
+/// </summary>
+public record StudentQuestionRow(
+    int QuestionNo, int? AQuestionNo, char? Answer, string CorrectAnswers, AnswerStatus Status,
+    decimal? Points = null, decimal? MaxPoints = null);
+
+public class StudentReport
+{
+    public ExamReportStatus Status { get; init; }
+    public ScoreRow? Score { get; init; }
+    public List<StudentQuestionRow> Questions { get; init; } = [];
+    /// <summary>Çoktan seçmelide kitapçığı okunamadıysa soru tablosu yoktur.</summary>
+    public string? Warning { get; init; }
+    public bool Ok => Status == ExamReportStatus.Ok;
+}
+
+public class ExamReport
+{
+    public ExamReportStatus Status { get; init; }
+
+    // Genel bilgiler
+    public int CourseId { get; init; }
+    public string CourseName { get; init; } = string.Empty;
+    public string CourseCode { get; init; } = string.Empty;
+    public string TermName { get; init; } = string.Empty;
+    public ExamType ExamType { get; init; }
+    public ExamFormat Format { get; init; }
+    public int QuestionCount { get; init; }
+    public decimal MaxScore { get; init; }
+    public int BookletCount { get; init; }
+    /// <summary>İptal edilen sorular (A kitapçığı numarası).</summary>
+    public List<int> CancelledQuestions { get; init; } = [];
+
+    // Özet
+    public int TotalStudents { get; init; }
+    public ScoreStatistics Statistics { get; init; } = new(0, 0, 0, 0, 0, 0);
+    /// <summary>Puanı ≥ 50 olan girenlerin yüzdesi.</summary>
+    public decimal PassRate { get; init; }
+    public IReadOnlyList<ScoreBin> Distribution { get; init; } = [];
+
+    // Soru analizi
+    public List<QuestionSuccess> Questions { get; init; } = [];
+    public List<QuestionSuccess> MostMissed { get; init; } = [];
+    /// <summary>Sadece çoktan seçmeli.</summary>
+    public List<OptionDistributionRow> Options { get; init; } = [];
+
+    public List<ReportStudent> Students { get; init; } = [];
+    public List<OutcomeReportRow> Outcomes { get; init; } = [];
+
+    public bool IsMultipleChoice => Format == ExamFormat.CoktanSecmeli;
+    public bool Ok => Status == ExamReportStatus.Ok;
+}
+
+/// <summary>
+/// Sınav Başarı Analiz Raporu. Mevcut hesaplamaları (istatistik, soru analizi, çıktı başarısı)
+/// bir araya getirir. Sadece dersin eğitmeni / bölüm başkanı ve sadece tamamlanmış sınav.
+/// </summary>
+public interface IExamReportService
+{
+    Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role);
+
+    /// <summary>Seçilen öğrencinin soru soru sonucu (sınava girmeyen için NotFound).</summary>
+    Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role);
+}

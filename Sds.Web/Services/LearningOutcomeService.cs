@@ -166,7 +166,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
         // Kayıtlı eşleştirme, Adım 2'deki iptallerle çelişiyorsa uyarı (A3 iptal ama karşılığı B5 değil)
         var conflicts = saved
-            ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), await LoadMapAsync(examId))
+            ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), await LoadMapAsync(db, examId))
             : [];
         return new BookletMapState
         {
@@ -209,7 +209,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     }
 
     /// <summary>Kayıtlı eşleştirme: kitapçık → (soru no → A soru no).</summary>
-    private async Task<Dictionary<string, Dictionary<int, int>>> LoadMapAsync(int examId) =>
+    internal static async Task<Dictionary<string, Dictionary<int, int>>> LoadMapAsync(AppDbContext db, int examId) =>
         (await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
             .GroupBy(m => m.Booklet)
             .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.QuestionNo, m => m.AQuestionNo));
@@ -413,13 +413,9 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         }
 
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
-        var map = await LoadMapAsync(examId);
+        var map = await LoadMapAsync(db, examId);
 
-        // Soru analiziyle aynı öğrenciler: sınava giren, eşleşmesi onaylı, kitapçığı okunabilen
-        var students = await db.ExamScores.AsNoTracking()
-            .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
-            .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
-            .ToListAsync();
+        var students = await LoadStudentAnswersAsync(db, examId);
 
         return (await LoadOutcomesAsync(access.Exam!.CourseId))
             .Select(o =>
@@ -432,6 +428,16 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             })
             .ToList();
     }
+
+    /// <summary>
+    /// Soru analiziyle aynı öğrenciler: sınava giren, eşleşmesi onaylı, kitapçığı okunabilen.
+    /// Analiz raporu (ExamReportService) da bunu kullanır.
+    /// </summary>
+    internal static Task<List<StudentAnswers>> LoadStudentAnswersAsync(AppDbContext db, int examId) =>
+        db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
+            .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
+            .ToListAsync();
 
     private static decimal? Rate(int successful, int total) =>
         total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);

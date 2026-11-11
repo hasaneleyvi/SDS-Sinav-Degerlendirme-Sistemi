@@ -2,7 +2,7 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-/// <summary>Doğru oranının renk bandı: &lt; %40 düşük, %40–70 orta, &gt; %70 yüksek.</summary>
+/// <summary>Doğru oranının renk bandı: &lt; %40 düşük, %40–69,9 orta, ≥ %70 yüksek.</summary>
 public enum RateBand
 {
     Low,
