@@ -59,7 +59,8 @@ else
         </MudAlert>
     }
 
-    <MudPaper Outlined="true" Class="pa-2" Style="overflow-x: auto;">
+    @* sds-enter-nav + data-grade-cell: Enter ile sonraki hücreye geçiş (wwwroot/js/grade-entry.js) *@
+    <MudPaper Outlined="true" Class="pa-2 sds-enter-nav" Style="overflow-x: auto;">
         <MudSimpleTable Dense="true" Hover="true" Elevation="0">
             <thead>
                 <tr>
@@ -89,7 +90,7 @@ else
                             var invalid = !row.Absent && !OpenEndedExamService.IsCellValid(row.Points[index], max);
                             @* Kırmızı görünüm kendi CSS sınıfımızla (app.css: .sds-cell-invalid). MudBlazor'un Error
                                parametresi, alanın kendi doğrulaması değer değişince onu sıfırladığı için güvenilir değildi. *@
-                            <td class="@(invalid ? "sds-cell-invalid" : null)" style="min-width: 5.5rem; padding: 2px 4px;"
+                            <td data-grade-cell class="@(invalid ? "sds-cell-invalid" : null)" style="min-width: 5.5rem; padding: 2px 4px;"
                                 title="@(invalid ? $"En fazla {ExamLabels.Points(max)} puan girilebilir" : null)">
                                 @* Min/Max verilmez: sınır dışı değer kırpılmasın, kırmızı görünsün *@
                                 <MudNumericField T="decimal?" Value="row.Points[index]" ValueChanged="v => SetCell(row, index, v)"
