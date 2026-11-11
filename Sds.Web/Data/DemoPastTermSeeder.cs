@@ -1,0 +1,92 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data.Entities;
+using Sds.Web.Services;
+
+namespace Sds.Web.Data;
+
+/// <summary>
+/// Demo: geçmiş dönemde TAMAMLANMIŞ bir Vize sınavı. Veri elle yazılmaz; sihirbazın kullandığı servisler
+/// örnek dosyalarla (optik-ornek.txt + sinif-listesi-ornek.xlsx) çalıştırılır, puanlar gerçek hesaplanır.
+/// Servisler kapalı dönemde değişikliği reddettiği için çağıran, dersin dönemini bu sırada aktif tutmalıdır.
+/// </summary>
+public static class DemoPastTermSeeder
+{
+    public const int QuestionCount = 25;
+
+    /// <summary>README'deki doğru kitapçık eşleştirmesi: A'daki i. soru B'de ((i + 2) mod 25) + 1. sırada (B = A + 3).</summary>
+    public static int?[] CorrectBookletRow() =>
+        Enumerable.Range(1, QuestionCount).Select(a => (int?)((a + 2) % QuestionCount + 1)).ToArray();
+
+    public static readonly string[] OutcomeTexts =
+    [
+        "Bulut bilişim kavramlarını ve hizmet modellerini (IaaS, PaaS, SaaS) açıklar.",
+        "Sanallaştırma ve konteyner teknolojilerini karşılaştırır.",
+        "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."
+    ];
+
+    /// <summary>Sınavı oluşturur ve sihirbazın 5 adımını çalıştırır. Başarılıysa sınav Id'si, yoksa hata fırlatır.</summary>
+    public static async Task<int> CreateCompletedVizeAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir)
+    {
+        const UserRole role = UserRole.OgretimUyesi;
+        var exams = services.GetRequiredService<IExamService>();
+        var files = services.GetRequiredService<IExamFileService>();
+        var keys = services.GetRequiredService<IAnswerKeyService>();
+        var matching = services.GetRequiredService<IMatchingService>();
+        var outcomes = services.GetRequiredService<ILearningOutcomeService>();
+        var db = services.GetRequiredService<AppDbContext>();
+
+        var created = await exams.CreateExamAsync(courseId, ExamType.Vize, ExamFormat.CoktanSecmeli, instructorId, role);
+        Ensure(created.Status == CreateExamStatus.Created, $"Sınav oluşturulamadı: {created.Status}");
+        var examId = created.Exam!.Id;
+
+        // Adım 1: dosyalar
+        await using (var optik = File.OpenRead(Path.Combine(sampleDir, "optik-ornek.txt")))
+        await using (var list = File.OpenRead(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+        {
+            var upload = await files.UploadAsync(examId, new ExamUploadFile("optik-ornek.txt", optik),
+                [new ExamUploadFile("sinif-listesi-ornek.xlsx", list)], instructorId, role);
+            Ensure(upload.Status == ExamFileStatus.Ok, string.Join("; ", upload.Errors));
+        }
+        await exams.SaveCurrentStepAsync(examId, 2, instructorId, role);
+
+        // Adım 2: dosyadaki iki anahtar satırı A ve B kitapçığının anahtarı (100 puan, 25 soru)
+        var keyLines = await db.OptikRecords.AsNoTracking()
+            .Where(r => r.ExamId == examId && r.IsKeyLine)
+            .OrderBy(r => r.LineNumber)
+            .ToListAsync();
+        foreach (var line in keyLines)
+        {
+            var saved = await keys.SaveBookletAsync(examId, new AnswerKeySettings(100, 2, true, false), line.Booklet,
+                line.Answers.Select(c => c.ToString()).ToList(), null, instructorId, role);
+            Ensure(saved.Ok, string.Join("; ", saved.Errors));
+        }
+        await exams.SaveCurrentStepAsync(examId, 3, instructorId, role);
+
+        // Adım 3: otomatik eşleştirme + hatalı numara önerilerini kabul et, puanla
+        await matching.GetStateAsync(examId, instructorId, role);
+        Ensure(await matching.AcceptSuggestionsAsync(examId, null, instructorId, role) == ExamFileStatus.Ok, "Öneriler kabul edilemedi.");
+        var scored = await matching.CompleteAsync(examId, instructorId, role);
+        Ensure(scored.Ok, string.Join("; ", scored.Errors));
+
+        // Adım 5: kitapçık eşleştirmesi (B = A + 3), dersin öğrenme çıktıları ve soru ilişkileri
+        var map = await outcomes.SaveBookletMapAsync(examId, new() { ["B"] = CorrectBookletRow() }, instructorId, role);
+        Ensure(map.Ok, string.Join("; ", map.Errors));
+        foreach (var text in OutcomeTexts)
+            Ensure((await outcomes.AddOutcomeAsync(courseId, text, instructorId, role)).Ok, "Öğrenme çıktısı eklenemedi.");
+        var outcomeIds = (await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Select(o => o.Id).ToList();
+        // ÖÇ1 → 1-8, ÖÇ2 → 9-16, ÖÇ3 → 17-25
+        var links = Enumerable.Range(1, QuestionCount)
+            .Select(q => (outcomeIds[q <= 8 ? 0 : q <= 16 ? 1 : 2], q))
+            .ToList();
+        Ensure((await outcomes.SaveMatrixAsync(examId, links, instructorId, role)).Ok, "Çıktı-soru ilişkisi kaydedilemedi.");
+        var done = await outcomes.CompleteExamAsync(examId, instructorId, role);
+        Ensure(done.Ok, string.Join("; ", done.Errors));
+        return examId;
+    }
+
+    private static void Ensure(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException("Demo geçmiş dönem sınavı oluşturulamadı: " + message);
+    }
+}

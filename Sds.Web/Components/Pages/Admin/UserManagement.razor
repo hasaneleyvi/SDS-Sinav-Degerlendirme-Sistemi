@@ -1,0 +1,192 @@
+@page "/yonetim/kullanicilar"
+@attribute [Authorize(Roles = RoleNames.Managers)]
+@inject IUserManagementService Users
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Kullanıcı Yönetimi - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h4" Class="sds-page-title">Kullanıcı Yönetimi</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="AddAsync" Disabled="_users is null">Yeni Kullanıcı</MudButton>
+</MudStack>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    @(_role == UserRole.Admin
+        ? "Tüm kullanıcıları ekleyip düzenleyebilirsiniz. Kullanıcılar silinmez, pasifleştirilir."
+        : "Öğretim üyelerini ekleyip düzenleyebilirsiniz. Admin ve diğer bölüm başkanlarını sadece görürsünüz.")
+</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_users is null)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudTextField T="string" Value="_search" ValueChanged="OnSearchChanged" Immediate="true" DebounceInterval="250"
+                  Placeholder="Ad, e-posta veya sicil no ile ara" Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Clearable="true" Class="mb-3" Style="max-width: 420px;" />
+
+    <MudTable Items="_users" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>Ad Soyad</MudTh>
+            <MudTh>Unvan</MudTh>
+            <MudTh>E-posta</MudTh>
+            <MudTh>Sicil No</MudTh>
+            <MudTh>Rol</MudTh>
+            <MudTh>Durum</MudTh>
+            <MudTh>Verdiği Dersler</MudTh>
+            <MudTh Style="text-align: right;">İşlem</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Ad Soyad">
+                @($"{context.FirstName} {context.LastName}".Trim())
+                @if (context.IsSelf)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-1">Siz</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Unvan">@(context.Title.Length == 0 ? "-" : context.Title)</MudTd>
+            <MudTd DataLabel="E-posta">@context.Email</MudTd>
+            <MudTd DataLabel="Sicil No">@context.EmployeeNumber</MudTd>
+            <MudTd DataLabel="Rol">@context.Role.ToDisplayName()</MudTd>
+            <MudTd DataLabel="Durum">
+                <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">
+                    @(context.IsActive ? "Aktif" : "Pasif")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Verdiği Dersler">@(context.Courses.Count == 0 ? "-" : string.Join(", ", context.Courses))</MudTd>
+            <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
+                @if (context.CanEdit)
+                {
+                    <MudTooltip Text="Düzenle">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" Disabled="_busy"
+                                       OnClick="() => EditAsync(context)" aria-label="Düzenle" />
+                    </MudTooltip>
+                    @if (!context.IsSelf)
+                    {
+                        <MudTooltip Text="Şifreyi Sıfırla">
+                            <MudIconButton Icon="@Icons.Material.Outlined.LockReset" Size="Size.Small" Disabled="_busy"
+                                           OnClick="() => ResetPasswordAsync(context)" aria-label="Şifreyi Sıfırla" />
+                        </MudTooltip>
+                        <MudTooltip Text="@(context.IsActive ? "Pasifleştir" : "Aktifleştir")">
+                            <MudIconButton Icon="@(context.IsActive ? Icons.Material.Outlined.PersonOff : Icons.Material.Outlined.HowToReg)"
+                                           Size="Size.Small" Disabled="_busy"
+                                           Color="@(context.IsActive ? Color.Error : Color.Success)"
+                                           OnClick="() => ToggleActiveAsync(context)"
+                                           aria-label="@(context.IsActive ? "Pasifleştir" : "Aktifleştir")" />
+                        </MudTooltip>
+                    }
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Sadece görüntüleme</MudText>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kullanıcı bulunamadı.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Kullanıcı Yönetimi", null, disabled: true)
+    ];
+
+    private int _userId;
+    private UserRole _role;
+    private string? _search;
+    private List<UserRow>? _users;
+    private bool _loading = true;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync() => _users = await Users.GetUsersAsync(_search, _userId, _role);
+
+    private async Task OnSearchChanged(string? value)
+    {
+        _search = value;
+        await LoadAsync();
+    }
+
+    private Task AddAsync() => OpenFormAsync(null);
+
+    private Task EditAsync(UserRow row) => OpenFormAsync(row);
+
+    private async Task OpenFormAsync(UserRow? row)
+    {
+        var parameters = new DialogParameters<UserFormDialog>
+        {
+            { x => x.ActorUserId, _userId },
+            { x => x.ActorRole, _role },
+            { x => x.EditUser, row }
+        };
+        var dialog = await Dialogs.ShowAsync<UserFormDialog>(row is null ? "Yeni Kullanıcı" : "Kullanıcıyı Düzenle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        Snackbar.Add(row is null ? "Kullanıcı eklendi. İlk girişte şifresini değiştirmesi istenecek." : "Kullanıcı güncellendi.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ToggleActiveAsync(UserRow row)
+    {
+        var activate = !row.IsActive;
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            activate ? "Kullanıcıyı aktifleştir" : "Kullanıcıyı pasifleştir",
+            activate
+                ? $"{row.FullName} tekrar giriş yapabilecek. Emin misiniz?"
+                : $"{row.FullName} giriş yapamayacak. Sınav verileri silinmez. Emin misiniz?",
+            yesText: activate ? "Aktifleştir" : "Pasifleştir", cancelText: "Vazgeç");
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await Users.SetActiveAsync(row.Id, activate, _userId, _role);
+        _busy = false;
+        if (result.Ok)
+            Snackbar.Add(activate ? "Kullanıcı aktifleştirildi." : "Kullanıcı pasifleştirildi.", Severity.Success);
+        else
+            Snackbar.Add(result.Message, Severity.Warning);
+        await LoadAsync();
+    }
+
+    private async Task ResetPasswordAsync(UserRow row)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "Şifreyi sıfırla",
+            $"{row.FullName} kullanıcısının şifresi sistemdeki varsayılan şifreye dönecek ve ilk girişte değiştirmesi istenecek. Emin misiniz?",
+            yesText: "Sıfırla", cancelText: "Vazgeç");
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await Users.ResetPasswordAsync(row.Id, _userId, _role);
+        _busy = false;
+        if (result.Ok)
+            Snackbar.Add("Şifre varsayılan şifreye sıfırlandı. Kullanıcı ilk girişte yeni şifre belirleyecek.", Severity.Success);
+        else
+            Snackbar.Add(result.Message, Severity.Warning);
+    }
+}

@@ -26,6 +26,31 @@ else if (_result.Status == CourseAccessStatus.Forbidden)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">Bu sınava erişim yetkiniz yok.</MudAlert>
 }
+else if (_result.Course!.IsReadOnly)
+{
+    @* Kapalı dönem: sihirbaz açılmaz (değişiklikler sunucuda da reddedilir); sonuçlar analiz raporunda ve Excel'de *@
+    var closedExam = _result.Exam!;
+    var closedCourse = _result.Course!;
+    <MudText Typo="Typo.overline" Class="mud-text-secondary">@closedCourse.Code · @closedCourse.TermName</MudText>
+    <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@closedCourse.Name</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+        @ExamLabels.ExamTypeName(closedExam.ExamType) · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)
+    </MudText>
+    <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+    @if (closedExam.Status == ExamStatus.Tamamlandi)
+    {
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Assessment"
+                       Href="@($"/sinav/{closedExam.Id}/analiz")">Analiz Raporu</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" StartIcon="@Icons.Material.Filled.Download"
+                       Href="@($"/sinav/{closedExam.Id}/excel")" download="">OBİS Excel İndir</MudButton>
+        </MudStack>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2">Bu sınav dönem kapanmadan tamamlanmamış; sonuç bulunmuyor.</MudText>
+    }
+}
 else
 {
     var exam = _result.Exam!;
@@ -133,7 +158,7 @@ else
     // Derslerim › Ders adı › Sınav türü
     private List<BreadcrumbItem> Breadcrumbs =>
         _result is { Exam: { } exam, Course: { } course }
-            ? [new("Derslerim", "/derslerim"), new(course.Name, $"/dersler/{course.Id}"),
+            ? [new("Derslerim", $"/derslerim?donem={course.TermId}"), new(course.Name, $"/dersler/{course.Id}"),
                new(ExamLabels.ExamTypeName(exam.ExamType), null, disabled: true)]
             : [new("Derslerim", "/derslerim")];
     private int _activeIndex;
@@ -166,6 +191,13 @@ else
         // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı sayfayı göremez
         var user = (await AuthState).User;
         var result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
+
+        // Kapalı dönem: sihirbaz verileri yüklenmez, sadece bilgi ve bağlantılar gösterilir
+        if (result.Course?.IsReadOnly == true)
+        {
+            _result = result;
+            return;
+        }
 
         if (result.Exam is { Format: ExamFormat.CoktanSecmeli } exam)
         {

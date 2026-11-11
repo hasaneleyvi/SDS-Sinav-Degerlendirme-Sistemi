@@ -9,6 +9,7 @@ namespace Sds.Web.Services;
 public class AuthService(AppDbContext db) : IAuthService
 {
     private const string InvalidCredentialsMessage = "E-posta adresi veya şifre hatalı.";
+    public const string InactiveAccountMessage = "Hesabınız pasif. Bölüm başkanı ile iletişime geçin.";
 
     private static readonly PasswordHasher<User> _hasher = new();
 
@@ -37,7 +38,7 @@ public class AuthService(AppDbContext db) : IAuthService
 
         // Pasif bilgisi sadece şifre doğruysa gösterilir (hesabın varlığı dışarı sızmasın)
         if (!user.IsActive)
-            return AuthResult.Fail("Hesabınız pasif durumda. Lütfen yönetici ile iletişime geçin.");
+            return AuthResult.Fail(InactiveAccountMessage);
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
         {

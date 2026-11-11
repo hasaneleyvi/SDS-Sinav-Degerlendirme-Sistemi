@@ -1,0 +1,289 @@
+@page "/yonetim/donemler"
+@attribute [Authorize(Roles = RoleNames.Managers)]
+@inject TermService Terms
+@inject CourseService CourseService
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Dönem Yönetimi - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Yönetimi</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Aynı anda tek dönem aktiftir. Aktif olmayan dönemlerin verileri saklanır ve sadece görüntülenebilir; dönemler silinmez.
+</MudText>
+
+@if (_terms is null)
+{
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+    }
+}
+else
+{
+    <MudGrid Spacing="3" Class="mb-2">
+        @* Yeni dönem *@
+        <MudItem xs="12" md="5">
+            <MudPaper Outlined="true" Class="pa-4 sds-full-height">
+                <MudText Typo="Typo.h6" Class="mb-3">Yeni Dönem</MudText>
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
+                    <MudTextField T="string" @bind-Value="_newYear" Label="Öğretim Yılı" Placeholder="2027-2028"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="9" Style="max-width: 160px;" />
+                    <MudSelect T="Semester" @bind-Value="_newSemester" Label="Dönem" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Style="max-width: 130px;">
+                        @foreach (var semester in Enum.GetValues<Semester>())
+                        {
+                            <MudSelectItem T="Semester" Value="semester">@TermLabels.SemesterName(semester)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                               Class="mt-1" Disabled="_busy" OnClick="AddTermAsync">Ekle</MudButton>
+                </MudStack>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Yeni dönem pasif eklenir; hazırlık bitince "Aktif Yap" ile açılır.</MudText>
+            </MudPaper>
+        </MudItem>
+
+        @* Dersleri aktar *@
+        <MudItem xs="12" md="7">
+            <MudPaper Outlined="true" Class="pa-4 sds-full-height">
+                <MudText Typo="Typo.h6" Class="mb-3">Dersleri Aktar</MudText>
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
+                    <MudSelect T="int?" @bind-Value="_sourceTermId" Label="Kaynak dönem" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Style="min-width: 180px;">
+                        @foreach (var term in _terms)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Class="mt-3" />
+                    <MudSelect T="int?" @bind-Value="_targetTermId" Label="Hedef dönem" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Style="min-width: 180px;">
+                        @foreach (var term in _terms)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy"
+                               Class="mt-1" Disabled="@(_busy || _sourceTermId is null || _targetTermId is null)"
+                               OnClick="CopyCoursesAsync">Aktar</MudButton>
+                </MudStack>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    Kod, ad, sınıf, eğitmenler ve öğrenme çıktıları kopyalanır. Sınavlar kopyalanmaz. Hedefte zaten olan ders atlanır.
+                </MudText>
+                @if (_transfer is not null)
+                {
+                    <MudAlert Severity="@(_transfer.Copied.Count > 0 ? Severity.Success : Severity.Info)" Dense="true" Class="mt-3">
+                        <div><b>@_transfer.Copied.Count</b> ders aktarıldı@(_transfer.Copied.Count > 0 ? ": " + string.Join(", ", _transfer.Copied) : ".")</div>
+                        @if (_transfer.Skipped.Count > 0)
+                        {
+                            <div><b>@_transfer.Skipped.Count</b> ders hedef dönemde zaten olduğu için atlandı: @string.Join(", ", _transfer.Skipped)</div>
+                        }
+                    </MudAlert>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudTable Items="_terms" Dense="true" Hover="true" Elevation="0" Class="mb-6" Breakpoint="Breakpoint.Sm"
+              T="TermRow" OnRowClick="args => SelectTermAsync(args.Item!)" RowClassFunc="RowClass">
+        <HeaderContent>
+            <MudTh>Öğretim Yılı</MudTh>
+            <MudTh>Dönem</MudTh>
+            <MudTh>Durum</MudTh>
+            <MudTh>Ders Sayısı</MudTh>
+            <MudTh Style="text-align: right;">İşlem</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Öğretim Yılı">@context.Year</MudTd>
+            <MudTd DataLabel="Dönem">@TermLabels.SemesterName(context.Semester)</MudTd>
+            <MudTd DataLabel="Durum">
+                @if (context.IsActive)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success">Aktif</MudChip>
+                }
+                else
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Default">Kapalı</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Ders Sayısı">@context.CourseCount</MudTd>
+            <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.MenuBook"
+                           OnClick="() => SelectTermAsync(context)">Dersler</MudButton>
+                @if (!context.IsActive)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" Disabled="_busy"
+                               StartIcon="@Icons.Material.Filled.CheckCircleOutline"
+                               OnClick="() => SetActiveAsync(context)">Aktif Yap</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kayıtlı dönem yok.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+
+    @if (_selectedTerm is not null)
+    {
+        <MudText Typo="Typo.h6" Class="mb-2">@_selectedTerm.Name dersleri</MudText>
+        <MudTable Items="_courses" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Ders Kodu</MudTh>
+                <MudTh>Ders Adı</MudTh>
+                <MudTh>Sınıf</MudTh>
+                <MudTh>Eğitmenler</MudTh>
+                <MudTh Style="text-align: right;">İşlem</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Ders Kodu">@context.Code</MudTd>
+                <MudTd DataLabel="Ders Adı">@context.Name@(context.EducationType == EducationType.IkinciOgretim ? " (İÖ)" : "")</MudTd>
+                <MudTd DataLabel="Sınıf">@context.ClassLevel. sınıf</MudTd>
+                <MudTd DataLabel="Eğitmenler">
+                    @(context.Instructors.Count == 0 ? "-" : string.Join(", ", context.Instructors.Select(i => i.IsActive ? i.FullName : i.FullName + " (pasif)")))
+                </MudTd>
+                <MudTd DataLabel="İşlem" Style="text-align: right;">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Group"
+                               OnClick="() => EditInstructorsAsync(context)">Eğitmenleri Düzenle</MudButton>
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2">Bu dönemde ders yok.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Dönem Yönetimi", null, disabled: true)
+    ];
+
+    private int _userId;
+    private UserRole _role;
+    private List<TermRow>? _terms;
+    private bool _loading = true;
+    private bool _busy;
+
+    private string? _newYear;
+    private Semester _newSemester = Semester.Guz;
+
+    private int? _sourceTermId;
+    private int? _targetTermId;
+    private CourseTransferResult? _transfer;
+
+    private TermRow? _selectedTerm;
+    private List<TermCourseRow> _courses = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await LoadAsync();
+        _loading = false;
+        // Varsayılan: hedef aktif dönem, liste aktif dönemin dersleri
+        _targetTermId = _terms?.FirstOrDefault(t => t.IsActive)?.Id;
+        if (_terms?.FirstOrDefault(t => t.IsActive) is { } active)
+            await SelectTermAsync(active);
+    }
+
+    private async Task LoadAsync()
+    {
+        _terms = await Terms.GetTermsAsync(_role);
+        if (_selectedTerm is not null)
+            _selectedTerm = _terms?.FirstOrDefault(t => t.Id == _selectedTerm.Id);
+    }
+
+    private string RowClass(TermRow term, int index) =>
+        term.Id == _selectedTerm?.Id ? "sds-row-selected cursor-pointer" : "cursor-pointer";
+
+    private async Task SelectTermAsync(TermRow term)
+    {
+        _selectedTerm = term;
+        _courses = await CourseService.GetTermCourseRowsAsync(term.Id, _role);
+    }
+
+    private async Task AddTermAsync()
+    {
+        _busy = true;
+        var result = await Terms.AddTermAsync(_newYear ?? string.Empty, _newSemester, _role);
+        _busy = false;
+        if (result.Ok)
+        {
+            Snackbar.Add("Dönem eklendi.", Severity.Success);
+            _newYear = null;
+            await LoadAsync();
+        }
+        else
+        {
+            Snackbar.Add(result.Message, Severity.Warning);
+        }
+    }
+
+    private async Task SetActiveAsync(TermRow term)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "Aktif dönemi değiştir",
+            $"{term.Name} aktif dönem olacak. Diğer dönemler kapanır ve verileri sadece görüntülenebilir. Emin misiniz?",
+            yesText: "Aktif Yap", cancelText: "Vazgeç");
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await Terms.SetActiveAsync(term.Id, _role);
+        _busy = false;
+        if (result.Ok)
+            Snackbar.Add($"{term.Name} aktif dönem yapıldı.", Severity.Success);
+        else
+            Snackbar.Add(result.Message, Severity.Warning);
+        await LoadAsync();
+    }
+
+    private async Task CopyCoursesAsync()
+    {
+        _busy = true;
+        _transfer = null;
+        var result = await Terms.CopyCoursesAsync(_sourceTermId!.Value, _targetTermId!.Value, _role);
+        _busy = false;
+        if (result.Ok)
+        {
+            _transfer = result;
+            await LoadAsync();
+            if (_terms?.FirstOrDefault(t => t.Id == _targetTermId) is { } target)
+                await SelectTermAsync(target);
+        }
+        else
+        {
+            Snackbar.Add(result.Message, Severity.Warning);
+        }
+    }
+
+    private async Task EditInstructorsAsync(TermCourseRow course)
+    {
+        var parameters = new DialogParameters<CourseInstructorsDialog>
+        {
+            { x => x.CourseId, course.Id },
+            { x => x.CourseTitle, $"{course.Code} {course.Name}" },
+            { x => x.ActorUserId, _userId },
+            { x => x.ActorRole, _role }
+        };
+        var dialog = await Dialogs.ShowAsync<CourseInstructorsDialog>("Dersin Eğitmenleri", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        Snackbar.Add("Eğitmenler güncellendi.", Severity.Success);
+        if (_selectedTerm is not null)
+            await SelectTermAsync(_selectedTerm);
+    }
+}

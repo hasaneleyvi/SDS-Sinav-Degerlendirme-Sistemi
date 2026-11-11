@@ -4,6 +4,11 @@ public class User
 {
     public int Id { get; set; }
     public string Email { get; set; } = string.Empty;
+    /// <summary>Unvan, örn. "Prof. Dr." (boş olabilir).</summary>
+    public string Title { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    /// <summary>Ekranda gösterilen tam ad: "Unvan Ad Soyad". Kullanıcı kaydedilirken <see cref="BuildFullName"/> ile oluşturulur.</summary>
     public string FullName { get; set; } = string.Empty;
     public string EmployeeNumber { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
@@ -13,4 +18,9 @@ public class User
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
+
+    public static string BuildFullName(string? title, string? firstName, string? lastName) =>
+        string.Join(' ', new[] { title, firstName, lastName }
+            .Select(p => p?.Trim())
+            .Where(p => !string.IsNullOrEmpty(p)));
 }

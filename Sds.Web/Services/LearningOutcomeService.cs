@@ -234,7 +234,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     public async Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(ExamFileService.MapStatus(access.Status));
 
@@ -279,7 +279,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     public async Task<OutcomeOperationResult> AddOutcomeAsync(int courseId, string text, int userId, UserRole role)
     {
-        var access = await courseService.GetCourseForUserAsync(courseId, userId, role);
+        var access = await courseService.GetCourseForEditAsync(courseId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(ExamFileService.MapStatus(access.Status));
         if (ValidateText(text) is { } error)
@@ -306,7 +306,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     public async Task<List<string>> GetOtherExamUsagesAsync(int outcomeId, int exceptExamId, int userId, UserRole role)
     {
-        var (_, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
+        var (_, outcome) = await FindOutcomeAsync(outcomeId, userId, role, forEdit: false);
         if (outcome is null)
             return [];
 
@@ -330,12 +330,14 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         return Success();
     }
 
-    private async Task<(ExamFileStatus Status, LearningOutcome? Outcome)> FindOutcomeAsync(int outcomeId, int userId, UserRole role)
+    private async Task<(ExamFileStatus Status, LearningOutcome? Outcome)> FindOutcomeAsync(int outcomeId, int userId, UserRole role, bool forEdit = true)
     {
         var outcome = await db.LearningOutcomes.FirstOrDefaultAsync(o => o.Id == outcomeId);
         if (outcome is null)
             return (ExamFileStatus.NotFound, null);
-        var access = await courseService.GetCourseForUserAsync(outcome.CourseId, userId, role);
+        var access = forEdit
+            ? await courseService.GetCourseForEditAsync(outcome.CourseId, userId, role)
+            : await courseService.GetCourseForUserAsync(outcome.CourseId, userId, role);
         return access.Status == CourseAccessStatus.Allowed
             ? (ExamFileStatus.Ok, outcome)
             : (ExamFileService.MapStatus(access.Status), null);
@@ -385,7 +387,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     public async Task<OutcomeOperationResult> SaveMatrixAsync(int examId, IEnumerable<(int OutcomeId, int QuestionNo)> links, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(ExamFileService.MapStatus(access.Status));
 
@@ -416,7 +418,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     public async Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(ExamFileService.MapStatus(access.Status));
 

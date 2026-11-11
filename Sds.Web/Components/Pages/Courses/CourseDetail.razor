@@ -27,9 +27,26 @@ else
     var course = _result.Course!;
     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-0 mb-1">@course.Code</MudChip>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
-    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">
         @course.ClassLevel. sınıf · @course.TermName
     </MudText>
+    @* Eğitmenler: herkes görür; değiştirme sadece bölüm başkanı (ve Admin, Dönem Yönetimi sayfasından) *@
+    <div class="d-flex align-center flex-wrap gap-1 mb-5">
+        <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" Class="mud-text-secondary" />
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            Eğitmenler: @(_instructors.Count == 0 ? "-" : string.Join(", ", _instructors.Select(i => i.FullName)))
+        </MudText>
+        @if (CourseService.CanManageInstructors(_role))
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit"
+                       OnClick="EditInstructorsAsync">Eğitmenleri Düzenle</MudButton>
+        }
+    </div>
+
+    @if (course.IsReadOnly)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+    }
 
     @if (_errorMessage is not null)
     {
@@ -56,24 +73,27 @@ else
                             <CardHeaderActions>
                                 @if (exam is not null)
                                 {
+                                    var completed = exam.Status == ExamStatus.Tamamlandi;
+                                    @* Kapalı dönemde giriş, düzenleme ve silme pasif; analiz ve Excel açık (sunucuda da kontrol edilir) *@
                                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Sınav menüsü">
                                         @if (exam.Status == ExamStatus.Taslak)
                                         {
-                                            <MudMenuItem Href="@($"/sinav/{exam.Id}/giris")">Girişe Devam Et</MudMenuItem>
+                                            <MudMenuItem Disabled="Closed" Href="@(Closed ? null : $"/sinav/{exam.Id}/giris")">Girişe Devam Et</MudMenuItem>
                                         }
                                         else
                                         {
                                             <MudMenuItem Disabled="true">Yeni Sınav Girişi</MudMenuItem>
                                         }
                                         @* Düzenleme sadece tamamlanmış sınavda; sihirbaz Adım 4'ten açılır *@
-                                        <MudMenuItem Disabled="@(exam.Status != ExamStatus.Tamamlandi)"
-                                                     Href="@(exam.Status == ExamStatus.Tamamlandi ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
+                                        <MudMenuItem Disabled="@(!completed || Closed)"
+                                                     Href="@(completed && !Closed ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
                                         @* Analiz raporu sadece tamamlanmış sınavda (sunucuda da kontrol edilir) *@
-                                        <MudMenuItem Disabled="@(exam.Status != ExamStatus.Tamamlandi)"
-                                                     Href="@(exam.Status == ExamStatus.Tamamlandi ? $"/sinav/{exam.Id}/analiz" : null)">Analiz</MudMenuItem>
+                                        <MudMenuItem Disabled="@(!completed)"
+                                                     Href="@(completed ? $"/sinav/{exam.Id}/analiz" : null)">Analiz</MudMenuItem>
+                                        <MudMenuItem Disabled="@(!completed)" OnClick="@(() => DownloadExcel(exam))">OBİS Excel İndir</MudMenuItem>
                                         <MudDivider />
-                                        <MudMenuItem OnClick="@(() => DeleteExamAsync(exam))">
-                                            <MudText Color="Color.Error" Typo="Typo.body2">Sınavı Sil</MudText>
+                                        <MudMenuItem Disabled="Closed" OnClick="@(() => DeleteExamAsync(exam))">
+                                            <MudText Color="@(Closed ? Color.Default : Color.Error)" Typo="Typo.body2">Sınavı Sil</MudText>
                                         </MudMenuItem>
                                     </MudMenu>
                                 }
@@ -98,21 +118,21 @@ else
                             @if (exam is null)
                             {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                           StartIcon="@Icons.Material.Filled.Add"
+                                           StartIcon="@Icons.Material.Filled.Add" Disabled="Closed"
                                            OnClick="@(() => StartNewExamAsync(type))">Yeni Sınav Girişi</MudButton>
                             }
                             else if (exam.Status == ExamStatus.Taslak)
                             {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                           StartIcon="@Icons.Material.Filled.PlayArrow"
-                                           Href="@($"/sinav/{exam.Id}/giris")">Devam Et</MudButton>
+                                           StartIcon="@Icons.Material.Filled.PlayArrow" Disabled="Closed"
+                                           Href="@(Closed ? null : $"/sinav/{exam.Id}/giris")">Devam Et</MudButton>
                             }
                             else
                             {
-                                @* "Görüntüle" sihirbazı kaldığı (son) adımdan açar; analiz raporu ⋮ menüsünde *@
+                                @* "Görüntüle" sihirbazı kaldığı (son) adımdan açar; kapalı dönemde doğrudan analiz raporu *@
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                            StartIcon="@Icons.Material.Outlined.Visibility"
-                                           Href="@($"/sinav/{exam.Id}/giris")">Görüntüle</MudButton>
+                                           Href="@(Closed ? $"/sinav/{exam.Id}/analiz" : $"/sinav/{exam.Id}/giris")">Görüntüle</MudButton>
                             }
                         </MudCardActions>
                     </MudCard>
@@ -158,6 +178,11 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private CourseAccessResult? _result;
+    private List<CourseInstructorInfo> _instructors = [];
+    private UserRole _role;
+
+    // Ders kapalı dönemde: sınav girişi/düzenleme/silme pasif
+    private bool Closed => _result?.Course?.IsReadOnly == true;
     private List<ExamInfo> _exams = [];
     private string? _errorMessage;
 
@@ -167,7 +192,7 @@ else
     // Derslerim › Ders adı
     private List<BreadcrumbItem> Breadcrumbs =>
         _result?.Course is { } course
-            ? [new("Derslerim", "/derslerim"), new(course.Name, null, disabled: true)]
+            ? [new("Derslerim", $"/derslerim?donem={course.TermId}"), new(course.Name, null, disabled: true)]
             : [new("Derslerim", "/derslerim")];
 
     private static string ExamIcon(ExamType type) => type switch
@@ -189,9 +214,13 @@ else
     {
         // Yetki kontrolü sunucuda: öğretim üyesi URL'yi değiştirse bile başkasının dersini göremez
         var user = (await AuthState).User;
-        _result = await CourseService.GetCourseForUserAsync(Id, user.GetUserId(), user.GetRole());
+        _role = user.GetRole();
+        _result = await CourseService.GetCourseForUserAsync(Id, user.GetUserId(), _role);
         if (_result.Status == CourseAccessStatus.Allowed)
-            _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
+        {
+            _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), _role);
+            _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
+        }
     }
 
     private async Task DeleteExamAsync(ExamInfo exam)
@@ -215,6 +244,32 @@ else
         _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
     }
 
+    // Dosya indirme: tam sayfa isteği (/sinav/{id}/excel), sayfa açık kalır
+    private void DownloadExcel(ExamInfo exam) => Navigation.NavigateTo($"/sinav/{exam.Id}/excel", forceLoad: true);
+
+    private async Task EditInstructorsAsync()
+    {
+        if (_result?.Course is not { } course)
+            return;
+        var user = (await AuthState).User;
+        var parameters = new DialogParameters<CourseInstructorsDialog>
+        {
+            { x => x.CourseId, course.Id },
+            { x => x.CourseTitle, $"{course.Code} {course.Name}" },
+            { x => x.ActorUserId, user.GetUserId() },
+            { x => x.ActorRole, _role }
+        };
+        var dialog = await DialogService.ShowAsync<CourseInstructorsDialog>("Dersin Eğitmenleri", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled)
+            return;
+
+        Snackbar.Add("Eğitmenler güncellendi.", Severity.Success);
+        // Bölüm başkanı kendini dersten çıkarmış olabilir; yetki yeniden kontrol edilir
+        await OnParametersSetAsync();
+    }
+
     private async Task StartNewExamAsync(ExamType type)
     {
         _errorMessage = null;
@@ -234,6 +289,9 @@ else
         {
             case CreateExamStatus.Created:
                 Navigation.NavigateTo($"/sinav/{result.Exam!.Id}/giris");
+                break;
+            case CreateExamStatus.TermClosed:
+                _errorMessage = TermClosedText.Message;
                 break;
             case CreateExamStatus.AlreadyExists:
                 _errorMessage = $"Bu derste {ExamLabels.ExamTypeName(type)} sınavı zaten var.";

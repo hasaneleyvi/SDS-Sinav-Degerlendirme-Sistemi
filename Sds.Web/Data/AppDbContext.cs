@@ -30,7 +30,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<User>(e =>
         {
             e.HasIndex(x => x.Email).IsUnique();
+            // Sicil no da benzersizdir (kullanıcı yönetimi sunucuda ayrıca kontrol eder)
+            e.HasIndex(x => x.EmployeeNumber).IsUnique();
             e.Property(x => x.Role).HasConversion<string>();
+            e.Property(x => x.Title).HasMaxLength(50);
+            e.Property(x => x.FirstName).HasMaxLength(100);
+            e.Property(x => x.LastName).HasMaxLength(100);
         });
 
         modelBuilder.Entity<AcademicTerm>(e =>

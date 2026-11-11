@@ -23,11 +23,14 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
     public async Task<CreateExamResult> CreateExamAsync(int courseId, ExamType examType, ExamFormat format, int userId, UserRole role)
     {
         // Yetki kontrolü sunucuda: sadece dersin eğitmeni (veya bölüm başkanı) sınav oluşturabilir
-        var access = await courseService.GetCourseForUserAsync(courseId, userId, role);
+        // Kapalı dönemde yeni sınav girilemez
+        var access = await courseService.GetCourseForEditAsync(courseId, userId, role);
         if (access.Status == CourseAccessStatus.NotFound)
             return new CreateExamResult(CreateExamStatus.CourseNotFound, null);
         if (access.Status == CourseAccessStatus.Forbidden)
             return new CreateExamResult(CreateExamStatus.Forbidden, null);
+        if (access.Status == CourseAccessStatus.TermClosed)
+            return new CreateExamResult(CreateExamStatus.TermClosed, null);
 
         if (await db.Exams.AnyAsync(e => e.CourseId == courseId && e.ExamType == examType))
             return new CreateExamResult(CreateExamStatus.AlreadyExists, null);
@@ -60,9 +63,17 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         return new ExamAccessResult(CourseAccessStatus.Allowed, ToInfo(exam), access.Course);
     }
 
-    public async Task<bool> SaveCurrentStepAsync(int examId, int step, int userId, UserRole role)
+    public async Task<ExamAccessResult> GetExamForEditAsync(int examId, int userId, UserRole role)
     {
         var access = await GetExamForUserAsync(examId, userId, role);
+        if (access is { Status: CourseAccessStatus.Allowed, Course.IsReadOnly: true })
+            return new ExamAccessResult(CourseAccessStatus.TermClosed, null, access.Course);
+        return access;
+    }
+
+    public async Task<bool> SaveCurrentStepAsync(int examId, int step, int userId, UserRole role)
+    {
+        var access = await GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return false;
 
@@ -75,9 +86,11 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
     public async Task<DeleteExamStatus> DeleteExamAsync(int examId, string password, int userId, UserRole role)
     {
         // 1) Yetki: sadece dersin eğitmeni veya bölüm başkanı (şifreye bakmadan önce)
-        var access = await GetExamForUserAsync(examId, userId, role);
+        var access = await GetExamForEditAsync(examId, userId, role);
         if (access.Status == CourseAccessStatus.NotFound)
             return DeleteExamStatus.NotFound;
+        if (access.Status == CourseAccessStatus.TermClosed)
+            return DeleteExamStatus.TermClosed;
         if (access.Status != CourseAccessStatus.Allowed)
             return DeleteExamStatus.Forbidden;
 

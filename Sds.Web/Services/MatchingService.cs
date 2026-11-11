@@ -76,9 +76,9 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
         var inputs = records.Select(r => new MatchInputRow(r.Id, r.StudentNoRaw, r.IsIgnored)).ToList();
 
         var matches = await db.StudentMatches.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync();
-        if (matches.Count == 0 && records.Count > 0)
+        if (matches.Count == 0 && records.Count > 0 && !access.Course!.IsReadOnly)
         {
-            // İlk açılış: otomatik eşleştirme sonucu kaydedilir, F5'te aynısı yüklenir
+            // İlk açılış: otomatik eşleştirme sonucu kaydedilir, F5'te aynısı yüklenir (kapalı dönemde hiçbir şey yazılmaz)
             var auto = AutoMatch(inputs, students.Select(s => s.StudentNumber).ToList());
             matches = auto.Matches.Select(m => new StudentMatch
             {
@@ -219,6 +219,10 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
 
     public async Task<ScoringResult> CompleteAsync(int examId, int userId, UserRole role)
     {
+        // Kapalı dönemde eşleştirme tamamlanamaz (GetStateAsync sadece okuma yetkisi ister)
+        var access = await CheckAccessAsync(examId, userId, role);
+        if (access != ExamFileStatus.Ok)
+            return new ScoringResult { Status = access };
         var state = await GetStateAsync(examId, userId, role);
         if (state.Status != ExamFileStatus.Ok)
             return new ScoringResult { Status = state.Status };
@@ -240,7 +244,7 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
 
     private async Task<ExamFileStatus> CheckAccessAsync(int examId, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         return ExamFileService.MapStatus(access.Status);
     }
 

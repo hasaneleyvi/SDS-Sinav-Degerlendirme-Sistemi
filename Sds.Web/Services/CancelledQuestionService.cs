@@ -75,7 +75,7 @@ public class CancelledQuestionService(AppDbContext db, IExamService examService,
         int examId, IReadOnlyDictionary<string, IReadOnlyCollection<int>> cancelled, CancelMethod method,
         int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new CancelSaveResult { Status = ExamFileService.MapStatus(access.Status) };
 

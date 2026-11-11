@@ -9,7 +9,9 @@ public enum CreateExamStatus
     Created,
     CourseNotFound,
     Forbidden,
-    AlreadyExists
+    AlreadyExists,
+    /// <summary>Ders kapalı dönemde; yeni sınav girilemez.</summary>
+    TermClosed
 }
 
 public record CreateExamResult(CreateExamStatus Status, ExamInfo? Exam);
@@ -21,6 +23,8 @@ public enum DeleteExamStatus
     Deleted,
     NotFound,
     Forbidden,
+    /// <summary>Ders kapalı dönemde; sınav silinemez.</summary>
+    TermClosed,
     /// <summary>Girilen şifre, giriş yapmış kullanıcının şifresi değil.</summary>
     WrongPassword
 }
@@ -30,6 +34,11 @@ public interface IExamService
     Task<List<ExamInfo>> GetExamsAsync(int courseId, int userId, UserRole role);
     Task<CreateExamResult> CreateExamAsync(int courseId, ExamType examType, ExamFormat format, int userId, UserRole role);
     Task<ExamAccessResult> GetExamForUserAsync(int examId, int userId, UserRole role);
+    /// <summary>
+    /// Değişiklik yapan her servis bunu kullanır: görüntüleme yetkisine ek olarak ders aktif dönemde olmalıdır.
+    /// Kapalı dönemde <see cref="CourseAccessStatus.TermClosed"/> döner (sunucu tarafı salt okunur kuralı).
+    /// </summary>
+    Task<ExamAccessResult> GetExamForEditAsync(int examId, int userId, UserRole role);
     /// <summary>Sihirbazda kalınan adımı (1-5) kaydeder; yetkisi yoksa false döner.</summary>
     Task<bool> SaveCurrentStepAsync(int examId, int step, int userId, UserRole role);
 

@@ -1,0 +1,93 @@
+@inject CourseService CourseService
+
+@* Dersin eğitmenleri: birden fazla seçilebilir, en az bir eğitmen kalmalı (kural sunucuda da kontrol edilir) *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Dersin Eğitmenleri</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@CourseTitle</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_options is null)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+        }
+        else
+        {
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_error</MudAlert>
+            }
+            <MudStack Spacing="0">
+                @foreach (var option in _options)
+                {
+                    <MudCheckBox T="bool" Value="_selected.Contains(option.Id)" ValueChanged="v => Toggle(option.Id, v)"
+                                 Color="Color.Primary" Label="@option.Name" Dense="true" />
+                }
+            </MudStack>
+            @if (_selected.Count == 0)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error">En az bir eğitmen seçilmelidir.</MudText>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_options is null || _saving || _selected.Count == 0)">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private record Option(int Id, string Name);
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int CourseId { get; set; }
+
+    [Parameter]
+    public string CourseTitle { get; set; } = string.Empty;
+
+    [Parameter]
+    public int ActorUserId { get; set; }
+
+    [Parameter]
+    public UserRole ActorRole { get; set; }
+
+    private List<Option>? _options;
+    private HashSet<int> _selected = [];
+    private string? _error;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var current = await CourseService.GetCourseInstructorsAsync(CourseId, ActorUserId, ActorRole);
+        var active = await CourseService.GetInstructorsAsync(ActorRole);
+        _selected = current.Select(c => c.UserId).ToHashSet();
+        // Aktif hocalar + derste kayıtlı ama pasif olanlar (listeden kaybolmasın)
+        _options = active.Select(a => new Option(a.Id, a.FullName))
+            .Concat(current.Where(c => !c.IsActive).Select(c => new Option(c.UserId, $"{c.FullName} (pasif)")))
+            .OrderBy(o => o.Name)
+            .ToList();
+    }
+
+    private void Toggle(int id, bool selected)
+    {
+        if (selected) _selected.Add(id);
+        else _selected.Remove(id);
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        var result = await CourseService.SetCourseInstructorsAsync(CourseId, _selected, ActorRole);
+        _saving = false;
+        if (result.Ok)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            _error = result.Error ?? (result.Status == InstructorUpdateStatus.NotFound ? "Ders bulunamadı." : "Bu işlem için yetkiniz yok.");
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

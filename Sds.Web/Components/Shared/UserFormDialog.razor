@@ -1,0 +1,114 @@
+@inject IUserManagementService Users
+
+@* Yeni kullanıcı ve düzenleme aynı form. Yetki ve doğrulama sunucuda (UserManagementService) *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(EditUser is null ? "Yeni Kullanıcı" : "Kullanıcıyı Düzenle")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_errors.Count > 0)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">
+                    @foreach (var error in _errors)
+                    {
+                        <div>@error</div>
+                    }
+                </MudAlert>
+            }
+            <MudSelect T="string" @bind-Value="_form.Title" Label="Unvan" Variant="Variant.Outlined">
+                @foreach (var title in UserManagementService.Titles)
+                {
+                    <MudSelectItem T="string" Value="title">@(title.Length == 0 ? "(Unvansız)" : title)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudStack Row="true" Spacing="2">
+                <MudTextField T="string" @bind-Value="_form.FirstName" Label="Ad" Required="true"
+                              Variant="Variant.Outlined" MaxLength="100" />
+                <MudTextField T="string" @bind-Value="_form.LastName" Label="Soyad" Required="true"
+                              Variant="Variant.Outlined" MaxLength="100" />
+            </MudStack>
+            <MudTextField T="string" @bind-Value="_form.Email" Label="E-posta" Required="true"
+                          Variant="Variant.Outlined" MaxLength="150" InputType="InputType.Email"
+                          HelperText="@($"{UserManagementService.EmailDomain} uzantılı olmalıdır")" />
+            <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true"
+                          Variant="Variant.Outlined" MaxLength="20" />
+            <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined"
+                       Disabled="@IsSelf" HelperText="@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : null)">
+                @foreach (var role in RoleOptions)
+                {
+                    <MudSelectItem T="UserRole" Value="role">@role.ToDisplayName()</MudSelectItem>
+                }
+            </MudSelect>
+            @if (EditUser is null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">
+                    Şifre sistemdeki varsayılan şifredir; kullanıcı ilk girişte şifresini değiştirmek zorundadır.
+                </MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_saving">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public int ActorUserId { get; set; }
+
+    [Parameter]
+    public UserRole ActorRole { get; set; }
+
+    /// <summary>Düzenlenecek kullanıcı; null = yeni kullanıcı.</summary>
+    [Parameter]
+    public UserRow? EditUser { get; set; }
+
+    private UserForm _form = new();
+    private List<string> _errors = [];
+    private bool _saving;
+
+    private bool IsSelf => EditUser?.IsSelf == true;
+
+    // Verilebilecek roller + (düzenlemede) kullanıcının mevcut rolü
+    private IEnumerable<UserRole> RoleOptions =>
+        UserManagementService.AssignableRoles(ActorRole)
+            .Concat(EditUser is null ? Array.Empty<UserRole>() : new[] { EditUser.Role })
+            .Distinct()
+            .OrderBy(r => r);
+
+    protected override void OnInitialized()
+    {
+        _form = EditUser is null
+            ? new UserForm()
+            : new UserForm
+            {
+                Title = EditUser.Title,
+                FirstName = EditUser.FirstName,
+                LastName = EditUser.LastName,
+                Email = EditUser.Email,
+                EmployeeNumber = EditUser.EmployeeNumber,
+                Role = EditUser.Role
+            };
+    }
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        var result = EditUser is null
+            ? await Users.CreateAsync(_form, ActorUserId, ActorRole)
+            : await Users.UpdateAsync(EditUser.Id, _form, ActorUserId, ActorRole);
+        _saving = false;
+
+        if (result.Ok)
+            MudDialog.Close(DialogResult.Ok(result.UserId));
+        else
+            _errors = result.Status == UserActionStatus.Invalid ? result.Errors : [result.Message];
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

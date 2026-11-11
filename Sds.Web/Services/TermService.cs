@@ -1,0 +1,199 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public record TermRow(int Id, string Year, Semester Semester, string Name, bool IsActive, int CourseCount);
+
+public enum TermActionStatus
+{
+    Ok,
+    Forbidden,
+    NotFound,
+    /// <summary>Form hatası; Errors listesine bakın.</summary>
+    Invalid
+}
+
+public class TermActionResult
+{
+    public TermActionStatus Status { get; init; }
+    public List<string> Errors { get; init; } = [];
+    public int TermId { get; init; }
+    public bool Ok => Status == TermActionStatus.Ok;
+
+    public string Message => Status switch
+    {
+        TermActionStatus.Ok => string.Empty,
+        TermActionStatus.Invalid => string.Join(" ", Errors),
+        TermActionStatus.NotFound => "Dönem bulunamadı.",
+        _ => "Bu işlem için yetkiniz yok."
+    };
+}
+
+/// <summary>"Dersleri Aktar" sonucu: kopyalanan ve (hedefte zaten olduğu için) atlanan dersler.</summary>
+public class CourseTransferResult : TermActionResult
+{
+    public List<string> Copied { get; init; } = [];
+    public List<string> Skipped { get; init; } = [];
+}
+
+/// <summary>
+/// Akademik dönemler (Admin ve bölüm başkanı). Dönem silinmez (geçmiş veriler korunur).
+/// Aynı anda tek aktif dönem vardır; aktif olmayan dönemler salt okunurdur.
+/// </summary>
+public partial class TermService(AppDbContext db)
+{
+    public static bool CanManageTerms(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+
+    public async Task<List<TermRow>?> GetTermsAsync(UserRole role)
+    {
+        if (!CanManageTerms(role))
+            return null;
+
+        var rows = await db.AcademicTerms.AsNoTracking()
+            .Select(t => new { t.Id, t.Year, t.Semester, t.IsActive, CourseCount = t.Courses.Count })
+            .ToListAsync();
+        return rows
+            .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)
+            .Select(t => new TermRow(t.Id, t.Year, t.Semester, TermLabels.Format(t.Year, t.Semester), t.IsActive, t.CourseCount))
+            .ToList();
+    }
+
+    /// <summary>Yeni dönem (aktif değil). Öğretim yılı "2026-2027" biçiminde, ardışık iki yıl olmalı.</summary>
+    public async Task<TermActionResult> AddTermAsync(string year, Semester semester, UserRole role)
+    {
+        if (!CanManageTerms(role))
+            return new TermActionResult { Status = TermActionStatus.Forbidden };
+
+        year = (year ?? string.Empty).Trim();
+        if (ValidateYear(year) is { } error)
+            return Invalid(error);
+        if (!Enum.IsDefined(semester))
+            return Invalid("Dönem geçersiz.");
+        if (await db.AcademicTerms.AnyAsync(t => t.Year == year && t.Semester == semester))
+            return Invalid($"{TermLabels.Format(year, semester)} dönemi zaten kayıtlı.");
+
+        var term = new AcademicTerm { Year = year, Semester = semester, IsActive = false };
+        db.AcademicTerms.Add(term);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Invalid($"{TermLabels.Format(year, semester)} dönemi zaten kayıtlı.");
+        }
+        return new TermActionResult { Status = TermActionStatus.Ok, TermId = term.Id };
+    }
+
+    /// <summary>Dönemi aktif yapar; diğer tüm dönemler aynı işlemde pasif olur (tek aktif dönem).</summary>
+    public async Task<TermActionResult> SetActiveAsync(int termId, UserRole role)
+    {
+        if (!CanManageTerms(role))
+            return new TermActionResult { Status = TermActionStatus.Forbidden };
+
+        var terms = await db.AcademicTerms.ToListAsync();
+        if (terms.All(t => t.Id != termId))
+            return new TermActionResult { Status = TermActionStatus.NotFound };
+
+        foreach (var term in terms)
+            term.IsActive = term.Id == termId;
+        await db.SaveChangesAsync();
+        return new TermActionResult { Status = TermActionStatus.Ok, TermId = termId };
+    }
+
+    /// <summary>
+    /// Kaynak dönemin derslerini hedef döneme kopyalar: kod, ad, öğretim türü, sınıf, eğitmenler ve öğrenme çıktıları.
+    /// Sınavlar KOPYALANMAZ. Hedefte aynı kod + öğretim türüyle ders varsa atlanır ve raporlanır.
+    /// </summary>
+    public async Task<CourseTransferResult> CopyCoursesAsync(int sourceTermId, int targetTermId, UserRole role)
+    {
+        if (!CanManageTerms(role))
+            return new CourseTransferResult { Status = TermActionStatus.Forbidden };
+        if (sourceTermId == targetTermId)
+            return new CourseTransferResult { Status = TermActionStatus.Invalid, Errors = ["Kaynak ve hedef dönem aynı olamaz."] };
+
+        var termIds = new[] { sourceTermId, targetTermId };
+        if (await db.AcademicTerms.CountAsync(t => termIds.Contains(t.Id)) != 2)
+            return new CourseTransferResult { Status = TermActionStatus.NotFound };
+
+        var sources = await db.Courses.AsNoTracking()
+            .Where(c => c.AcademicTermId == sourceTermId)
+            .Include(c => c.CourseInstructors)
+            .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
+            .ToListAsync();
+        var sourceIds = sources.Select(c => c.Id).ToList();
+        var outcomes = (await db.LearningOutcomes.AsNoTracking()
+                .Where(o => sourceIds.Contains(o.CourseId))
+                .ToListAsync())
+            .GroupBy(o => o.CourseId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.OrderNo).ToList());
+        var existing = (await db.Courses.AsNoTracking()
+                .Where(c => c.AcademicTermId == targetTermId)
+                .Select(c => new { c.Code, c.EducationType })
+                .ToListAsync())
+            .Select(c => (c.Code, c.EducationType))
+            .ToHashSet();
+
+        var copied = new List<string>();
+        var skipped = new List<string>();
+        var newOutcomes = new List<(Course Course, List<LearningOutcome> Items)>();
+        foreach (var source in sources)
+        {
+            var label = $"{source.Code} {source.Name}";
+            if (!existing.Add((source.Code, source.EducationType)))
+            {
+                skipped.Add(label);
+                continue;
+            }
+
+            var course = new Course
+            {
+                Code = source.Code,
+                Name = source.Name,
+                AcademicTermId = targetTermId,
+                EducationType = source.EducationType,
+                ClassLevel = source.ClassLevel
+            };
+            foreach (var instructor in source.CourseInstructors)
+                course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructor.UserId });
+            db.Courses.Add(course);
+            newOutcomes.Add((course, outcomes.GetValueOrDefault(source.Id) ?? []));
+            copied.Add(label);
+        }
+
+        // Öğrenme çıktıları ders seviyesindedir: aynı sıra ve metinle yeni derse kopyalanır
+        foreach (var (course, items) in newOutcomes)
+        {
+            foreach (var outcome in items)
+                db.LearningOutcomes.Add(new LearningOutcome { Course = course, OrderNo = outcome.OrderNo, Text = outcome.Text });
+        }
+
+        // Tek SaveChanges: dersler, eğitmenler ve çıktılar ya hep birlikte kaydedilir ya hiç
+        await db.SaveChangesAsync();
+        return new CourseTransferResult { Status = TermActionStatus.Ok, TermId = targetTermId, Copied = copied, Skipped = skipped };
+    }
+
+    /// <summary>"2026-2027" biçimi ve ardışık yıllar; hata yoksa null.</summary>
+    public static string? ValidateYear(string year)
+    {
+        var match = YearRegex().Match(year);
+        if (!match.Success)
+            return "Öğretim yılı 2026-2027 biçiminde olmalıdır.";
+        var first = int.Parse(match.Groups[1].Value);
+        var second = int.Parse(match.Groups[2].Value);
+        if (second != first + 1)
+            return "Öğretim yılındaki ikinci yıl, birinciden bir fazla olmalıdır (örn. 2026-2027).";
+        if (first is < 2000 or > 2100)
+            return "Öğretim yılı geçersiz.";
+        return null;
+    }
+
+    private static TermActionResult Invalid(string error) =>
+        new() { Status = TermActionStatus.Invalid, Errors = [error] };
+
+    [GeneratedRegex(@"^(\d{4})-(\d{4})$")]
+    private static partial Regex YearRegex();
+}

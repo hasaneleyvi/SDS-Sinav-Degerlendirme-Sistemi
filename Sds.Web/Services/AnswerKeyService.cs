@@ -70,7 +70,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         int examId, AnswerKeySettings settings, string booklet,
         IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
         if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
@@ -144,7 +144,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
 
     public async Task<SaveBookletResult> SaveSettingsAsync(int examId, AnswerKeySettings settings, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
 
@@ -166,7 +166,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
 
     public async Task<SaveBookletResult> ResetAsync(int examId, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
         // Düzenleme modu: anahtar tamamen silinemez (puanlar kaybolurdu); cevaplar Düzenle ile değiştirilir

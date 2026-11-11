@@ -53,7 +53,7 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
 
 ## Demo Hesapları
-Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem: 2026-2027 Güz.
+Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem: 2026-2027 Güz. Geçmiş (kapalı) dönem: 2025-2026 Bahar.
 
 E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe karakter yok). Tüm adlar hayalidir.
 
@@ -70,5 +70,6 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 - 29-10-2026: Görev 8 (9884676) Veri eşleştirme ve puanlama: StudentMatch, ExamScore, MatchingService, ScoringService, StepMatching.razor. Görev 9 (73b318b) Not düzenleme, istatistikler (n-1), OBİS Excel (GET /sinav/{examId}/excel), StepGrades.razor, sihirbaz CurrentStep'ten açılıyor. Faz 0 tamamlandı.
 - 29-10-2026: Görev 10 Demo verisi (gerçek ders kodları, yeni e-posta biçimi) ve giriş/şifre değiştirme sayfası görünümü (iki sütunlu AuthLayout, sadece CSS).
 - 31-10-2026: Optik form ayarları sayfası (c5c32ab). Ders ekleme, sadece aktif dönem (d816fe4, 68509f6). Şifre sıfırlama talepleri, demo sicil 10001–10004 (68eeeb3, 97dfc9b). Soru bazlı analiz (75e4b99). Arayüz düzeltmeleri: sınıf listesi, Türkçe `MudLocalizer`, kitapçık seçimi (d7867c1). Uygulama yeniden başlatılınca oturum sonlandırılır (c268a71). Yeni arayüz tasarımı (32a5ffe, 476fb74). DemoVerisiniSifirla, sadece Development (c681e1f). Test sayısı: 159.
+- 11-11-2026: Görev 19 Kullanıcı Yönetimi (/yonetim/kullanicilar), Dönem Yönetimi (/yonetim/donemler, Dersleri Aktar), dersin eğitmenleri, Derslerim dönem seçici, kapalı dönem salt okunur (sunucuda GetExamForEditAsync / GetCourseForEditAsync). Demo: geçmiş dönem 2025-2026 Bahar, Bulut Bilişim tamamlanmış Vize (DemoPastTermSeeder). Varsayılan şifre appsettings "Hesap:VarsayilanSifre". Migration: AddUserNamesAndEmployeeNumberIndex. Test sayısı: 390.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 - Sıradaki (Faz 1): manuel eşleştirme, Adım 5 (öğrenme çıktıları + kitapçık soru eşleştirme), bonus/proje notu, iptal edilen soru, grafikler.

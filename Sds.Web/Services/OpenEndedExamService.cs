@@ -132,7 +132,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
 
     public async Task<ExamFileUploadResult> UploadClassListAsync(int examId, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role)
     {
-        var (status, exam) = await AccessAsync(examId, userId, role);
+        var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
             return new ExamFileUploadResult { Status = status };
         // Düzenleme modu: tamamlanmış sınavın sınıf listesi değiştirilemez
@@ -189,7 +189,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
 
     public async Task<OpenEndedResult> SaveQuestionsAsync(int examId, decimal maxScore, IReadOnlyList<decimal> points, int userId, UserRole role)
     {
-        var (status, exam) = await AccessAsync(examId, userId, role);
+        var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
             return Fail(status);
 
@@ -274,7 +274,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
 
     public async Task<OpenEndedResult> SaveGradesAsync(int examId, IReadOnlyList<GradeInput> rows, int userId, UserRole role)
     {
-        var (status, exam) = await AccessAsync(examId, userId, role);
+        var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
             return Fail(status);
 
@@ -336,7 +336,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
 
     public async Task<GradeImportResult> ImportGradesAsync(int examId, ExamUploadFile file, int userId, UserRole role)
     {
-        var (status, exam) = await AccessAsync(examId, userId, role);
+        var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
             return new GradeImportResult { Status = status };
 
@@ -423,9 +423,9 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
     // ---------- Yardımcılar ----------
 
     // Yetki kontrolü sunucuda: ders eğitmeni değilse veya sınav açık uçlu değilse işlem yapılmaz
-    private async Task<(ExamFileStatus Status, Exam? Exam)> AccessAsync(int examId, int userId, UserRole role)
+    private async Task<(ExamFileStatus Status, Exam? Exam)> AccessAsync(int examId, int userId, UserRole role, bool forEdit = false)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await (forEdit ? examService.GetExamForEditAsync(examId, userId, role) : examService.GetExamForUserAsync(examId, userId, role));
         if (access.Status != CourseAccessStatus.Allowed)
             return (ExamFileService.MapStatus(access.Status), null);
         if (access.Exam!.Format != ExamFormat.AcikUcLu)

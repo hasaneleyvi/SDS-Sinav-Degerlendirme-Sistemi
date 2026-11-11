@@ -8,17 +8,34 @@
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
     <MudText Typo="Typo.h4" Class="sds-page-title">Derslerim</MudText>
-    @if (CourseService.CanAddCourse(_role))
+    @* Ders sadece aktif döneme eklenir (sunucuda da kontrol edilir) *@
+    @if (CourseService.CanAddCourse(_role) && !SelectedTermClosed)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                    OnClick="AddCourseAsync">Yeni Ders Ekle</MudButton>
     }
 </MudStack>
-<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
     @(_isDepartmentHead
-        ? "Bölüm başkanı olarak aktif dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
-        : "Aktif dönemde verdiğiniz dersler.")
+        ? "Bölüm başkanı olarak seçilen dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
+        : "Seçilen dönemde verdiğiniz dersler.")
 </MudText>
+
+@* Dönem seçici: varsayılan aktif dönem; geçmiş dönemler salt okunur *@
+@if (_terms.Count > 0)
+{
+    <MudSelect T="int?" Value="_termId" ValueChanged="OnTermChangedAsync" Label="Dönem" Variant="Variant.Outlined"
+               Margin="Margin.Dense" Class="mb-4" Style="max-width: 260px;">
+        @foreach (var term in _terms)
+        {
+            <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
+        }
+    </MudSelect>
+}
+@if (SelectedTermClosed)
+{
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+}
 
 @if (_courses is null)
 {
@@ -27,7 +44,7 @@
 else if (_courses.Count == 0)
 {
     <MudAlert Severity="Severity.Info">
-        @(_isDepartmentHead ? "Aktif dönemde kayıtlı ders bulunmuyor." : "Aktif dönemde size atanmış ders bulunmuyor.")
+        @(_isDepartmentHead ? "Bu dönemde kayıtlı ders bulunmuyor." : "Bu dönemde size atanmış ders bulunmuyor.")
     </MudAlert>
 }
 else
@@ -78,6 +95,10 @@ else
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
+    /// <summary>?donem=ID: ders sayfasından geri dönünce aynı dönem seçili kalsın.</summary>
+    [SupplyParameterFromQuery(Name = "donem")]
+    public int? RequestedTermId { get; set; }
+
     private List<CourseSummary>? _courses;
     private bool _isDepartmentHead;
 
@@ -91,11 +112,25 @@ else
         _role = user.GetRole();
         _userId = user.GetUserId();
         _isDepartmentHead = _role == UserRole.BolumBaskani;
+        _terms = await CourseService.GetTermOptionsAsync();
+        _termId = _terms.Any(t => t.Id == RequestedTermId) ? RequestedTermId : _terms.FirstOrDefault(t => t.IsActive)?.Id;
         await LoadCoursesAsync();
     }
 
+    private List<TermOption> _terms = [];
+    private int? _termId;
+
+    private bool SelectedTermClosed => _terms.FirstOrDefault(t => t.Id == _termId) is { IsActive: false };
+
     private async Task LoadCoursesAsync() =>
-        _courses = await CourseService.GetActiveTermCoursesAsync(_userId, _role);
+        _courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role);
+
+    private async Task OnTermChangedAsync(int? termId)
+    {
+        _termId = termId;
+        _courses = null;
+        await LoadCoursesAsync();
+    }
 
     private async Task AddCourseAsync()
     {

@@ -122,7 +122,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
 
     public async Task<ScoringResult> ScoreExamAsync(int examId, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new ScoringResult { Status = ExamFileService.MapStatus(access.Status) };
 

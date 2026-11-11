@@ -38,7 +38,13 @@
     <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Class="sds-drawer">
         <MudNavMenu Class="pt-2">
             <AuthorizeView Roles="@RoleNames.Managers">
-                <MudNavLink Href="/yonetim" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+                <MudNavLink Href="/yonetim" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+                <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Kullanıcılar</MudNavLink>
+                <MudNavLink Href="/yonetim/donemler" Icon="@Icons.Material.Outlined.CalendarMonth">Dönemler</MudNavLink>
+            </AuthorizeView>
+            @* Şifre talepleri ve optik ayarları sadece bölüm başkanınındır (sayfalardaki yetkiyle aynı) *@
+            <AuthorizeView Roles="@RoleNames.BolumBaskani">
+                <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
                 <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"

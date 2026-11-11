@@ -7,61 +7,96 @@
 <MudBreadcrumbs Items="_breadcrumbs" />
 <MudText Typo="Typo.h4" Class="sds-page-title mb-5">Yönetim</MudText>
 
-@* Sadece çalışan özellikler için kart eklenir *@
-<AuthorizeView Roles="@RoleNames.BolumBaskani">
-    <Authorized>
-        <MudGrid Spacing="3">
-            <MudItem xs="12" sm="6" md="4">
-                <MudCard Elevation="0" Class="sds-full-height">
-                    <MudCardHeader>
-                        <CardHeaderAvatar>
-                            <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" /></MudAvatar>
-                        </CardHeaderAvatar>
-                        <CardHeaderContent>
-                            <MudText Typo="Typo.h6">Optik Form Ayarları</MudText>
-                        </CardHeaderContent>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                            Optik okuyucu dosyasındaki öğrenci numarası, ad soyad, kitapçık ve cevap sütunlarının konumları.
-                        </MudText>
-                    </MudCardContent>
-                    <MudCardActions Class="px-4 pb-3">
-                        <MudButton Href="/yonetim/optik-ayarlari" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
-                    </MudCardActions>
-                </MudCard>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="4">
-                <MudCard Elevation="0" Class="sds-full-height">
-                    <MudCardHeader>
-                        <CardHeaderAvatar>
-                            <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.LockReset" Size="Size.Small" /></MudAvatar>
-                        </CardHeaderAvatar>
-                        <CardHeaderContent>
-                            <MudText Typo="Typo.h6">Şifre Talepleri</MudText>
-                        </CardHeaderContent>
-                        <CardHeaderActions>
-                            <MudChip T="string" Size="Size.Small" Color="@(_pendingCount > 0 ? Color.Warning : Color.Default)">
-                                Bekleyen: @_pendingCount
-                            </MudChip>
-                        </CardHeaderActions>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                            "Şifremi Unuttum" talepleri. Onaylanan talep için yeni geçici şifre oluşturulur.
-                        </MudText>
-                    </MudCardContent>
-                    <MudCardActions Class="px-4 pb-3">
-                        <MudButton Href="/yonetim/sifre-talepleri" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
-                    </MudCardActions>
-                </MudCard>
-            </MudItem>
-        </MudGrid>
-    </Authorized>
-    <NotAuthorized>
-        <MudAlert Severity="Severity.Info">Rolünüz için şu anda kullanılabilir bir yönetim özelliği bulunmuyor.</MudAlert>
-    </NotAuthorized>
-</AuthorizeView>
+@* Sadece çalışan özellikler için kart eklenir. Kullanıcı ve dönem yönetimi: Admin + bölüm başkanı *@
+<MudGrid Spacing="3">
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard Elevation="0" Class="sds-full-height">
+            <MudCardHeader>
+                <CardHeaderAvatar>
+                    <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.ManageAccounts" Size="Size.Small" /></MudAvatar>
+                </CardHeaderAvatar>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Kullanıcı Yönetimi</MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Kullanıcı ekleme, düzenleme, rol verme, pasifleştirme ve şifreyi varsayılana sıfırlama.
+                </MudText>
+            </MudCardContent>
+            <MudCardActions Class="px-4 pb-3">
+                <MudButton Href="/yonetim/kullanicilar" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard Elevation="0" Class="sds-full-height">
+            <MudCardHeader>
+                <CardHeaderAvatar>
+                    <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Size="Size.Small" /></MudAvatar>
+                </CardHeaderAvatar>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Dönem Yönetimi</MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    Akademik dönemler, aktif dönem, dersleri yeni döneme aktarma ve derslerin eğitmenleri.
+                </MudText>
+            </MudCardContent>
+            <MudCardActions Class="px-4 pb-3">
+                <MudButton Href="/yonetim/donemler" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+    <AuthorizeView Roles="@RoleNames.BolumBaskani" Context="headContext">
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Elevation="0" Class="sds-full-height">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.LockReset" Size="Size.Small" /></MudAvatar>
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Şifre Talepleri</MudText>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        <MudChip T="string" Size="Size.Small" Color="@(_pendingCount > 0 ? Color.Warning : Color.Default)">
+                            Bekleyen: @_pendingCount
+                        </MudChip>
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        "Şifremi Unuttum" talepleri. Onaylanan talep için yeni geçici şifre oluşturulur.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions Class="px-4 pb-3">
+                    <MudButton Href="/yonetim/sifre-talepleri" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Elevation="0" Class="sds-full-height">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" /></MudAvatar>
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Optik Form Ayarları</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        Optik okuyucu dosyasındaki öğrenci numarası, ad soyad, kitapçık ve cevap sütunlarının konumları.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions Class="px-4 pb-3">
+                    <MudButton Href="/yonetim/optik-ayarlari" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    </AuthorizeView>
+</MudGrid>
 
 @code {
     [CascadingParameter]

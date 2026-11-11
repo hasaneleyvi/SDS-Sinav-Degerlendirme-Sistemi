@@ -136,6 +136,11 @@ h1:focus {
         flex-grow: 1;
     }
 
+/* Dönem yönetimi: dersleri gösterilen dönem satırı */
+.sds-row-selected > td {
+    background-color: var(--mud-palette-primary-hover);
+}
+
 /* Açık uçlu not girişi: soru puanını aşan / negatif hücre (Error parametresinden bağımsız, her zaman kırmızı) */
 .sds-cell-invalid {
     background-color: rgba(244, 67, 54, 0.12);

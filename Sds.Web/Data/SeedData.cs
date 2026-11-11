@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Sds.Web.Data.Entities;
+using Sds.Web.Services;
 
 namespace Sds.Web.Data;
 
 public static class SeedData
 {
-    private const string DemoPassword = "Sds12345*";
-
     // Sahte öğrenci adları (233011001'den başlar)
     public static readonly string[] StudentNames =
     [
@@ -24,7 +23,8 @@ public static class SeedData
     public static async Task InitializeAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var provider = scope.ServiceProvider;
+        var db = provider.GetRequiredService<AppDbContext>();
 
         await db.Database.MigrateAsync();
 
@@ -45,43 +45,52 @@ public static class SeedData
             await db.SaveChangesAsync();
         }
 
-        // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın)
+        // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın); sadece eski kayıtların Ad/Soyad alanlarını doldur
         if (await db.Users.AnyAsync())
+        {
+            await BackfillNamesAsync(db);
             return;
+        }
 
+        // Demo: aktif dönem 2026-2027 Güz + geçmiş (kapalı) dönem 2025-2026 Bahar
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
-        db.AcademicTerms.Add(term);
+        var pastTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
+        db.AcademicTerms.AddRange(term, pastTerm);
 
+        var password = provider.GetRequiredService<AccountSettings>().DefaultPassword;
         var hasher = new PasswordHasher<User>();
-        User CreateUser(string email, string fullName, string employeeNumber, UserRole role)
+        User CreateUser(string email, string title, string firstName, string lastName, string employeeNumber, UserRole role)
         {
             var user = new User
             {
                 Email = email,
-                FullName = fullName,
+                Title = title,
+                FirstName = firstName,
+                LastName = lastName,
+                FullName = User.BuildFullName(title, firstName, lastName),
                 EmployeeNumber = employeeNumber,
                 Role = role,
                 MustChangePassword = true
             };
-            user.PasswordHash = hasher.HashPassword(user, DemoPassword);
+            user.PasswordHash = hasher.HashPassword(user, password);
             return user;
         }
 
         // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla)
         // Sicil no: uydurma 5 haneli (şifre sıfırlamada geçici şifrenin parçası)
-        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr. Hüseyin Kaplan", "10001", UserRole.Admin);
-        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr. Murat Yıldırım", "10002", UserRole.BolumBaskani);
-        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi Şükrü Aydoğan", "10003", UserRole.OgretimUyesi);
-        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi Elif Karataş", "10004", UserRole.OgretimUyesi);
+        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin);
+        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr.", "Murat", "Yıldırım", "10002", UserRole.BolumBaskani);
+        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Şükrü", "Aydoğan", "10003", UserRole.OgretimUyesi);
+        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Elif", "Karataş", "10004", UserRole.OgretimUyesi);
         db.Users.AddRange(dean, head, instructor1, instructor2);
 
-        Course CreateCourse(string code, string name, int classLevel, User instructor)
+        Course CreateCourse(AcademicTerm courseTerm, string code, string name, int classLevel, User instructor)
         {
             var course = new Course
             {
                 Code = code,
                 Name = name,
-                AcademicTerm = term,
+                AcademicTerm = courseTerm,
                 EducationType = EducationType.Normal,
                 ClassLevel = classLevel
             };
@@ -89,10 +98,12 @@ public static class SeedData
             return course;
         }
 
+        var pastCloud = CreateCourse(pastTerm, "3301767", "Bulut Bilişim", 4, instructor1);
         db.Courses.AddRange(
-            CreateCourse("3301767", "Bulut Bilişim", 4, instructor1),
-            CreateCourse("3301753", "Veri Bilimi", 4, instructor2),
-            CreateCourse("3301778", "Büyük Veri Analitiği", 4, head));
+            CreateCourse(term, "3301767", "Bulut Bilişim", 4, instructor1),
+            CreateCourse(term, "3301753", "Veri Bilimi", 4, instructor2),
+            CreateCourse(term, "3301778", "Büyük Veri Analitiği", 4, head),
+            pastCloud);
 
         for (var i = 0; i < StudentNames.Length; i++)
         {
@@ -104,5 +115,62 @@ public static class SeedData
         }
 
         await db.SaveChangesAsync();
+
+        // Geçmiş dönemde tamamlanmış Vize (örnek dosyalarla, servisler üzerinden)
+        var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
+        await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
+    }
+
+    /// <summary>
+    /// Servisler kapalı dönemde değişikliği reddeder; bu yüzden sınav girilirken geçmiş dönem geçici olarak
+    /// aktif yapılır, sonra (hata olsa da) asıl aktif dönem geri yüklenir.
+    /// </summary>
+    private static async Task SeedPastExamAsync(IServiceProvider provider, AppDbContext db,
+        AcademicTerm pastTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir)
+    {
+        if (!File.Exists(Path.Combine(sampleDir, "optik-ornek.txt")) || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+        {
+            Console.WriteLine("Örnek dosyalar bulunamadı; geçmiş dönem sınavı eklenmedi.");
+            return;
+        }
+
+        await SetActiveTermAsync(db, pastTerm.Id);
+        try
+        {
+            await DemoPastTermSeeder.CreateCompletedVizeAsync(provider, courseId, instructorId, sampleDir);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            await SetActiveTermAsync(db, activeTerm.Id);
+        }
+    }
+
+    private static Task SetActiveTermAsync(AppDbContext db, int termId) =>
+        db.AcademicTerms.ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, t => t.Id == termId));
+
+    // Eski unvanlar (en uzun önce denenir: "Öğr. Gör. Dr." "Öğr. Gör."den önce)
+    private static readonly string[] KnownTitles =
+        UserManagementService.Titles.Where(t => t.Length > 0).OrderByDescending(t => t.Length).ToArray();
+
+    /// <summary>Ad/Soyad alanları eklenmeden önce oluşturulmuş kullanıcılar: FullName'den unvan, ad ve soyad çıkarılır.</summary>
+    private static async Task BackfillNamesAsync(AppDbContext db)
+    {
+        var users = await db.Users.Where(u => u.FirstName == "" && u.FullName != "").ToListAsync();
+        foreach (var user in users)
+        {
+            var rest = user.FullName.Trim();
+            var title = KnownTitles.FirstOrDefault(t => rest.StartsWith(t + " ", StringComparison.Ordinal)) ?? string.Empty;
+            rest = rest[title.Length..].Trim();
+            var lastSpace = rest.LastIndexOf(' ');
+            user.Title = title;
+            user.FirstName = lastSpace < 0 ? rest : rest[..lastSpace];
+            user.LastName = lastSpace < 0 ? string.Empty : rest[(lastSpace + 1)..];
+        }
+        if (users.Count > 0)
+            await db.SaveChangesAsync();
     }
 }

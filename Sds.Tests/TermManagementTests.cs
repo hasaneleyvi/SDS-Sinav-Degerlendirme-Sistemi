@@ -1,0 +1,227 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+using Sds.Web.Services;
+
+namespace Sds.Tests;
+
+/// <summary>Dönem yönetimi (tek aktif dönem, tekrar reddi, Dersleri Aktar) ve dersin eğitmenleri.</summary>
+public sealed class TermManagementTests : IDisposable
+{
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly AppDbContext _db;
+    private readonly TermService _terms;
+    private readonly CourseService _courses;
+    private readonly AcademicTerm _oldTerm;
+    private readonly AcademicTerm _newTerm;
+    private readonly User _instructor;
+    private readonly User _instructor2;
+    private readonly User _head;
+    private readonly Course _oldCourse;
+
+    public TermManagementTests()
+    {
+        _connection.Open();
+        _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        _db.Database.EnsureCreated();
+        _terms = new TermService(_db);
+        _courses = new CourseService(_db);
+
+        _oldTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
+        _newTerm = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
+        _instructor = NewUser("hoca1", "1", UserRole.OgretimUyesi);
+        _instructor2 = NewUser("hoca2", "2", UserRole.OgretimUyesi);
+        _head = NewUser("baskan", "3", UserRole.BolumBaskani);
+        _oldCourse = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        _oldCourse.CourseInstructors.Add(new CourseInstructor { Course = _oldCourse, User = _instructor });
+        _oldCourse.CourseInstructors.Add(new CourseInstructor { Course = _oldCourse, User = _instructor2 });
+        var other = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        other.CourseInstructors.Add(new CourseInstructor { Course = other, User = _instructor });
+        _db.AddRange(_oldTerm, _newTerm, _head, _oldCourse, other);
+        _db.LearningOutcomes.AddRange(
+            new LearningOutcome { Course = _oldCourse, OrderNo = 1, Text = "Birinci çıktı" },
+            new LearningOutcome { Course = _oldCourse, OrderNo = 2, Text = "İkinci çıktı" });
+        _db.Exams.Add(new Exam { Course = _oldCourse, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli, Status = ExamStatus.Tamamlandi });
+        _db.SaveChanges();
+    }
+
+    private static User NewUser(string name, string number, UserRole role) => new()
+    {
+        Email = $"{name}@test", FullName = name, EmployeeNumber = number, Role = role, PasswordHash = "x"
+    };
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    // ---------- Dönemler ----------
+
+    [Fact]
+    public async Task Only_one_term_is_active_after_set_active()
+    {
+        var added = await _terms.AddTermAsync("2026-2027", Semester.Bahar, UserRole.Admin);
+        Assert.True(added.Ok, added.Message);
+        Assert.False((await _db.AcademicTerms.AsNoTracking().SingleAsync(t => t.Id == added.TermId)).IsActive);
+
+        Assert.True((await _terms.SetActiveAsync(added.TermId, UserRole.BolumBaskani)).Ok);
+
+        var active = await _db.AcademicTerms.AsNoTracking().Where(t => t.IsActive).ToListAsync();
+        Assert.Equal(added.TermId, Assert.Single(active).Id);
+    }
+
+    [Fact]
+    public async Task Same_year_and_semester_is_rejected()
+    {
+        var result = await _terms.AddTermAsync(" 2026-2027 ", Semester.Guz, UserRole.Admin);
+
+        Assert.Equal(TermActionStatus.Invalid, result.Status);
+        Assert.Equal(1, await _db.AcademicTerms.CountAsync(t => t.Year == "2026-2027" && t.Semester == Semester.Guz));
+    }
+
+    [Fact]
+    public async Task Summer_term_can_be_added()
+    {
+        var result = await _terms.AddTermAsync("2026-2027", Semester.Yaz, UserRole.BolumBaskani);
+
+        Assert.True(result.Ok, result.Message);
+        var rows = await _terms.GetTermsAsync(UserRole.Admin);
+        Assert.Contains(rows!, r => r.Name == "2026-2027 Yaz");
+    }
+
+    [Theory]
+    [InlineData("2026")]
+    [InlineData("2026-2028")]
+    [InlineData("26-27")]
+    [InlineData("")]
+    public async Task Invalid_year_format_is_rejected(string year)
+    {
+        Assert.Equal(TermActionStatus.Invalid, (await _terms.AddTermAsync(year, Semester.Guz, UserRole.Admin)).Status);
+    }
+
+    [Fact]
+    public async Task Instructor_cannot_manage_terms()
+    {
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.OgretimUyesi)).Status);
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.SetActiveAsync(_oldTerm.Id, UserRole.OgretimUyesi)).Status);
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.OgretimUyesi)).Status);
+        Assert.Null(await _terms.GetTermsAsync(UserRole.OgretimUyesi));
+    }
+
+    [Fact]
+    public async Task Term_list_shows_course_count()
+    {
+        var rows = (await _terms.GetTermsAsync(UserRole.Admin))!;
+
+        Assert.Equal("2026-2027 Güz", rows[0].Name);
+        Assert.Equal(2, rows.Single(r => r.Id == _oldTerm.Id).CourseCount);
+    }
+
+    // ---------- Dersleri Aktar ----------
+
+    [Fact]
+    public async Task Copy_courses_copies_outcomes_and_instructors_but_not_exams()
+    {
+        var result = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.BolumBaskani);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(2, result.Copied.Count);
+        Assert.Empty(result.Skipped);
+
+        var copy = await _db.Courses.AsNoTracking().Include(c => c.CourseInstructors)
+            .SingleAsync(c => c.AcademicTermId == _newTerm.Id && c.Code == "3301767");
+        Assert.Equal(("Bulut Bilişim", 4, EducationType.Normal), (copy.Name, copy.ClassLevel, copy.EducationType));
+        Assert.Equal(new[] { _instructor.Id, _instructor2.Id }.Order(), copy.CourseInstructors.Select(ci => ci.UserId).Order());
+
+        var outcomes = await _db.LearningOutcomes.AsNoTracking().Where(o => o.CourseId == copy.Id).OrderBy(o => o.OrderNo).ToListAsync();
+        Assert.Equal(["Birinci çıktı", "İkinci çıktı"], outcomes.Select(o => o.Text));
+        // Eski dersin çıktıları yerinde kalır (kopya, taşıma değil)
+        Assert.Equal(2, await _db.LearningOutcomes.CountAsync(o => o.CourseId == _oldCourse.Id));
+
+        // Sınavlar kopyalanmaz
+        Assert.False(await _db.Exams.AnyAsync(e => e.Course.AcademicTermId == _newTerm.Id));
+        Assert.Equal(1, await _db.Exams.CountAsync());
+    }
+
+    [Fact]
+    public async Task Copy_courses_skips_existing_and_reports()
+    {
+        await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.Admin);
+
+        var again = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.Admin);
+
+        Assert.True(again.Ok);
+        Assert.Empty(again.Copied);
+        Assert.Equal(2, again.Skipped.Count);
+        Assert.Contains("3301767 Bulut Bilişim", again.Skipped);
+        Assert.Equal(2, await _db.Courses.CountAsync(c => c.AcademicTermId == _newTerm.Id));
+    }
+
+    [Fact]
+    public async Task Copy_to_same_term_is_rejected()
+    {
+        Assert.Equal(TermActionStatus.Invalid, (await _terms.CopyCoursesAsync(_oldTerm.Id, _oldTerm.Id, UserRole.Admin)).Status);
+    }
+
+    // ---------- Dersin eğitmenleri ----------
+
+    [Fact]
+    public async Task Head_replaces_instructors()
+    {
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor2.Id, _head.Id], UserRole.BolumBaskani);
+
+        Assert.True(result.Ok);
+        var ids = await _db.CourseInstructors.Where(ci => ci.CourseId == _oldCourse.Id).Select(ci => ci.UserId).ToListAsync();
+        Assert.Equal(new[] { _instructor2.Id, _head.Id }.Order(), ids.Order());
+    }
+
+    [Fact]
+    public async Task At_least_one_instructor_must_remain()
+    {
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [], UserRole.Admin);
+
+        Assert.Equal(InstructorUpdateStatus.Invalid, result.Status);
+        Assert.Equal(2, await _db.CourseInstructors.CountAsync(ci => ci.CourseId == _oldCourse.Id));
+    }
+
+    [Fact]
+    public async Task Instructor_cannot_change_instructors_but_can_see_them()
+    {
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id], UserRole.OgretimUyesi);
+        var seen = await _courses.GetCourseInstructorsAsync(_oldCourse.Id, _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(InstructorUpdateStatus.Forbidden, result.Status);
+        Assert.Equal(2, seen.Count);
+    }
+
+    [Fact]
+    public async Task Inactive_or_admin_user_cannot_be_added_as_instructor()
+    {
+        var passive = NewUser("pasif", "9", UserRole.OgretimUyesi);
+        passive.IsActive = false;
+        var dean = NewUser("dekan", "8", UserRole.Admin);
+        _db.Users.AddRange(passive, dean);
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(InstructorUpdateStatus.Invalid,
+            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id, passive.Id], UserRole.Admin)).Status);
+        Assert.Equal(InstructorUpdateStatus.Invalid,
+            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [dean.Id], UserRole.Admin)).Status);
+    }
+
+    // ---------- Derslerim: dönem seçici ----------
+
+    [Fact]
+    public async Task Term_courses_list_selected_term_and_marks_closed_as_read_only()
+    {
+        var active = await _courses.GetTermCoursesAsync(null, _instructor.Id, UserRole.OgretimUyesi);
+        var past = await _courses.GetTermCoursesAsync(_oldTerm.Id, _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Empty(active);
+        Assert.Equal(2, past.Count);
+        Assert.All(past, c => Assert.True(c.IsReadOnly));
+        Assert.All(past, c => Assert.Equal("2025-2026 Bahar", c.TermName));
+    }
+}

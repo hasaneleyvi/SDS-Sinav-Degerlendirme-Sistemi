@@ -16,7 +16,7 @@ public class ExamFileService(
         int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role)
     {
         // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı işlem yapamaz
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(MapStatus(access.Status));
         if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
@@ -154,6 +154,8 @@ public class ExamFileService(
     {
         CourseAccessStatus.NotFound => ExamFileStatus.NotFound,
         CourseAccessStatus.Forbidden => ExamFileStatus.Forbidden,
+        // Kapalı dönem: değişiklik yetkisi yok
+        CourseAccessStatus.TermClosed => ExamFileStatus.Forbidden,
         _ => ExamFileStatus.Ok
     };
 

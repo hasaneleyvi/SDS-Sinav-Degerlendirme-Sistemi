@@ -183,7 +183,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
     // Yetki kontrolü: kullanıcı dersin eğitmeni (veya yetkili rol) değilse işlem yapılmaz
     private async Task<(ExamFileStatus Status, Exam? Exam)> AccessAsync(int examId, int userId, UserRole role)
     {
-        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return (ExamFileService.MapStatus(access.Status), null);
         return (ExamFileStatus.Ok, await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId));
