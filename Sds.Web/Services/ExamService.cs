@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Sds.Web.Data;
 using Sds.Web.Data.Entities;
@@ -82,10 +81,10 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         if (access.Status != CourseAccessStatus.Allowed)
             return DeleteExamStatus.Forbidden;
 
-        // 2) Şifre: giriş yapmış kullanıcının kayıtlı şifresiyle karşılaştırılır
+        // 2) Şifre: giriş yapmış kullanıcının (cookie'deki NameIdentifier = userId; dersin eğitmeni değil)
+        //    kayıtlı şifresiyle, giriş ekranıyla AYNI metotla karşılaştırılır
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
-        if (user is null || string.IsNullOrEmpty(password)
-            || new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
+        if (user is null || !AuthService.IsPasswordCorrect(user, password))
             return DeleteExamStatus.WrongPassword;
 
         // 3) Bağlı kayıtlar tek işlemde silinir (hepsi ya da hiçbiri). LearningOutcome ders seviyesinde

@@ -10,7 +10,19 @@ public class AuthService(AppDbContext db) : IAuthService
 {
     private const string InvalidCredentialsMessage = "E-posta adresi veya şifre hatalı.";
 
-    private readonly PasswordHasher<User> _hasher = new();
+    private static readonly PasswordHasher<User> _hasher = new();
+
+    /// <summary>
+    /// Şifre doğrulamanın TEK yeri: giriş, şifre değiştirme ve sınav silme aynı kuralı kullanır.
+    /// Parametre sırası: (kullanıcı, kayıtlı hash, girilen şifre).
+    /// </summary>
+    public static PasswordVerificationResult VerifyPassword(User user, string? password) =>
+        string.IsNullOrEmpty(password) || string.IsNullOrEmpty(user.PasswordHash)
+            ? PasswordVerificationResult.Failed
+            : _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+
+    public static bool IsPasswordCorrect(User user, string? password) =>
+        VerifyPassword(user, password) != PasswordVerificationResult.Failed;
 
     public async Task<AuthResult> LoginAsync(string email, string password)
     {
@@ -19,7 +31,7 @@ public class AuthService(AppDbContext db) : IAuthService
         if (user is null)
             return AuthResult.Fail(InvalidCredentialsMessage);
 
-        var verification = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        var verification = VerifyPassword(user, password);
         if (verification == PasswordVerificationResult.Failed)
             return AuthResult.Fail(InvalidCredentialsMessage);
 
@@ -42,7 +54,7 @@ public class AuthService(AppDbContext db) : IAuthService
         if (user is null || !user.IsActive)
             return ChangePasswordResult.Fail("Kullanıcı bulunamadı.");
 
-        if (_hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
+        if (!IsPasswordCorrect(user, currentPassword))
             return ChangePasswordResult.Fail("Mevcut şifreniz hatalı.");
 
         var errors = ValidateNewPassword(currentPassword, newPassword);

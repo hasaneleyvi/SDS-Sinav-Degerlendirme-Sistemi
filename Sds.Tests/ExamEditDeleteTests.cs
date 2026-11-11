@@ -163,6 +163,63 @@ public sealed class ExamEditDeleteTests : IDisposable
         Assert.Equal(ExamStatus.Taslak, created.Exam!.Status);
     }
 
+    // ---------- Gerçek akış: giriş → cookie claim'leri → şifre değiştirme → dialogdan gelen şifre ----------
+
+    // Login sayfasının yaptığı gibi: AuthService ile giriş, cookie principal'ı oluştur
+    private static async Task<System.Security.Claims.ClaimsPrincipal> SignInAsync(AuthService auth, string email, string password)
+    {
+        var login = await auth.LoginAsync(email, password);
+        Assert.True(login.Succeeded, $"Giriş başarısız: {email}");
+        return UserClaims.CreatePrincipal(login.User!, new AppBootId());
+    }
+
+    [Fact]
+    public async Task Real_flow_after_password_change_new_password_deletes_draft_exam()
+    {
+        await _db.Exams.Where(e => e.Id == _examId).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExamStatus.Taslak));
+        var auth = new AuthService(_db);
+        const string newPassword = "Sds123456*";
+
+        // İlk giriş + şifre değiştirme (ChangePassword sayfası gibi), sonra cookie yeniden yazılır
+        var principal = await SignInAsync(auth, "a@test", OwnerPassword);
+        var changed = await auth.ChangePasswordAsync(principal.GetUserId(), OwnerPassword, newPassword);
+        Assert.True(changed.Succeeded, string.Join("; ", changed.Errors));
+        principal = UserClaims.CreatePrincipal(changed.User!, new AppBootId());
+        _db.ChangeTracker.Clear();
+
+        // Dialog: kullanıcı id/rol cookie'den, şifre metin alanından
+        Assert.Equal(DeleteExamStatus.WrongPassword,
+            await _exams.DeleteExamAsync(_examId, OwnerPassword, principal.GetUserId(), principal.GetRole()));
+        Assert.Equal(DeleteExamStatus.Deleted,
+            await _exams.DeleteExamAsync(_examId, newPassword, principal.GetUserId(), principal.GetRole()));
+        Assert.False(await _db.Exams.AnyAsync(e => e.Id == _examId));
+    }
+
+    [Fact]
+    public async Task Delete_checks_logged_in_users_password_not_course_instructors()
+    {
+        // Bölüm başkanı dersin eğitmeni değil: kendi şifresi geçerli, eğitmenin şifresi değil
+        var auth = new AuthService(_db);
+        var head = await SignInAsync(auth, "c@test", OwnerPassword);
+        await _db.Users.Where(u => u.Id == _headId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordHash, new PasswordHasher<User>().HashPassword(new User(), "Baskan123*")));
+
+        Assert.Equal(DeleteExamStatus.WrongPassword, await _exams.DeleteExamAsync(_examId, OwnerPassword, head.GetUserId(), head.GetRole()));
+        Assert.Equal(DeleteExamStatus.Deleted, await _exams.DeleteExamAsync(_examId, "Baskan123*", head.GetUserId(), head.GetRole()));
+    }
+
+    [Fact]
+    public async Task Login_and_delete_use_the_same_password_check()
+    {
+        var auth = new AuthService(_db);
+        foreach (var candidate in new[] { OwnerPassword, "yanlis", "", " " + OwnerPassword })
+        {
+            var loginOk = (await auth.LoginAsync("a@test", candidate)).Succeeded;
+            var user = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == _ownerId);
+            Assert.Equal(loginOk, AuthService.IsPasswordCorrect(user, candidate));
+        }
+    }
+
     // ---------- Düzenleme ----------
 
     [Fact]
