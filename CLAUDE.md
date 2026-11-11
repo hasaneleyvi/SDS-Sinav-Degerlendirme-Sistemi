@@ -70,6 +70,33 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 - 29-10-2026: Görev 8 (9884676) Veri eşleştirme ve puanlama: StudentMatch, ExamScore, MatchingService, ScoringService, StepMatching.razor. Görev 9 (73b318b) Not düzenleme, istatistikler (n-1), OBİS Excel (GET /sinav/{examId}/excel), StepGrades.razor, sihirbaz CurrentStep'ten açılıyor. Faz 0 tamamlandı.
 - 29-10-2026: Görev 10 Demo verisi (gerçek ders kodları, yeni e-posta biçimi) ve giriş/şifre değiştirme sayfası görünümü (iki sütunlu AuthLayout, sadece CSS).
 - 31-10-2026: Optik form ayarları sayfası (c5c32ab). Ders ekleme, sadece aktif dönem (d816fe4, 68509f6). Şifre sıfırlama talepleri, demo sicil 10001–10004 (68eeeb3, 97dfc9b). Soru bazlı analiz (75e4b99). Arayüz düzeltmeleri: sınıf listesi, Türkçe `MudLocalizer`, kitapçık seçimi (d7867c1). Uygulama yeniden başlatılınca oturum sonlandırılır (c268a71). Yeni arayüz tasarımı (32a5ffe, 476fb74). DemoVerisiniSifirla, sadece Development (c681e1f). Test sayısı: 159.
-- 11-11-2026: Görev 19 Kullanıcı Yönetimi (/yonetim/kullanicilar), Dönem Yönetimi (/yonetim/donemler, Dersleri Aktar), dersin eğitmenleri, Derslerim dönem seçici, kapalı dönem salt okunur (sunucuda GetExamForEditAsync / GetCourseForEditAsync). Demo: geçmiş dönem 2025-2026 Bahar, Bulut Bilişim tamamlanmış Vize (DemoPastTermSeeder). Varsayılan şifre appsettings "Hesap:VarsayilanSifre". Migration: AddUserNamesAndEmployeeNumberIndex. Test sayısı: 390.
+- Görev 11 (fb9f1d3, düzeltme 03b183d): Adım 3 manuel eşleştirme (Seçili Kayıtları Eşleştir, Bekleyen Eşleştirmeler, Göz ardı et, Girmedi, Renk Kodları).
+- Görev 12 (33c52ab): Adım 4 puan dağılımı grafiği.
+- Görev 13 (71bb5c1): Adım 4 bonus, itiraz (düzeltilmiş puan), proje notu (oranlı, örn. %80 sınav – %20 proje).
+- Görev 14 (63240dc): Adım 5 öğrenme çıktıları + kitapçık soru eşleştirme.
+- Görev 15 (bbc1a33): İptal edilen soru (iki yöntem) + stepper, Görüntüle butonu, matris düzeltmeleri.
+- Görev 16 (7daed18): Açık uçlu sınav (soru bazlı puan).
+- Görev 17 (92e33b8, düzeltme f0d46bf): Sınavı Düzenle + şifreyle silme. Görev 17-B (ef81074): not girişinde Enter ile sonraki hücreye geçiş.
+- Görev 18 (95ccd84, düzeltme 1d4a14f): Sınav Başarı Analiz Raporu (/sinav/{id}/analiz).
+- 11-11-2026: Görev 19 (61a8ae1, tarayıcı testi devam ediyor) Kullanıcı Yönetimi (/yonetim/kullanicilar), Dönem Yönetimi (/yonetim/donemler, Dersleri Aktar), dersin eğitmenleri, Derslerim dönem seçici, kapalı dönem salt okunur (sunucuda GetExamForEditAsync / GetCourseForEditAsync). Demo: geçmiş dönem 2025-2026 Bahar, Bulut Bilişim tamamlanmış Vize (DemoPastTermSeeder). Varsayılan şifre appsettings "Hesap:VarsayilanSifre". Migration: AddUserNamesAndEmployeeNumberIndex. Test sayısı: 390.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
-- Sıradaki (Faz 1): manuel eşleştirme, Adım 5 (öğrenme çıktıları + kitapçık soru eşleştirme), bonus/proje notu, iptal edilen soru, grafikler.
+
+## Önemli kurallar / kararlar
+- Soru başarısı ve çıktı başarısı tek fonksiyondan hesaplanır: `LearningOutcomeService.ResultForAQuestion`.
+- Şifre doğrulaması tek yerde: `AuthService.VerifyPassword`.
+- Sınavı/dersi değiştiren her işlem `GetExamForEditAsync` / `GetCourseForEditAsync` kontrolünden geçer (yetki + kapalı dönem).
+- Örnek dosyada doğru kitapçık eşleştirmesi: B = A + 3 (A23→1, A24→2, A25→3).
+- Kullanıcılar silinmez, pasifleştirilir; dönemler silinmez.
+- AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
+
+## Kalan görevler (bu sırayla)
+1. Görev 20: Değerlendirme kuralları + dönem değerlendirmesi + harf notları.
+2. Görev 21: Dönem Analiz Raporu + işlem kaydı.
+3. Görev 24: Resmi Excel formu TF-BM-SBA-01/02.
+4. Görev 25: PDF + dönem Excel.
+5. Görev 22: `IAiService` + geçici sağlayıcı + soru ↔ çıktı eşleştirme.
+6. Görev 23: AI "Sınavın Değerlendirmesi".
+7. Sonra Faz 4.
+
+## Açık notlar
+- Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
