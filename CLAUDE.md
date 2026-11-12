@@ -28,19 +28,35 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 - Sds.Web/Data/AppDbContext.cs, Data/SeedData.cs
 - Sds.Web/Services/ → tüm iş mantığı (hesaplama sayfalarda YOK)
 - Sds.Web/SampleFiles/ → sahte optik .txt ve Excel dosyaları
+- Sds.Web/App_Data/GidenEpostalar/ → Development'ta "gönderilen" e-postalar (.eml, git'e girmez)
 - Sds.Tests/ → xUnit testleri
 
 ## Kod kuralları
 - Arayüz metinleri Türkçe; kod (sınıf, metot, değişken) İngilizce.
 - Sayfalar sadece servis çağırır; hesaplama Services/ içinde.
-- Her sınav/not işleminde kullanıcının o derste eğitmen olduğu SUNUCUDA kontrol edilir.
+- Her sınav/not işleminde kullanıcının o derste eğitmen (sorumlu veya yardımcı) ya da dersin bölümünün başkanı olduğu SUNUCUDA kontrol edilir. Menüyü gizlemek yetki kontrolü sayılmaz.
 - Optik dosyası sütunları kodda sabit değil, OptikFormSetting tablosundan okunur.
 - Türkçe karakterler için dosya kodlaması kontrol edilir (UTF-8, gerekirse Windows-1254).
 - Gerçek kişisel veri yok; sadece sahte deneme verisi.
 - Her çalışan adımdan sonra anlamlı Türkçe mesajla commit.
 
-## Hocanın temel istekleri (özet)
-- 3 rol: Admin (dekanlık), Admin+Öğretim Üyesi (bölüm başkanı), Öğretim Üyesi.
+## Yönerge özeti (12-11-2026, ZORUNLU)
+Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve Değerlendirme Sistemi — Yazılım Geliştirme ve Sistem Gereksinimleri Yönergesi"**. Yönergedeki her madde ZORUNLUDUR ve aşağıdaki eski isteklerle çelişirse **yönerge önce gelir**. Ayrıntı gerektiğinde yönerge metninin kendisine bakılır.
+- **Roller:** Dekanlık (fakülte geneli ayarlar, bölümler, dönemler), Bölüm Başkanı (sadece kendi bölümü), Öğretim Elemanı (sadece kendi dersleri), Yardımcı Öğretim Elemanı (ders + dönem bazında, global rol değil).
+- **Bologna aktarımı:** dersler / öğrenme çıktıları Bologna sisteminden aktarılır (şimdilik sahte sağlayıcı); öğrenme çıktıları sürümlenir.
+- **Sınav bileşenleri:** ara sınav, final, bütünleme, proje, ödev, uygulama, kısa sınav; ağırlıklar ders bazında. Karma sınav (çoktan seçmeli + açık uçlu aynı sınavda).
+- **Yapay zeka:** cevap anahtarı ayrıştırma; soru ↔ öğrenme çıktısı eşleştirme (birincil / ikincil); iyileştirme önerileri. AI SADECE ÖNERİ yapar, son kararı kullanıcı verir. Kullanılan model ve sürüm kaydedilir. AI'ya giden veri kimliksizleştirilir (öğrenci adı/numarası gitmez).
+- **Not değişiklikleri:** her değişiklikte eski değer, yeni değer, kullanıcı, tarih ve gerekçe (zorunlu) saklanır.
+- **Kayıtlar:** denetim kaydı (kim, ne zaman, ne yaptı) ve hata kaydı.
+- **Raporlar:** PDF + Excel + Word.
+- **Sürümleme, yedekleme ve geri alma** desteklenir.
+- **Güvenlik:** tahmin edilebilir varsayılan şifre yasak (Görev 21-B ile karşılandı).
+- **9 kabul kriteri** (tam liste yönerge metninde; buraya henüz tamamı yazılmadı). Bilinenler:
+  1. Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümün dersine/kullanıcısına/şifre talebine erişemez (sunucu). ✔ Görev 21-A
+  2. Yardımcı atanınca sınav işlemlerini yapar, yetkisi kaldırılınca erişemez, başka yardımcı atayamaz; kapalı dönemde atama yok. ✔ Görev 21-B
+  3–9. Yönerge metninden eklenecek.
+
+## Hocanın ilk istekleri (yönergeden önce; çelişirse yönerge geçerli)
 - E-posta + şifre girişi, ilk girişte şifre değişimi, şifre sıfırlama talepleri.
 - Akademik dönemler; geçmiş notlar ve analizler saklanır.
 - Ders içinde Vize/Final/Bütünleme + Dönem Değerlendirme (en az 2 sınav sonra).
@@ -52,18 +68,35 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 ## Teknoloji notu
 Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
 
+## Yetkiler (Görev 21 sonrası)
+| İşlem | Dekanlık (Admin) | Bölüm Başkanı | Öğretim Elemanı | Yardımcı (ders bazında) |
+|---|---|---|---|---|
+| Bölümler, başkan atama | ✔ | — | — | — |
+| Dönem ekleme / Aktif Yap | ✔ | — | — | — |
+| Dönem listesi, Dersleri Aktar | tüm bölümler | kendi bölümü | — | — |
+| Optik ayarları, Notlandırma Kuralları | düzenler | sadece görür (kilitli) | — | — |
+| Kullanıcılar, şifre talepleri | tüm bölümler | kendi bölümü (Dekanlık ve başkan hariç) | — | — |
+| Derse sorumlu eğitmen atama | tüm dersler | kendi bölümü | — | — |
+| Yardımcı ekle / kaldır | — | kendi bölümü | dersin sorumlusu ise | ✘ |
+| Sınav, puanlama, eşleştirme, analiz, rapor | — | kendi bölümü | kendi dersleri | o ders + dönem |
+
 ## Demo Hesapları
-Hepsinin şifresi: `Sds12345*` (ilk girişte şifre değişimi zorunlu). Dönem: 2026-2027 Güz. Geçmiş (kapalı) dönem: 2025-2026 Bahar.
+Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık hesabının şifresi konsola bir kez yazılır.
+Dönem: 2026-2027 Güz. Geçmiş (kapalı) dönem: 2025-2026 Bahar. Fakülte: Teknoloji Fakültesi.
 
 E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe karakter yok). Tüm adlar hayalidir.
 
-| E-posta | Rol | Ad Soyad | Verdiği ders |
-|---|---|---|---|
-| hkaplan@selcuk.edu.tr | Admin (dekan) | Prof. Dr. Hüseyin Kaplan | — |
-| myildirim@selcuk.edu.tr | BolumBaskani | Prof. Dr. Murat Yıldırım | Büyük Veri Analitiği (3301778) |
-| saydogan@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Şükrü Aydoğan | Bulut Bilişim (3301767) |
-| ekaratas@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Elif Karataş | Veri Bilimi (3301753) |
+| E-posta | Rol | Ad Soyad | Bölüm | Verdiği ders |
+|---|---|---|---|---|
+| hkaplan@selcuk.edu.tr | Admin (Dekanlık) | Prof. Dr. Hüseyin Kaplan | — | — |
+| myildirim@selcuk.edu.tr | BolumBaskani | Prof. Dr. Murat Yıldırım | BM | Büyük Veri Analitiği (3301778) |
+| saydogan@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Şükrü Aydoğan | BM | Bulut Bilişim (3301767) |
+| ekaratas@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Elif Karataş | BM | Veri Bilimi (3301753) |
+| myalin@selcuk.edu.tr | OgretimUyesi | Arş. Gör. Mert Yalın (10009) | BM | — (yardımcı atama denemesi için) |
+| akurt@selcuk.edu.tr | BolumBaskani | Prof. Dr. Ahmet Kurt (10007) | EEM | — |
+| coz@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Canan Öz (10008) | EEM | Devre Analizi (3302101, 2. sınıf) |
 
+Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (EEM).
 Öğrenciler: 40 sahte öğrenci, 233011001 – 233011040.
 
 ## İlerleme
@@ -78,25 +111,38 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 - Görev 16 (7daed18): Açık uçlu sınav (soru bazlı puan).
 - Görev 17 (92e33b8, düzeltme f0d46bf): Sınavı Düzenle + şifreyle silme. Görev 17-B (ef81074): not girişinde Enter ile sonraki hücreye geçiş.
 - Görev 18 (95ccd84, düzeltme 1d4a14f): Sınav Başarı Analiz Raporu (/sinav/{id}/analiz).
-- 11-11-2026: Görev 19 (61a8ae1, tarayıcı testi devam ediyor) Kullanıcı Yönetimi (/yonetim/kullanicilar), Dönem Yönetimi (/yonetim/donemler, Dersleri Aktar), dersin eğitmenleri, Derslerim dönem seçici, kapalı dönem salt okunur (sunucuda GetExamForEditAsync / GetCourseForEditAsync). Demo: geçmiş dönem 2025-2026 Bahar, Bulut Bilişim tamamlanmış Vize (DemoPastTermSeeder). Varsayılan şifre appsettings "Hesap:VarsayilanSifre". Migration: AddUserNamesAndEmployeeNumberIndex. Test sayısı: 390.
+- 11-11-2026: Görev 19 (61a8ae1) Kullanıcı Yönetimi (/yonetim/kullanicilar), Dönem Yönetimi (/yonetim/donemler, Dersleri Aktar), dersin eğitmenleri, Derslerim dönem seçici, kapalı dönem salt okunur (sunucuda GetExamForEditAsync / GetCourseForEditAsync). Demo: geçmiş dönem 2025-2026 Bahar, Bulut Bilişim tamamlanmış Vize (DemoPastTermSeeder). Migration: AddUserNamesAndEmployeeNumberIndex. Test sayısı: 390.
+- Görev 19-B (740d8a5): Dönem Yönetimi — öğretim yılı açılır liste, aynı döneme aktarım engeli.
+- Görev 20 (7ce4d81): Notlandırma kuralları (dönem bazında Vize/Final ağırlıkları + harf aralıkları, /yonetim/notlandirma), Dönem Değerlendirme ve harf notları. Migration: AddGradingRules.
+- 12-11-2026: Görev 21-A (4b92305): Fakülte/Bölüm yapısı (Faculty, Department; Course.DepartmentId zorunlu, User.DepartmentId Admin için boş), /yonetim/bolumler (bölüm ekle/düzenle, başkan ata), bölüm bazlı yetkiler, dönem/optik/notlandırma düzenleme Dekanlığa taşındı, Kullanıcılar'a Bölüm sütunu + filtre. Migration: AddFacultiesAndDepartments (mevcut veriler BM'ye).
+- Görev 21-B (195bc60): Yardımcı öğretim elemanı (CourseInstructor.Role: Sorumlu/Yardimci; Yardımcı Ekle/Kaldır), rastgele geçici şifre (TemporaryPasswordGenerator, bir kez gösterim + Kopyala), AccountSettings / Hesap:VarsayilanSifre kaldırıldı, Demo:Sifre sadece Development. Migration: AddCourseInstructorRole.
+- Görev 21-C (17f6641): Dönemler'de Ders Sayısı başkan için bölüm bazlı; geçici şifre e-postası (IEmailService: Development'ta App_Data/GidenEpostalar'a .eml, SMTP sadece Production + "Eposta" ayarı dolu). Test sayısı: 499.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
 - Soru başarısı ve çıktı başarısı tek fonksiyondan hesaplanır: `LearningOutcomeService.ResultForAQuestion`.
-- Şifre doğrulaması tek yerde: `AuthService.VerifyPassword`.
-- Sınavı/dersi değiştiren her işlem `GetExamForEditAsync` / `GetCourseForEditAsync` kontrolünden geçer (yetki + kapalı dönem).
+- Şifre doğrulaması tek yerde: `AuthService.IsPasswordCorrect`.
+- Sınavı/dersi değiştiren her işlem `GetExamForEditAsync` / `GetCourseForEditAsync` kontrolünden geçer (yetki + kapalı dönem). Tüm ders/sınav yetkisi `CourseService.GetCourseForUserAsync` içinde.
+- Bölüm başkanlığı cookie'deki rolden değil, veritabanından okunur: `DepartmentScope.HeadedDepartmentAsync` (`Department.HeadUserId`). Başkan değişince eski başkan hemen yetkisini kaybeder (menü bir sonraki girişte güncellenir).
+- Bölüm Başkanı rolü sadece /yonetim/bolumler'den verilir (kullanıcı formundan verilemez); bölüm başkanı pasifleştirilemez, rolü/bölümü formdan değişmez. Bir bölümün tek başkanı olur.
+- Yardımcılık ders + dönem bazındadır; ders aktarımında yardımcılar kopyalanmaz. Kapalı dönemde yardımcı eklenemez/kaldırılamaz.
+- Varsayılan şifre YOK: yeni kullanıcı, Şifreyi Sıfırla ve Şifremi Unuttum onayı `TemporaryPasswordGenerator` ile rastgele geçici şifre üretir (en az 12 karakter, karışan 0/O/1/l/I yok), sadece bir kez gösterilir, veritabanında sadece hash. Şifre loglara/konsola yazılmaz.
+- Gerçek e-posta sadece Production + SMTP ayarı doluyken gider; Development'ta asla (demo adresleri gerçek alan adında).
 - Örnek dosyada doğru kitapçık eşleştirmesi: B = A + 3 (A23→1, A24→2, A25→3).
-- Kullanıcılar silinmez, pasifleştirilir; dönemler silinmez.
+- Kullanıcılar silinmez, pasifleştirilir; dönemler ve bölümler silinmez.
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Kalan görevler (bu sırayla)
-1. Görev 20: Değerlendirme kuralları + dönem değerlendirmesi + harf notları.
-2. Görev 21: Dönem Analiz Raporu + işlem kaydı.
-3. Görev 24: Resmi Excel formu TF-BM-SBA-01/02.
-4. Görev 25: PDF + dönem Excel.
-5. Görev 22: `IAiService` + geçici sağlayıcı + soru ↔ çıktı eşleştirme.
-6. Görev 23: AI "Sınavın Değerlendirmesi".
-7. Sonra Faz 4.
+1. Görev 22: Denetim kaydı + not değişiklik geçmişi (eski/yeni/kullanıcı/tarih, gerekçe zorunlu) + hata kaydı + geri alma.
+2. Görev 23: Ders değerlendirme planı (tüm bileşenler, ders bazında ağırlık) + karma sınav + Dönem Analiz Raporu + önceki dönemlerle karşılaştırma.
+3. Görev 24: Bologna aktarımı (sahte sağlayıcı) + öğrenme çıktısı sürümleme.
+4. Görev 25: Optik çift işaret + çoklu şablon.
+5. Görev 26: AI-1 cevap anahtarı ayrıştırma.
+6. Görev 27: AI-2 soru ↔ çıktı eşleştirme (birincil/ikincil) + genişletilmiş ÖÇ analizi.
+7. Görev 28: AI-3 iyileştirme önerileri + MÜDEK.
+8. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02.
+9. Görev 30: Soru bankası + yedekleme.
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
+- Yönergenin 9 kabul kriterinin tam listesi bu dosyaya eklenmeli (şu an sadece 1 ve 2 yazılı).
