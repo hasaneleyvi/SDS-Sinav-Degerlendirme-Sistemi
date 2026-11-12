@@ -1,5 +1,5 @@
 @page "/yonetim/optik-ayarlari"
-@attribute [Authorize(Roles = RoleNames.BolumBaskani)]
+@attribute [Authorize(Roles = RoleNames.Managers)]
 @inject IOptikSettingsService Settings
 @inject ISnackbar Snackbar
 
@@ -23,6 +23,12 @@ else
 {
     var errors = OptikSettingsService.Validate(_form);
 
+    @if (!_canEdit)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">
+            Optik form ayarlarını sadece Dekanlık değiştirebilir; bu sayfayı sadece görüntüleyebilirsiniz. Önizleme yapabilirsiniz.
+        </MudAlert>
+    }
     <MudAlert Severity="Severity.Info" Class="mb-4">
         Ayarlar sadece bundan sonra yüklenen optik dosyalarında kullanılır. Daha önce yüklenmiş sınavların verisi değişmez.
     </MudAlert>
@@ -41,22 +47,22 @@ else
             <tbody>
                 <tr>
                     <td>Öğrenci No</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoLength" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td>@End(_form.StudentNoStart, _form.StudentNoLength)</td>
                     <td><MudText Typo="Typo.caption">Cevap anahtarı satırlarında boş bırakılır.</MudText></td>
                 </tr>
                 <tr>
                     <td>Sınav Türü (F)</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.ExamTypeStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.ExamTypeStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td>1</td>
                     <td>@End(_form.ExamTypeStart, 1)</td>
                     <td><MudText Typo="Typo.caption">Sabit F harfi.</MudText></td>
                 </tr>
                 <tr>
                     <td>Ad Soyad</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.NameStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.NameLength" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.NameStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.NameLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td>@End(_form.NameStart, _form.NameLength)</td>
                     <td></td>
                 </tr>
@@ -66,14 +72,14 @@ else
                     <td>@(_form.HasBooklet ? "1" : "—")</td>
                     <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
                     <td>
-                        <MudSwitch T="bool" @bind-Value="_form.HasBooklet" @bind-Value:after="RefreshPreview" Color="Color.Primary"
+                        <MudSwitch T="bool" @bind-Value="_form.HasBooklet" @bind-Value:after="RefreshPreview" Color="Color.Primary" Disabled="!_canEdit"
                                    Label="@(_form.HasBooklet ? "Kitapçık harfi var (cevaplardan hemen önceki sütun)" : "Kitapçık harfi yok")" />
                     </td>
                 </tr>
                 <tr>
                     <td>Cevaplar</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                    <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td>@End(_form.AnswersStart, _form.QuestionCount)</td>
                     <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı. Boş cevap boşluk karakteridir.</MudText></td>
                 </tr>
@@ -90,14 +96,17 @@ else
             </MudAlert>
         }
 
-        <div class="d-flex flex-wrap gap-2 mt-4">
-            <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save"
-                       Disabled="@(errors.Count > 0 || _busy)" OnClick="SaveAsync">
-                @(_busy ? "Kaydediliyor..." : "Kaydet")
-            </MudButton>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
-                       Disabled="_busy" OnClick="ResetToDefaults">Varsayılana Dön</MudButton>
-        </div>
+        @if (_canEdit)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save"
+                           Disabled="@(errors.Count > 0 || _busy)" OnClick="SaveAsync">
+                    @(_busy ? "Kaydediliyor..." : "Kaydet")
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
+                           Disabled="_busy" OnClick="ResetToDefaults">Varsayılana Dön</MudButton>
+            </div>
+        }
     </MudPaper>
 
     <MudPaper Elevation="1" Class="pa-4">
@@ -205,6 +214,8 @@ else
     ];
 
     private UserRole _role;
+    // Kaydetme sadece Dekanlık (sunucuda da kontrol edilir); bölüm başkanı görüntüler ve önizler
+    private bool _canEdit;
     private OptikSettingsForm? _form;
     private bool _loading = true;
     private bool _busy;
@@ -218,6 +229,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _role = (await AuthState).User.GetRole();
+        _canEdit = OptikSettingsService.CanManage(_role);
         _form = await Settings.GetAsync(_role);
         _loading = false;
     }

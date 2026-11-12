@@ -1,4 +1,5 @@
 @inject IUserManagementService Users
+@inject DepartmentService Departments
 
 @* Yeni kullanıcı ve düzenleme aynı form. Yetki ve doğrulama sunucuda (UserManagementService) *@
 <MudDialog>
@@ -34,12 +35,28 @@
             <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true"
                           Variant="Variant.Outlined" MaxLength="20" />
             <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined"
-                       Disabled="@IsSelf" HelperText="@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : null)">
+                       Disabled="@(IsSelf || IsHead)"
+                       HelperText="@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : IsHead ? UserManagementService.HeadRoleMessage : null)">
                 @foreach (var role in RoleOptions)
                 {
                     <MudSelectItem T="UserRole" Value="role">@role.ToDisplayName()</MudSelectItem>
                 }
             </MudSelect>
+            @* Bölüm: Dekanlık seçer (Admin için yok); bölüm başkanının eklediği kullanıcı sunucuda kendi bölümüne girer *@
+            @if (ActorRole == UserRole.Admin && _form.Role != UserRole.Admin)
+            {
+                <MudSelect T="int?" @bind-Value="_form.DepartmentId" Label="Bölüm" Variant="Variant.Outlined" Required="true"
+                           Disabled="@IsHead" HelperText="@(IsHead ? UserManagementService.HeadRoleMessage : null)">
+                    @foreach (var department in _departments)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)department.Id)">@department.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else if (ActorRole == UserRole.BolumBaskani && EditUser is null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Kullanıcı sizin bölümünüze eklenir.</MudText>
+            }
             @if (EditUser is null)
             {
                 <MudAlert Severity="Severity.Info" Dense="true">
@@ -74,6 +91,10 @@
 
     private bool IsSelf => EditUser?.IsSelf == true;
 
+    // Bölüm başkanının rolü ve bölümü Bölümler sayfasından değişir
+    private bool IsHead => EditUser?.Role == UserRole.BolumBaskani;
+    private List<DepartmentOption> _departments = [];
+
     // Verilebilecek roller + (düzenlemede) kullanıcının mevcut rolü
     private IEnumerable<UserRole> RoleOptions =>
         UserManagementService.AssignableRoles(ActorRole)
@@ -81,8 +102,10 @@
             .Distinct()
             .OrderBy(r => r);
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        if (ActorRole == UserRole.Admin)
+            _departments = await Departments.GetOptionsAsync();
         _form = EditUser is null
             ? new UserForm()
             : new UserForm
@@ -92,7 +115,8 @@
                 LastName = EditUser.LastName,
                 Email = EditUser.Email,
                 EmployeeNumber = EditUser.EmployeeNumber,
-                Role = EditUser.Role
+                Role = EditUser.Role,
+                DepartmentId = EditUser.DepartmentId
             };
     }
 

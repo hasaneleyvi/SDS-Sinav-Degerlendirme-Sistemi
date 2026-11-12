@@ -63,7 +63,8 @@
     protected override async Task OnInitializedAsync()
     {
         var current = await CourseService.GetCourseInstructorsAsync(CourseId, ActorUserId, ActorRole);
-        var active = await CourseService.GetInstructorsAsync(ActorRole);
+        // Atanabilecekler: dersin bölümündeki aktif öğretim elemanları (yetki sunucuda)
+        var active = await CourseService.GetAssignableInstructorsAsync(CourseId, ActorUserId, ActorRole);
         _selected = current.Select(c => c.UserId).ToHashSet();
         // Aktif hocalar + derste kayıtlı ama pasif olanlar (listeden kaybolmasın)
         _options = active.Select(a => new Option(a.Id, a.FullName))
@@ -81,7 +82,7 @@
     private async Task SaveAsync()
     {
         _saving = true;
-        var result = await CourseService.SetCourseInstructorsAsync(CourseId, _selected, ActorRole);
+        var result = await CourseService.SetCourseInstructorsAsync(CourseId, _selected, ActorUserId, ActorRole);
         _saving = false;
         if (result.Ok)
             MudDialog.Close(DialogResult.Ok(true));

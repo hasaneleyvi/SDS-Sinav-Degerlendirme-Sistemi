@@ -146,6 +146,9 @@ namespace Sds.Web.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("DepartmentId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("EducationType")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -157,6 +160,8 @@ namespace Sds.Web.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AcademicTermId");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("Code", "AcademicTermId", "EducationType")
                         .IsUnique();
@@ -177,6 +182,42 @@ namespace Sds.Web.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("CourseInstructors");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.Department", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FacultyId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("HeadUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HeadUserId")
+                        .IsUnique();
+
+                    b.HasIndex("FacultyId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("FacultyId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Departments");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.Exam", b =>
@@ -316,6 +357,25 @@ namespace Sds.Web.Migrations
                         .IsUnique();
 
                     b.ToTable("ExamScores");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.Faculty", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Faculties");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
@@ -653,6 +713,9 @@ namespace Sds.Web.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -695,6 +758,8 @@ namespace Sds.Web.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DepartmentId");
 
                     b.HasIndex("Email")
                         .IsUnique();
@@ -746,7 +811,15 @@ namespace Sds.Web.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Sds.Web.Data.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("AcademicTerm");
+
+                    b.Navigation("Department");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.CourseInstructor", b =>
@@ -766,6 +839,24 @@ namespace Sds.Web.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.Department", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Faculty", "Faculty")
+                        .WithMany("Departments")
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sds.Web.Data.Entities.User", "HeadUser")
+                        .WithMany()
+                        .HasForeignKey("HeadUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Faculty");
+
+                    b.Navigation("HeadUser");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.Exam", b =>
@@ -923,6 +1014,16 @@ namespace Sds.Web.Migrations
                     b.Navigation("OptikRecord");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.User", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Department");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.AcademicTerm", b =>
                 {
                     b.Navigation("Courses");
@@ -931,6 +1032,11 @@ namespace Sds.Web.Migrations
             modelBuilder.Entity("Sds.Web.Data.Entities.Course", b =>
                 {
                     b.Navigation("CourseInstructors");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.Faculty", b =>
+                {
+                    b.Navigation("Departments");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>

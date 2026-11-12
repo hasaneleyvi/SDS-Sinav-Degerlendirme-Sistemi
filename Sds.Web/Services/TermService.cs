@@ -40,12 +40,17 @@ public class CourseTransferResult : TermActionResult
 }
 
 /// <summary>
-/// Akademik dönemler (Admin ve bölüm başkanı). Dönem silinmez (geçmiş veriler korunur).
-/// Aynı anda tek aktif dönem vardır; aktif olmayan dönemler salt okunurdur.
+/// Akademik dönemler. Dönem listesini ve "Dersleri Aktar"ı Admin ve bölüm başkanı kullanır (başkan sadece kendi
+/// bölümünün derslerini aktarır); dönem ekleme ve "Aktif Yap" sadece Dekanlığındır (Admin).
+/// Dönem silinmez (geçmiş veriler korunur). Aynı anda tek aktif dönem vardır; aktif olmayan dönemler salt okunurdur.
 /// </summary>
 public partial class TermService(AppDbContext db)
 {
+    /// <summary>Dönem listesi ve ders aktarımı.</summary>
     public static bool CanManageTerms(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+
+    /// <summary>Dönem ekleme ve aktif dönemi değiştirme: sadece Dekanlık.</summary>
+    public static bool CanEditTerms(UserRole role) => role == UserRole.Admin;
 
     public const int FirstOptionYear = 2025;
     public const int LastOptionYear = 2039;
@@ -74,7 +79,7 @@ public partial class TermService(AppDbContext db)
     /// <summary>Yeni dönem (aktif değil); aktif dönemin notlandırma kuralları kopyalanır. Öğretim yılı "2026-2027" biçiminde, ardışık iki yıl olmalı.</summary>
     public async Task<TermActionResult> AddTermAsync(string year, Semester semester, UserRole role)
     {
-        if (!CanManageTerms(role))
+        if (!CanEditTerms(role))
             return new TermActionResult { Status = TermActionStatus.Forbidden };
 
         year = (year ?? string.Empty).Trim();
@@ -103,7 +108,7 @@ public partial class TermService(AppDbContext db)
     /// <summary>Dönemi aktif yapar; diğer tüm dönemler aynı işlemde pasif olur (tek aktif dönem).</summary>
     public async Task<TermActionResult> SetActiveAsync(int termId, UserRole role)
     {
-        if (!CanManageTerms(role))
+        if (!CanEditTerms(role))
             return new TermActionResult { Status = TermActionStatus.Forbidden };
 
         var terms = await db.AcademicTerms.ToListAsync();
@@ -119,10 +124,14 @@ public partial class TermService(AppDbContext db)
     /// <summary>
     /// Kaynak dönemin derslerini hedef döneme kopyalar: kod, ad, öğretim türü, sınıf, eğitmenler ve öğrenme çıktıları.
     /// Sınavlar KOPYALANMAZ. Hedefte aynı kod + öğretim türüyle ders varsa atlanır ve raporlanır.
+    /// Dekanlık tüm bölümlerin, bölüm başkanı sadece kendi bölümünün derslerini aktarır.
     /// </summary>
-    public async Task<CourseTransferResult> CopyCoursesAsync(int sourceTermId, int targetTermId, UserRole role)
+    public async Task<CourseTransferResult> CopyCoursesAsync(int sourceTermId, int targetTermId, int actorUserId, UserRole role)
     {
         if (!CanManageTerms(role))
+            return new CourseTransferResult { Status = TermActionStatus.Forbidden };
+        var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
+        if (role == UserRole.BolumBaskani && headDepartment is null)
             return new CourseTransferResult { Status = TermActionStatus.Forbidden };
         if (sourceTermId == targetTermId)
             return new CourseTransferResult { Status = TermActionStatus.Invalid, Errors = [SameTermError] };
@@ -133,6 +142,7 @@ public partial class TermService(AppDbContext db)
 
         var sources = await db.Courses.AsNoTracking()
             .Where(c => c.AcademicTermId == sourceTermId)
+            .Where(c => headDepartment == null || c.DepartmentId == headDepartment)
             .Include(c => c.CourseInstructors)
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
             .ToListAsync();
@@ -167,7 +177,8 @@ public partial class TermService(AppDbContext db)
                 Name = source.Name,
                 AcademicTermId = targetTermId,
                 EducationType = source.EducationType,
-                ClassLevel = source.ClassLevel
+                ClassLevel = source.ClassLevel,
+                DepartmentId = source.DepartmentId
             };
             foreach (var instructor in source.CourseInstructors)
                 course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructor.UserId });

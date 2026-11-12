@@ -11,6 +11,10 @@
 <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Yönetimi</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Aynı anda tek dönem aktiftir. Aktif olmayan dönemlerin verileri saklanır ve sadece görüntülenebilir; dönemler silinmez.
+    @if (!_canEditTerms)
+    {
+        <span>Dönem ekleme ve aktif dönemi değiştirme Dekanlığa aittir; siz sadece bölümünüzün derslerini görür ve aktarırsınız.</span>
+    }
 </MudText>
 
 @if (_terms is null)
@@ -27,7 +31,9 @@
 else
 {
     <MudGrid Spacing="3" Class="mb-2">
-        @* Yeni dönem *@
+        @* Yeni dönem: sadece Dekanlık (sunucuda da kontrol edilir) *@
+        @if (_canEditTerms)
+        {
         <MudItem xs="12" md="5">
             <MudPaper Outlined="true" Class="pa-4 sds-full-height">
                 <MudText Typo="Typo.h6" Class="mb-3">Yeni Dönem</MudText>
@@ -52,9 +58,10 @@ else
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">Yeni dönem pasif eklenir; hazırlık bitince "Aktif Yap" ile açılır.</MudText>
             </MudPaper>
         </MudItem>
+        }
 
-        @* Dersleri aktar *@
-        <MudItem xs="12" md="7">
+        @* Dersleri aktar: Dekanlık tüm bölümleri, bölüm başkanı kendi bölümünü *@
+        <MudItem xs="12" md="@(_canEditTerms ? 7 : 12)">
             <MudPaper Outlined="true" Class="pa-4 sds-full-height">
                 <MudText Typo="Typo.h6" Class="mb-3">Dersleri Aktar</MudText>
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
@@ -83,6 +90,7 @@ else
                 }
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
                     Kod, ad, sınıf, eğitmenler ve öğrenme çıktıları kopyalanır. Sınavlar kopyalanmaz. Hedefte zaten olan ders atlanır.
+                    @(_canEditTerms ? "Tüm bölümlerin dersleri aktarılır." : "Sadece bölümünüzün dersleri aktarılır.")
                 </MudText>
                 @if (_transfer is not null)
                 {
@@ -124,7 +132,7 @@ else
             <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
                 <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.MenuBook"
                            OnClick="() => SelectTermAsync(context)">Dersler</MudButton>
-                @if (!context.IsActive)
+                @if (!context.IsActive && _canEditTerms)
                 {
                     <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" Disabled="_busy"
                                StartIcon="@Icons.Material.Filled.CheckCircleOutline"
@@ -144,12 +152,14 @@ else
             <HeaderContent>
                 <MudTh>Ders Kodu</MudTh>
                 <MudTh>Ders Adı</MudTh>
+                <MudTh>Bölüm</MudTh>
                 <MudTh>Sınıf</MudTh>
                 <MudTh>Eğitmenler</MudTh>
                 <MudTh Style="text-align: right;">İşlem</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Ders Kodu">@context.Code</MudTd>
+                <MudTd DataLabel="Bölüm">@context.DepartmentCode</MudTd>
                 <MudTd DataLabel="Ders Adı">@context.Name@(context.EducationType == EducationType.IkinciOgretim ? " (İÖ)" : "")</MudTd>
                 <MudTd DataLabel="Sınıf">@context.ClassLevel. sınıf</MudTd>
                 <MudTd DataLabel="Eğitmenler">
@@ -179,6 +189,8 @@ else
 
     private int _userId;
     private UserRole _role;
+    // Dönem ekleme / Aktif Yap sadece Dekanlık
+    private bool _canEditTerms;
     private List<TermRow>? _terms;
     private bool _loading = true;
     private bool _busy;
@@ -200,6 +212,7 @@ else
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
+        _canEditTerms = TermService.CanEditTerms(_role);
         await LoadAsync();
         _loading = false;
         // Varsayılan: hedef aktif dönem, liste aktif dönemin dersleri
@@ -231,7 +244,7 @@ else
     private async Task SelectTermAsync(TermRow term)
     {
         _selectedTerm = term;
-        _courses = await CourseService.GetTermCourseRowsAsync(term.Id, _role);
+        _courses = await CourseService.GetTermCourseRowsAsync(term.Id, _userId, _role);
     }
 
     private async Task AddTermAsync()
@@ -273,7 +286,7 @@ else
     {
         _busy = true;
         _transfer = null;
-        var result = await Terms.CopyCoursesAsync(_sourceTermId!.Value, _targetTermId!.Value, _role);
+        var result = await Terms.CopyCoursesAsync(_sourceTermId!.Value, _targetTermId!.Value, _userId, _role);
         _busy = false;
         if (result.Ok)
         {

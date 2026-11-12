@@ -33,10 +33,15 @@ public sealed class TermManagementTests : IDisposable
         _instructor = NewUser("hoca1", "1", UserRole.OgretimUyesi);
         _instructor2 = NewUser("hoca2", "2", UserRole.OgretimUyesi);
         _head = NewUser("baskan", "3", UserRole.BolumBaskani);
-        _oldCourse = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        _department = TestDepartments.New();
+        _otherDepartment = TestDepartments.New("Elektrik-Elektronik Mühendisliği", "EEM", _department.Faculty);
+        _instructor.Department = _department;
+        _instructor2.Department = _department;
+        _head.Department = _department;
+        _oldCourse = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4, Department = _department };
         _oldCourse.CourseInstructors.Add(new CourseInstructor { Course = _oldCourse, User = _instructor });
         _oldCourse.CourseInstructors.Add(new CourseInstructor { Course = _oldCourse, User = _instructor2 });
-        var other = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        var other = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 4, Department = _department };
         other.CourseInstructors.Add(new CourseInstructor { Course = other, User = _instructor });
         _db.AddRange(_oldTerm, _newTerm, _head, _oldCourse, other);
         _db.LearningOutcomes.AddRange(
@@ -44,6 +49,33 @@ public sealed class TermManagementTests : IDisposable
             new LearningOutcome { Course = _oldCourse, OrderNo = 2, Text = "İkinci çıktı" });
         _db.Exams.Add(new Exam { Course = _oldCourse, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli, Status = ExamStatus.Tamamlandi });
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, _department, _head);
+    }
+
+    private readonly Department _department;
+    private readonly Department _otherDepartment;
+
+    // Admin işlemlerinde kullanıcı Id'si yetkiyi etkilemez; başkan ve hoca için gerçek Id gerekir
+    private int ActorOf(UserRole role) => role switch
+    {
+        UserRole.BolumBaskani => _head.Id,
+        UserRole.OgretimUyesi => _instructor.Id,
+        _ => 0
+    };
+
+    /// <summary>Başka bölümde (EEM) bir başkan, bir hoca ve aktif dönemde bir ders oluşturur.</summary>
+    private async Task<(User Head, User Instructor, Course Course)> AddOtherDepartmentAsync()
+    {
+        var head = NewUser("eembaskan", "31", UserRole.BolumBaskani);
+        var instructor = NewUser("eemhoca", "32", UserRole.OgretimUyesi);
+        head.Department = _otherDepartment;
+        instructor.Department = _otherDepartment;
+        var course = new Course { Code = "3302101", Name = "Devre Analizi", AcademicTerm = _oldTerm, EducationType = EducationType.Normal, ClassLevel = 2, Department = _otherDepartment };
+        course.CourseInstructors.Add(new CourseInstructor { Course = course, User = instructor });
+        _db.AddRange(head, instructor, course);
+        await _db.SaveChangesAsync();
+        TestDepartments.MakeHead(_db, _otherDepartment, head);
+        return (head, instructor, course);
     }
 
     private static User NewUser(string name, string number, UserRole role) => new()
@@ -66,7 +98,7 @@ public sealed class TermManagementTests : IDisposable
         Assert.True(added.Ok, added.Message);
         Assert.False((await _db.AcademicTerms.AsNoTracking().SingleAsync(t => t.Id == added.TermId)).IsActive);
 
-        Assert.True((await _terms.SetActiveAsync(added.TermId, UserRole.BolumBaskani)).Ok);
+        Assert.True((await _terms.SetActiveAsync(added.TermId, UserRole.Admin)).Ok);
 
         var active = await _db.AcademicTerms.AsNoTracking().Where(t => t.IsActive).ToListAsync();
         Assert.Equal(added.TermId, Assert.Single(active).Id);
@@ -84,7 +116,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Summer_term_can_be_added()
     {
-        var result = await _terms.AddTermAsync("2026-2027", Semester.Yaz, UserRole.BolumBaskani);
+        var result = await _terms.AddTermAsync("2026-2027", Semester.Yaz, UserRole.Admin);
 
         Assert.True(result.Ok, result.Message);
         var rows = await _terms.GetTermsAsync(UserRole.Admin);
@@ -151,7 +183,7 @@ public sealed class TermManagementTests : IDisposable
     {
         Assert.Equal(TermActionStatus.Forbidden, (await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.OgretimUyesi)).Status);
         Assert.Equal(TermActionStatus.Forbidden, (await _terms.SetActiveAsync(_oldTerm.Id, UserRole.OgretimUyesi)).Status);
-        Assert.Equal(TermActionStatus.Forbidden, (await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.OgretimUyesi)).Status);
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, ActorOf(UserRole.OgretimUyesi), UserRole.OgretimUyesi)).Status);
         Assert.Null(await _terms.GetTermsAsync(UserRole.OgretimUyesi));
     }
 
@@ -169,7 +201,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Copy_courses_copies_outcomes_and_instructors_but_not_exams()
     {
-        var result = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.BolumBaskani);
+        var result = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, ActorOf(UserRole.BolumBaskani), UserRole.BolumBaskani);
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(2, result.Copied.Count);
@@ -193,9 +225,9 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Copy_courses_skips_existing_and_reports()
     {
-        await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.Admin);
+        await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, ActorOf(UserRole.Admin), UserRole.Admin);
 
-        var again = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, UserRole.Admin);
+        var again = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, ActorOf(UserRole.Admin), UserRole.Admin);
 
         Assert.True(again.Ok);
         Assert.Empty(again.Copied);
@@ -207,7 +239,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Copy_to_same_term_is_rejected()
     {
-        Assert.Equal(TermActionStatus.Invalid, (await _terms.CopyCoursesAsync(_oldTerm.Id, _oldTerm.Id, UserRole.Admin)).Status);
+        Assert.Equal(TermActionStatus.Invalid, (await _terms.CopyCoursesAsync(_oldTerm.Id, _oldTerm.Id, ActorOf(UserRole.Admin), UserRole.Admin)).Status);
     }
 
     [Fact]
@@ -215,7 +247,7 @@ public sealed class TermManagementTests : IDisposable
     {
         var before = await _db.Courses.CountAsync();
 
-        var result = await _terms.CopyCoursesAsync(_newTerm.Id, _newTerm.Id, UserRole.BolumBaskani);
+        var result = await _terms.CopyCoursesAsync(_newTerm.Id, _newTerm.Id, ActorOf(UserRole.BolumBaskani), UserRole.BolumBaskani);
 
         Assert.False(result.Ok);
         Assert.Equal("Kaynak ve hedef dönem aynı olamaz.", result.Message);
@@ -228,7 +260,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Head_replaces_instructors()
     {
-        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor2.Id, _head.Id], UserRole.BolumBaskani);
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor2.Id, _head.Id], ActorOf(UserRole.BolumBaskani), UserRole.BolumBaskani);
 
         Assert.True(result.Ok);
         var ids = await _db.CourseInstructors.Where(ci => ci.CourseId == _oldCourse.Id).Select(ci => ci.UserId).ToListAsync();
@@ -238,7 +270,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task At_least_one_instructor_must_remain()
     {
-        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [], UserRole.Admin);
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [], ActorOf(UserRole.Admin), UserRole.Admin);
 
         Assert.Equal(InstructorUpdateStatus.Invalid, result.Status);
         Assert.Equal(2, await _db.CourseInstructors.CountAsync(ci => ci.CourseId == _oldCourse.Id));
@@ -247,7 +279,7 @@ public sealed class TermManagementTests : IDisposable
     [Fact]
     public async Task Instructor_cannot_change_instructors_but_can_see_them()
     {
-        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id], UserRole.OgretimUyesi);
+        var result = await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id], ActorOf(UserRole.OgretimUyesi), UserRole.OgretimUyesi);
         var seen = await _courses.GetCourseInstructorsAsync(_oldCourse.Id, _instructor.Id, UserRole.OgretimUyesi);
 
         Assert.Equal(InstructorUpdateStatus.Forbidden, result.Status);
@@ -264,9 +296,9 @@ public sealed class TermManagementTests : IDisposable
         await _db.SaveChangesAsync();
 
         Assert.Equal(InstructorUpdateStatus.Invalid,
-            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id, passive.Id], UserRole.Admin)).Status);
+            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id, passive.Id], ActorOf(UserRole.Admin), UserRole.Admin)).Status);
         Assert.Equal(InstructorUpdateStatus.Invalid,
-            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [dean.Id], UserRole.Admin)).Status);
+            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [dean.Id], ActorOf(UserRole.Admin), UserRole.Admin)).Status);
     }
 
     // ---------- Derslerim: dönem seçici ----------
@@ -281,5 +313,77 @@ public sealed class TermManagementTests : IDisposable
         Assert.Equal(2, past.Count);
         Assert.All(past, c => Assert.True(c.IsReadOnly));
         Assert.All(past, c => Assert.Equal("2025-2026 Bahar", c.TermName));
+    }
+
+    // ---------- Bölüm yetkileri (Görev 21) ----------
+
+    [Fact]
+    public async Task Head_cannot_add_term_or_set_active_but_dean_can()
+    {
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.BolumBaskani)).Status);
+        Assert.Equal(TermActionStatus.Forbidden, (await _terms.SetActiveAsync(_oldTerm.Id, UserRole.BolumBaskani)).Status);
+        Assert.True((await _db.AcademicTerms.AsNoTracking().SingleAsync(t => t.Id == _newTerm.Id)).IsActive);
+
+        Assert.True((await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.Admin)).Ok);
+        Assert.True((await _terms.SetActiveAsync(_oldTerm.Id, UserRole.Admin)).Ok);
+        // Başkan dönem listesini görmeye devam eder
+        Assert.NotNull(await _terms.GetTermsAsync(UserRole.BolumBaskani));
+    }
+
+    [Fact]
+    public async Task Head_copies_only_own_department_courses_dean_copies_all()
+    {
+        await AddOtherDepartmentAsync();
+
+        var byHead = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, _head.Id, UserRole.BolumBaskani);
+        Assert.True(byHead.Ok, byHead.Message);
+        Assert.Equal(2, byHead.Copied.Count);
+        Assert.DoesNotContain(byHead.Copied, c => c.Contains("Devre Analizi"));
+        Assert.All(await _db.Courses.Where(c => c.AcademicTermId == _newTerm.Id).ToListAsync(),
+            c => Assert.Equal(_department.Id, c.DepartmentId));
+
+        var byDean = await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, 0, UserRole.Admin);
+        Assert.Equal(["3302101 Devre Analizi"], byDean.Copied);
+        Assert.Equal(_otherDepartment.Id, (await _db.Courses.SingleAsync(c => c.AcademicTermId == _newTerm.Id && c.Code == "3302101")).DepartmentId);
+    }
+
+    [Fact]
+    public async Task Head_cannot_manage_instructors_of_other_department_course()
+    {
+        var (_, foreignInstructor, foreignCourse) = await AddOtherDepartmentAsync();
+
+        Assert.Equal(InstructorUpdateStatus.Forbidden,
+            (await _courses.SetCourseInstructorsAsync(foreignCourse.Id, [_instructor.Id], _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.Empty(await _courses.GetAssignableInstructorsAsync(foreignCourse.Id, _head.Id, UserRole.BolumBaskani));
+        Assert.DoesNotContain(await _courses.GetTermCourseRowsAsync(_oldTerm.Id, _head.Id, UserRole.BolumBaskani),
+            r => r.Id == foreignCourse.Id);
+        // Başkan kendi dersine başka bölümden hoca atayamaz
+        Assert.Equal(InstructorUpdateStatus.Invalid,
+            (await _courses.SetCourseInstructorsAsync(_oldCourse.Id, [_instructor.Id, foreignInstructor.Id], _head.Id, UserRole.BolumBaskani)).Status);
+        // Dekanlık tüm bölümlerin derslerini görür
+        Assert.Equal(3, (await _courses.GetTermCourseRowsAsync(_oldTerm.Id, 0, UserRole.Admin)).Count);
+    }
+
+    [Fact]
+    public async Task Head_sees_only_own_department_courses_and_cannot_open_other()
+    {
+        var (_, _, foreignCourse) = await AddOtherDepartmentAsync();
+
+        var visible = await _courses.GetTermCoursesAsync(_oldTerm.Id, _head.Id, UserRole.BolumBaskani);
+        Assert.Equal(2, visible.Count);
+        Assert.DoesNotContain(visible, c => c.Id == foreignCourse.Id);
+        Assert.Equal(CourseAccessStatus.Forbidden, (await _courses.GetCourseForUserAsync(foreignCourse.Id, _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.Equal(CourseAccessStatus.Allowed, (await _courses.GetCourseForUserAsync(_oldCourse.Id, _head.Id, UserRole.BolumBaskani)).Status);
+    }
+
+    [Fact]
+    public async Task Former_head_loses_department_access_immediately()
+    {
+        // Rol cookie'de hâlâ "BolumBaskani" olsa da başkanlık veritabanından okunur
+        _department.HeadUserId = _instructor2.Id;
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(CourseAccessStatus.Forbidden, (await _courses.GetCourseForUserAsync(_oldCourse.Id, _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.Empty(await _courses.GetTermCoursesAsync(_oldTerm.Id, _head.Id, UserRole.BolumBaskani));
     }
 }

@@ -6,7 +6,7 @@ using Sds.Web.Services;
 
 namespace Sds.Tests;
 
-/// <summary>Dönem bazında notlandırma kuralları: sadece bölüm başkanı, kapalı dönem değişmez, sunucu doğrulaması, yeni döneme kopyalama.</summary>
+/// <summary>Dönem bazında notlandırma kuralları: sadece Dekanlık değiştirir, bölüm başkanı görür, kapalı dönem değişmez, sunucu doğrulaması, yeni döneme kopyalama.</summary>
 public sealed class GradingRuleServiceTests : IDisposable
 {
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -44,9 +44,9 @@ public sealed class GradingRuleServiceTests : IDisposable
     ]);
 
     [Fact]
-    public async Task Head_of_department_saves_rule_of_active_term()
+    public async Task Dean_saves_rule_of_active_term()
     {
-        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.BolumBaskani);
+        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.Admin);
 
         Assert.True(result.Ok, result.Message);
         _db.ChangeTracker.Clear();
@@ -60,7 +60,7 @@ public sealed class GradingRuleServiceTests : IDisposable
     [Fact]
     public async Task Closed_term_rule_cannot_be_changed()
     {
-        var result = await _rules.SaveRuleAsync(_closedTerm.Id, Custom, UserRole.BolumBaskani);
+        var result = await _rules.SaveRuleAsync(_closedTerm.Id, Custom, UserRole.Admin);
 
         Assert.Equal(GradingRuleStatus.TermClosed, result.Status);
         _db.ChangeTracker.Clear();
@@ -73,21 +73,32 @@ public sealed class GradingRuleServiceTests : IDisposable
         Assert.True(page.IsReadOnly);
     }
 
-    [Theory]
-    [InlineData(UserRole.OgretimUyesi)]
-    [InlineData(UserRole.Admin)]
-    public async Task Only_head_of_department_can_view_or_save(UserRole role)
+    [Fact]
+    public async Task Instructor_can_neither_view_nor_save()
     {
-        Assert.Equal(GradingRuleStatus.Forbidden, (await _rules.SaveRuleAsync(_activeTerm.Id, Custom, role)).Status);
-        Assert.Equal(GradingRuleStatus.Forbidden, (await _rules.GetRulePageAsync(null, role)).Status);
+        Assert.Equal(GradingRuleStatus.Forbidden, (await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.OgretimUyesi)).Status);
+        Assert.Equal(GradingRuleStatus.Forbidden, (await _rules.GetRulePageAsync(null, UserRole.OgretimUyesi)).Status);
         _db.ChangeTracker.Clear();
         Assert.Equal(40, (await _rules.GetRuleAsync(_activeTerm.Id)).MidtermPercent);
     }
 
     [Fact]
+    public async Task Head_of_department_views_but_cannot_save()
+    {
+        var page = await _rules.GetRulePageAsync(null, UserRole.BolumBaskani);
+        Assert.True(page.Ok);
+        Assert.False(page.CanEdit);
+
+        Assert.Equal(GradingRuleStatus.Forbidden, (await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.BolumBaskani)).Status);
+        _db.ChangeTracker.Clear();
+        Assert.Equal(40, (await _rules.GetRuleAsync(_activeTerm.Id)).MidtermPercent);
+        Assert.True((await _rules.GetRulePageAsync(null, UserRole.Admin)).CanEdit);
+    }
+
+    [Fact]
     public async Task Server_rejects_weights_not_summing_to_100()
     {
-        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom with { MidtermPercent = 50 }, UserRole.BolumBaskani);
+        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom with { MidtermPercent = 50 }, UserRole.Admin);
 
         Assert.Equal(GradingRuleStatus.Invalid, result.Status);
         Assert.Contains(result.Errors, e => e.Contains("toplamı 100"));
@@ -97,7 +108,7 @@ public sealed class GradingRuleServiceTests : IDisposable
     public async Task Server_rejects_overlapping_letter_bounds()
     {
         var letters = Custom.Letters.Select(l => l.Letter == "BB" ? l with { MinScore = 85 } : l).ToList();
-        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom with { Letters = letters }, UserRole.BolumBaskani);
+        var result = await _rules.SaveRuleAsync(_activeTerm.Id, Custom with { Letters = letters }, UserRole.Admin);
 
         Assert.Equal(GradingRuleStatus.Invalid, result.Status);
         _db.ChangeTracker.Clear();
@@ -119,7 +130,7 @@ public sealed class GradingRuleServiceTests : IDisposable
     [Fact]
     public async Task New_term_copies_rule_of_active_term()
     {
-        Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.BolumBaskani)).Ok);
+        Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, Custom, UserRole.Admin)).Ok);
 
         var added = await new TermService(_db).AddTermAsync("2026-2027", Semester.Bahar, UserRole.Admin);
 

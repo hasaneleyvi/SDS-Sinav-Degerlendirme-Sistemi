@@ -20,6 +20,9 @@ public sealed class UserManagementTests : IDisposable
     private readonly User _head;
     private readonly User _otherHead;
     private readonly User _instructor;
+    private readonly User _foreignInstructor;
+    private readonly Department _department;
+    private readonly Department _otherDepartment;
 
     public UserManagementTests()
     {
@@ -44,8 +47,17 @@ public sealed class UserManagementTests : IDisposable
         _head = Create("myildirim@selcuk.edu.tr", "10002", UserRole.BolumBaskani);
         _otherHead = Create("baskan2@selcuk.edu.tr", "10005", UserRole.BolumBaskani);
         _instructor = Create("saydogan@selcuk.edu.tr", "10003", UserRole.OgretimUyesi);
-        _db.Users.AddRange(_admin, _head, _otherHead, _instructor);
+        _department = TestDepartments.New();
+        _otherDepartment = TestDepartments.New("Elektrik-Elektronik Mühendisliği", "EEM", _department.Faculty);
+        _head.Department = _department;
+        _instructor.Department = _department;
+        _otherHead.Department = _otherDepartment;
+        _foreignInstructor = Create("coz@selcuk.edu.tr", "10008", UserRole.OgretimUyesi);
+        _foreignInstructor.Department = _otherDepartment;
+        _db.Users.AddRange(_admin, _head, _otherHead, _instructor, _foreignInstructor);
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, _department, _head);
+        TestDepartments.MakeHead(_db, _otherDepartment, _otherHead);
     }
 
     public void Dispose()
@@ -62,7 +74,7 @@ public sealed class UserManagementTests : IDisposable
     private static UserForm FormOf(User user, UserRole? role = null) => new()
     {
         Title = "", FirstName = user.FirstName, LastName = user.LastName, Email = user.Email,
-        EmployeeNumber = user.EmployeeNumber, Role = role ?? user.Role
+        EmployeeNumber = user.EmployeeNumber, Role = role ?? user.Role, DepartmentId = user.DepartmentId
     };
 
     private async Task<User> ReloadAsync(int id) => await _db.Users.AsNoTracking().SingleAsync(u => u.Id == id);
@@ -182,12 +194,18 @@ public sealed class UserManagementTests : IDisposable
     }
 
     [Fact]
-    public async Task Admin_can_change_role()
+    public async Task Admin_can_change_role_but_head_role_only_from_departments_page()
     {
-        var result = await _service.UpdateAsync(_instructor.Id, FormOf(_instructor, UserRole.BolumBaskani), _admin.Id, UserRole.Admin);
+        // Bölüm Başkanı rolü kullanıcı formundan verilmez (Bölümler sayfası)
+        var head = await _service.UpdateAsync(_instructor.Id, FormOf(_instructor, UserRole.BolumBaskani), _admin.Id, UserRole.Admin);
+        Assert.Equal(UserActionStatus.Forbidden, head.Status);
+
+        var result = await _service.UpdateAsync(_instructor.Id, FormOf(_instructor, UserRole.Admin), _admin.Id, UserRole.Admin);
 
         Assert.True(result.Ok, result.Message);
-        Assert.Equal(UserRole.BolumBaskani, (await ReloadAsync(_instructor.Id)).Role);
+        var user = await ReloadAsync(_instructor.Id);
+        Assert.Equal(UserRole.Admin, user.Role);
+        Assert.Null(user.DepartmentId);
     }
 
     [Fact]
@@ -292,12 +310,94 @@ public sealed class UserManagementTests : IDisposable
         var found = await _service.GetUsersAsync("sukru aydogan", _head.Id, UserRole.BolumBaskani);
         Assert.Equal(_instructor.Id, Assert.Single(found!).Id);
 
+        // Başkan sadece kendi bölümünü görür (Dekanlık ve başka bölüm listede yok)
         var all = (await _service.GetUsersAsync(null, _head.Id, UserRole.BolumBaskani))!.ToDictionary(u => u.Id);
-        Assert.False(all[_admin.Id].CanEdit);
-        Assert.False(all[_otherHead.Id].CanEdit);
+        Assert.Equal(new[] { _head.Id, _instructor.Id }.Order(), all.Keys.Order());
         Assert.True(all[_instructor.Id].CanEdit);
         Assert.True(all[_head.Id].CanEdit);
         Assert.True(all[_head.Id].IsSelf);
+        Assert.Equal("Bilgisayar Mühendisliği", all[_instructor.Id].DepartmentName);
+
+        // Admin herkesi görür ve düzenleyebilir
+        var dean = (await _service.GetUsersAsync(null, _admin.Id, UserRole.Admin))!;
+        Assert.Equal(5, dean.Count);
+        Assert.All(dean, u => Assert.True(u.CanEdit));
+    }
+
+    // ---------- Bölüm kapsamı (Görev 21) ----------
+
+    [Fact]
+    public async Task Admin_filters_users_by_department()
+    {
+        var eem = await _service.GetUsersAsync(null, _admin.Id, UserRole.Admin, _otherDepartment.Id);
+
+        Assert.Equal(new[] { _otherHead.Id, _foreignInstructor.Id }.Order(), eem!.Select(u => u.Id).Order());
+    }
+
+    [Fact]
+    public async Task Head_cannot_manage_other_department_user()
+    {
+        Assert.Equal(UserActionStatus.Forbidden, (await _service.UpdateAsync(_foreignInstructor.Id, FormOf(_foreignInstructor), _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.Equal(UserActionStatus.Forbidden, (await _service.SetActiveAsync(_foreignInstructor.Id, false, _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.Equal(UserActionStatus.Forbidden, (await _service.ResetPasswordAsync(_foreignInstructor.Id, _head.Id, UserRole.BolumBaskani)).Status);
+        Assert.True((await ReloadAsync(_foreignInstructor.Id)).IsActive);
+    }
+
+    [Fact]
+    public async Task Head_created_user_goes_to_heads_department_even_if_form_says_otherwise()
+    {
+        var form = Form();
+        form.DepartmentId = _otherDepartment.Id;
+
+        var result = await _service.CreateAsync(form, _head.Id, UserRole.BolumBaskani);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(_department.Id, (await ReloadAsync(result.UserId)).DepartmentId);
+    }
+
+    [Fact]
+    public async Task Head_cannot_move_user_to_other_department()
+    {
+        var form = FormOf(_instructor);
+        form.DepartmentId = _otherDepartment.Id;
+
+        Assert.True((await _service.UpdateAsync(_instructor.Id, form, _head.Id, UserRole.BolumBaskani)).Ok);
+        Assert.Equal(_department.Id, (await ReloadAsync(_instructor.Id)).DepartmentId);
+    }
+
+    [Fact]
+    public async Task Admin_must_choose_department_for_non_admin_and_admin_has_none()
+    {
+        var missing = await _service.CreateAsync(Form(), _admin.Id, UserRole.Admin);
+        Assert.Equal(UserActionStatus.Invalid, missing.Status);
+        Assert.Contains("Bölüm seçilmelidir.", missing.Errors);
+
+        var form = Form();
+        form.DepartmentId = _otherDepartment.Id;
+        var ok = await _service.CreateAsync(form, _admin.Id, UserRole.Admin);
+        Assert.True(ok.Ok, ok.Message);
+        Assert.Equal(_otherDepartment.Id, (await ReloadAsync(ok.UserId)).DepartmentId);
+
+        var adminForm = Form(UserRole.Admin, "yeniadmin@selcuk.edu.tr", "20002");
+        adminForm.DepartmentId = _department.Id;
+        var admin = await _service.CreateAsync(adminForm, _admin.Id, UserRole.Admin);
+        Assert.Null((await ReloadAsync(admin.UserId)).DepartmentId);
+    }
+
+    [Fact]
+    public async Task Head_role_and_department_cannot_change_through_user_form()
+    {
+        var demote = await _service.UpdateAsync(_otherHead.Id, FormOf(_otherHead, UserRole.OgretimUyesi), _admin.Id, UserRole.Admin);
+        var move = FormOf(_otherHead);
+        move.DepartmentId = _department.Id;
+        var moved = await _service.UpdateAsync(_otherHead.Id, move, _admin.Id, UserRole.Admin);
+        var deactivate = await _service.SetActiveAsync(_otherHead.Id, false, _admin.Id, UserRole.Admin);
+
+        Assert.Equal(UserActionStatus.Invalid, demote.Status);
+        Assert.Equal(UserActionStatus.Invalid, moved.Status);
+        Assert.Equal(UserActionStatus.Invalid, deactivate.Status);
+        var head = await ReloadAsync(_otherHead.Id);
+        Assert.Equal((UserRole.BolumBaskani, _otherDepartment.Id, true), (head.Role, head.DepartmentId, head.IsActive));
     }
 
     [Theory]

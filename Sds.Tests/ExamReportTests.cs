@@ -156,12 +156,15 @@ public sealed class ExamReportTests : IDisposable
         var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = UserRole.OgretimUyesi, PasswordHash = "x" };
         var stranger = new User { Email = "b@test", FullName = "Yabancı", EmployeeNumber = "2", Role = UserRole.OgretimUyesi, PasswordHash = "x" };
         var head = new User { Email = "c@test", FullName = "Başkan", EmployeeNumber = "3", Role = UserRole.BolumBaskani, PasswordHash = "x" };
-        var course = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var completed = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli, BookletCount = 2, QuestionCount = 4, Status = ExamStatus.Tamamlandi };
         var draft = new Exam { Course = course, ExamType = ExamType.Final, Format = ExamFormat.CoktanSecmeli, BookletCount = 1, QuestionCount = 4 };
+        head.Department = dept;
         _db.AddRange(owner, stranger, head, completed, draft);
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, dept, head);
         (_completedId, _draftId, _ownerId, _strangerId, _headId) = (completed.Id, draft.Id, owner.Id, stranger.Id, head.Id);
 
         foreach (var (booklet, key) in new[] { ("A", "ABCD"), ("B", "CADB") })

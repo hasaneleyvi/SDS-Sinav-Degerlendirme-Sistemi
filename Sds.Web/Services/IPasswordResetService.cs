@@ -34,10 +34,10 @@ public interface IPasswordResetService
     /// </summary>
     Task CreateRequestAsync(string email);
 
-    /// <summary>Bekleyen talep sayısı; yetki yoksa 0.</summary>
-    Task<int> CountPendingAsync(UserRole role);
+    /// <summary>Görebildiği bekleyen talep sayısı; yetki yoksa 0.</summary>
+    Task<int> CountPendingAsync(int actorUserId, UserRole role);
 
-    /// <summary>Verilen durumdaki talepler (en yeni önce); yetki yoksa null.</summary>
+    /// <summary>Verilen durumdaki talepler (en yeni önce); Admin hepsini, bölüm başkanı kendi bölümünü görür. Yetki yoksa null.</summary>
     Task<List<PasswordResetRow>?> GetRequestsAsync(PasswordResetStatus status, int actorUserId, UserRole role);
 
     Task<PasswordResetActionResult> ApproveAsync(int requestId, int actorUserId, UserRole role);

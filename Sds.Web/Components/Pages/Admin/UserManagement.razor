@@ -1,6 +1,7 @@
 @page "/yonetim/kullanicilar"
 @attribute [Authorize(Roles = RoleNames.Managers)]
 @inject IUserManagementService Users
+@inject DepartmentService Departments
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
@@ -14,8 +15,8 @@
 </MudStack>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     @(_role == UserRole.Admin
-        ? "Tüm kullanıcıları ekleyip düzenleyebilirsiniz. Kullanıcılar silinmez, pasifleştirilir."
-        : "Öğretim üyelerini ekleyip düzenleyebilirsiniz. Admin ve diğer bölüm başkanlarını sadece görürsünüz.")
+        ? "Tüm bölümlerin kullanıcılarını ekleyip düzenleyebilirsiniz. Bölüm başkanı Bölümler sayfasından atanır. Kullanıcılar silinmez, pasifleştirilir."
+        : "Sadece kendi bölümünüzün kullanıcılarını görür, ekler ve düzenlersiniz. Eklediğiniz kullanıcı otomatik olarak bölümünüze girer.")
 </MudText>
 
 @if (_loading)
@@ -32,6 +33,18 @@ else
                   Placeholder="Ad, e-posta veya sicil no ile ara" Adornment="Adornment.Start"
                   AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense"
                   Clearable="true" Class="mb-3" Style="max-width: 420px;" />
+    @* Bölüm filtresi: sadece Dekanlık (bölüm başkanı zaten sadece kendi bölümünü görür) *@
+    @if (_role == UserRole.Admin)
+    {
+        <MudSelect T="int?" Value="_departmentFilter" ValueChanged="OnDepartmentChanged" Label="Bölüm"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" Style="max-width: 320px;">
+            <MudSelectItem T="int?" Value="@((int?)null)">Tüm bölümler</MudSelectItem>
+            @foreach (var department in _departments)
+            {
+                <MudSelectItem T="int?" Value="@((int?)department.Id)">@department.Name</MudSelectItem>
+            }
+        </MudSelect>
+    }
 
     <MudTable Items="_users" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
         <HeaderContent>
@@ -40,6 +53,7 @@ else
             <MudTh>E-posta</MudTh>
             <MudTh>Sicil No</MudTh>
             <MudTh>Rol</MudTh>
+            <MudTh>Bölüm</MudTh>
             <MudTh>Durum</MudTh>
             <MudTh>Verdiği Dersler</MudTh>
             <MudTh Style="text-align: right;">İşlem</MudTh>
@@ -56,6 +70,7 @@ else
             <MudTd DataLabel="E-posta">@context.Email</MudTd>
             <MudTd DataLabel="Sicil No">@context.EmployeeNumber</MudTd>
             <MudTd DataLabel="Rol">@context.Role.ToDisplayName()</MudTd>
+            <MudTd DataLabel="Bölüm">@(context.DepartmentName ?? (context.Role == UserRole.Admin ? "Dekanlık" : "-"))</MudTd>
             <MudTd DataLabel="Durum">
                 <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">
                     @(context.IsActive ? "Aktif" : "Pasif")
@@ -109,6 +124,8 @@ else
     private int _userId;
     private UserRole _role;
     private string? _search;
+    private int? _departmentFilter;
+    private List<DepartmentOption> _departments = [];
     private List<UserRow>? _users;
     private bool _loading = true;
     private bool _busy;
@@ -118,11 +135,19 @@ else
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
+        if (_role == UserRole.Admin)
+            _departments = await Departments.GetOptionsAsync();
         await LoadAsync();
         _loading = false;
     }
 
-    private async Task LoadAsync() => _users = await Users.GetUsersAsync(_search, _userId, _role);
+    private async Task LoadAsync() => _users = await Users.GetUsersAsync(_search, _userId, _role, _departmentFilter);
+
+    private async Task OnDepartmentChanged(int? departmentId)
+    {
+        _departmentFilter = departmentId;
+        await LoadAsync();
+    }
 
     private async Task OnSearchChanged(string? value)
     {

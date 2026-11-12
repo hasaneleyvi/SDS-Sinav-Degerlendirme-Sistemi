@@ -6,15 +6,32 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 /// <summary>
-/// "Şifremi Unuttum" talepleri. Talebi herkes açabilir; listeleme, onay ve red
-/// sadece bölüm başkanınındır ve yetki her işlemde kontrol edilir.
-/// Sistem e-posta göndermez: onayda oluşan geçici şifreyi başkan hocaya iletir.
+/// "Şifremi Unuttum" talepleri. Talebi herkes açabilir; listeleme, onay ve red Dekanlık (tüm talepler) ile
+/// bölüm başkanının (sadece kendi bölümünün kullanıcıları) işidir. Yetki her işlemde sunucuda kontrol edilir.
+/// Sistem e-posta göndermez: onayda oluşan geçici şifreyi yönetici hocaya iletir.
 /// </summary>
 public class PasswordResetService(AppDbContext db) : IPasswordResetService
 {
     private readonly PasswordHasher<User> _hasher = new();
 
-    public static bool CanManage(UserRole role) => role == UserRole.BolumBaskani;
+    public static bool CanManage(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+
+    /// <summary>
+    /// İşlemi yapanın görebileceği talepler: Admin hepsini; bölüm başkanı kendi bölümündeki (Admin olmayan)
+    /// kullanıcıların taleplerini. Yetki yoksa null.
+    /// </summary>
+    private async Task<IQueryable<PasswordResetRequest>?> ScopedRequestsAsync(int actorUserId, UserRole role)
+    {
+        if (!CanManage(role))
+            return null;
+        if (role == UserRole.Admin)
+            return db.PasswordResetRequests;
+
+        var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
+        if (departmentId is null)
+            return null;
+        return db.PasswordResetRequests.Where(r => r.User.DepartmentId == departmentId && r.User.Role != UserRole.Admin);
+    }
 
     // Hocanın önerdiği kural: e-postada "@" öncesi + sicil no + "*" (örn. saydogan12345*)
     public static string BuildTemporaryPassword(User user) =>
@@ -36,20 +53,22 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
         await db.SaveChangesAsync();
     }
 
-    public async Task<int> CountPendingAsync(UserRole role)
+    public async Task<int> CountPendingAsync(int actorUserId, UserRole role)
     {
-        if (!CanManage(role))
+        var requests = await ScopedRequestsAsync(actorUserId, role);
+        if (requests is null)
             return 0;
-        return await db.PasswordResetRequests.CountAsync(r => r.Status == PasswordResetStatus.Bekliyor);
+        return await requests.CountAsync(r => r.Status == PasswordResetStatus.Bekliyor);
     }
 
     public async Task<List<PasswordResetRow>?> GetRequestsAsync(PasswordResetStatus status, int actorUserId, UserRole role)
     {
-        if (!CanManage(role))
+        var requests = await ScopedRequestsAsync(actorUserId, role);
+        if (requests is null)
             return null;
 
         // En yeni önce: bekleyenlerde talep tarihine, diğerlerinde işlem tarihine göre
-        return await db.PasswordResetRequests.AsNoTracking()
+        return await requests.AsNoTracking()
             .Where(r => r.Status == status)
             .OrderByDescending(r => r.ProcessedAt ?? r.RequestedAt)
             .Select(r => new PasswordResetRow(
@@ -61,7 +80,7 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
 
     public async Task<PasswordResetActionResult> ApproveAsync(int requestId, int actorUserId, UserRole role)
     {
-        var (request, error) = await FindPendingAsync(requestId, role);
+        var (request, error) = await FindPendingAsync(requestId, actorUserId, role);
         if (request is null)
             return new PasswordResetActionResult { Status = error };
 
@@ -79,7 +98,7 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
 
     public async Task<PasswordResetActionResult> RejectAsync(int requestId, int actorUserId, UserRole role)
     {
-        var (request, error) = await FindPendingAsync(requestId, role);
+        var (request, error) = await FindPendingAsync(requestId, actorUserId, role);
         if (request is null)
             return new PasswordResetActionResult { Status = error };
 
@@ -88,14 +107,18 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
         return new PasswordResetActionResult { Status = PasswordResetActionStatus.Ok };
     }
 
-    private async Task<(PasswordResetRequest? Request, PasswordResetActionStatus Error)> FindPendingAsync(int requestId, UserRole role)
+    private async Task<(PasswordResetRequest? Request, PasswordResetActionStatus Error)> FindPendingAsync(int requestId, int actorUserId, UserRole role)
     {
-        if (!CanManage(role))
+        var scoped = await ScopedRequestsAsync(actorUserId, role);
+        if (scoped is null)
             return (null, PasswordResetActionStatus.Forbidden);
 
         var request = await db.PasswordResetRequests.Include(r => r.User).FirstOrDefaultAsync(r => r.Id == requestId);
         if (request is null)
             return (null, PasswordResetActionStatus.NotFound);
+        // Başka bölümün (veya Dekanlığın) talebi: başkan erişemez
+        if (!await scoped.AnyAsync(r => r.Id == requestId))
+            return (null, PasswordResetActionStatus.Forbidden);
         if (request.Status != PasswordResetStatus.Bekliyor)
             return (null, PasswordResetActionStatus.AlreadyProcessed);
         return (request, PasswordResetActionStatus.Ok);

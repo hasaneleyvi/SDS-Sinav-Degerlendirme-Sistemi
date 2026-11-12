@@ -46,9 +46,10 @@ public sealed class LearningOutcomeTests : IDisposable
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = Role, PasswordHash = "x" };
         var stranger = new User { Email = "b@test", FullName = "Yabancı", EmployeeNumber = "2", Role = Role, PasswordHash = "x" };
-        var course = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "3301753", Name = "Veri Bilimi", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
-        var other = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3 };
+        var other = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 3, Department = dept };
         other.CourseInstructors.Add(new CourseInstructor { Course = other, User = owner });
         var vize = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli, BookletCount = 2, QuestionCount = 4 };
         var final = new Exam { Course = course, ExamType = ExamType.Final, Format = ExamFormat.CoktanSecmeli, BookletCount = 1, QuestionCount = 4 };

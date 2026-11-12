@@ -42,7 +42,8 @@ public sealed class OptikSettingsTests : IDisposable
 
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = UserRole.OgretimUyesi, PasswordHash = "x" };
-        var course = new Course { Code = "1", Name = "Ders", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 1 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "1", Name = "Ders", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 1, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var oldExam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         var newExam = new Exam { Course = course, ExamType = ExamType.Final, Format = ExamFormat.CoktanSecmeli };
@@ -212,7 +213,7 @@ public sealed class OptikSettingsTests : IDisposable
         var form = Defaults();
         form.NameStart = 5; // Öğrenci No ile çakışır
 
-        var result = await _settings.SaveAsync(form, UserRole.BolumBaskani);
+        var result = await _settings.SaveAsync(form, UserRole.Admin);
 
         Assert.Equal(OptikSettingsStatus.Invalid, result.Status);
         Assert.NotEmpty(result.Errors);
@@ -220,11 +221,10 @@ public sealed class OptikSettingsTests : IDisposable
         Assert.Equal(10, saved.NameStart);
     }
 
-    [Theory]
-    [InlineData(UserRole.Admin)]
-    [InlineData(UserRole.OgretimUyesi)]
-    public async Task Only_department_head_can_read_save_and_preview(UserRole role)
+    [Fact]
+    public async Task Instructor_cannot_read_save_or_preview()
     {
+        const UserRole role = UserRole.OgretimUyesi;
         Assert.Null(await _settings.GetAsync(role));
         Assert.Equal(OptikSettingsStatus.Forbidden, (await _settings.SaveAsync(ShiftedForm(), role)).Status);
         Assert.Equal(OptikSettingsStatus.Forbidden, _settings.PreviewSample(Defaults(), role).Status);
@@ -235,9 +235,20 @@ public sealed class OptikSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Department_head_can_read_and_preview_but_not_save()
+    {
+        const UserRole role = UserRole.BolumBaskani;
+        Assert.NotNull(await _settings.GetAsync(role));
+        Assert.Equal(OptikSettingsStatus.Ok, _settings.PreviewSample(Defaults(), role).Status);
+        Assert.Equal(OptikSettingsStatus.Forbidden, (await _settings.SaveAsync(ShiftedForm(), role)).Status);
+
+        Assert.Equal(0, (await _db.OptikFormSettings.AsNoTracking().SingleAsync()).StudentNoStart);
+    }
+
+    [Fact]
     public async Task Valid_setting_is_saved_and_read_back()
     {
-        var result = await _settings.SaveAsync(ShiftedForm(), UserRole.BolumBaskani);
+        var result = await _settings.SaveAsync(ShiftedForm(), UserRole.Admin);
 
         Assert.True(result.Ok, string.Join("; ", result.Errors));
         var saved = await _db.OptikFormSettings.AsNoTracking().SingleAsync();
@@ -303,7 +314,7 @@ public sealed class OptikSettingsTests : IDisposable
         // Yeni ayar: sütunlar 2 kaydırılmış, soru sayısı 20
         var form = ShiftedForm();
         form.QuestionCount = 20;
-        Assert.True((await _settings.SaveAsync(form, UserRole.BolumBaskani)).Ok);
+        Assert.True((await _settings.SaveAsync(form, UserRole.Admin)).Ok);
 
         var newUpload = await UploadAsync(_newExamId, "kaydirilmis.txt", new MemoryStream(ShiftedSample()));
 

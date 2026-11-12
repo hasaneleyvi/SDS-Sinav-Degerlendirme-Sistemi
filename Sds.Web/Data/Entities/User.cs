@@ -17,6 +17,10 @@ public class User
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Kullanıcının bölümü. Admin (Dekanlık) için null.</summary>
+    public int? DepartmentId { get; set; }
+    public Department? Department { get; set; }
+
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
 
     public static string BuildFullName(string? title, string? firstName, string? lastName) =>

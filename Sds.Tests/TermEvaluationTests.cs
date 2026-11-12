@@ -55,7 +55,8 @@ public sealed class TermEvaluationTests : IDisposable
         var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = Role, PasswordHash = "x" };
         var other = new User { Email = "b@test", FullName = "Başka", EmployeeNumber = "2", Role = Role, PasswordHash = "x" };
         var head = new User { Email = "c@test", FullName = "Başkan", EmployeeNumber = "3", Role = UserRole.BolumBaskani, PasswordHash = "x" };
-        var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _pastTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _pastTerm, EducationType = EducationType.Normal, ClassLevel = 4, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         _db.AddRange(_activeTerm, owner, other, head, course);
         _db.GradingRules.AddRange(
@@ -66,7 +67,9 @@ public sealed class TermEvaluationTests : IDisposable
             StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
             NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
         });
+        head.Department = dept;
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, dept, head);
         (_courseId, _ownerId, _otherId, _headId) = (course.Id, owner.Id, other.Id, head.Id);
     }
 
@@ -181,8 +184,8 @@ public sealed class TermEvaluationTests : IDisposable
         var changed = GradeRules.Default with { MidtermPercent = 50, FinalPercent = 50 };
 
         // Geçmiş dönemin kuralı değiştirilemez; aktif dönemin kuralı değişse de geçmiş harfler aynı kalır
-        Assert.Equal(GradingRuleStatus.TermClosed, (await rules.SaveRuleAsync(_pastTerm.Id, changed, UserRole.BolumBaskani)).Status);
-        Assert.True((await rules.SaveRuleAsync(_activeTerm.Id, changed, UserRole.BolumBaskani)).Ok);
+        Assert.Equal(GradingRuleStatus.TermClosed, (await rules.SaveRuleAsync(_pastTerm.Id, changed, UserRole.Admin)).Status);
+        Assert.True((await rules.SaveRuleAsync(_activeTerm.Id, changed, UserRole.Admin)).Ok);
         _db.ChangeTracker.Clear();
 
         var result = await Get<TermEvaluationService>().GetEvaluationAsync(_courseId, _ownerId, Role);

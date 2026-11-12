@@ -6,7 +6,8 @@ namespace Sds.Web.Services;
 
 /// <summary>
 /// Optik form sütun ayarlarını okuma, doğrulama, önizleme ve kaydetme.
-/// Sadece bölüm başkanı kullanabilir; yetki her işlemde kontrol edilir.
+/// Görüntüleme ve önizleme: Dekanlık ve bölüm başkanı. Kaydetme: sadece Dekanlık (Admin).
+/// Yetki her işlemde sunucuda kontrol edilir.
 /// </summary>
 public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHostEnvironment environment) : IOptikSettingsService
 {
@@ -19,11 +20,15 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         public long End => (long)Start + Length - 1;
     }
 
-    public static bool CanManage(UserRole role) => role == UserRole.BolumBaskani;
+    /// <summary>Ayarları görme ve önizleme.</summary>
+    public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+
+    /// <summary>Ayarları değiştirme: sadece Dekanlık.</summary>
+    public static bool CanManage(UserRole role) => role == UserRole.Admin;
 
     public async Task<OptikSettingsForm?> GetAsync(UserRole role)
     {
-        if (!CanManage(role))
+        if (!CanView(role))
             return null;
 
         var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
@@ -74,7 +79,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role)
     {
-        if (!CanManage(role))
+        if (!CanView(role))
             return new OptikPreviewResult { Status = OptikSettingsStatus.Forbidden };
 
         var errors = Validate(form);
@@ -100,7 +105,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role)
     {
-        if (!CanManage(role))
+        if (!CanView(role))
             return new OptikPreviewResult { Status = OptikSettingsStatus.Forbidden };
 
         var path = Path.Combine(environment.ContentRootPath, "SampleFiles", SampleFileName);

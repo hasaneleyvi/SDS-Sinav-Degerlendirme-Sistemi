@@ -1,0 +1,217 @@
+@page "/yonetim/bolumler"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@inject DepartmentService DepartmentService
+@inject ISnackbar Snackbar
+
+<PageTitle>Bölümler - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h4" Class="sds-page-title">Bölümler</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenAdd" Disabled="_rows is null">Yeni Bölüm</MudButton>
+</MudStack>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Başkan atandığında kullanıcının rolü Bölüm Başkanı olur; önceki başkan Öğretim Üyesi'ne döner. Her bölümün tek başkanı vardır.
+    Bölümler silinmez.
+</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_rows is null)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>Kod</MudTh>
+            <MudTh>Bölüm Adı</MudTh>
+            <MudTh>Fakülte</MudTh>
+            <MudTh>Bölüm Başkanı</MudTh>
+            <MudTh>Kullanıcı</MudTh>
+            <MudTh>Ders (aktif dönem)</MudTh>
+            <MudTh Style="text-align: right;">İşlem</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Kod">@context.Code</MudTd>
+            <MudTd DataLabel="Bölüm Adı">@context.Name</MudTd>
+            <MudTd DataLabel="Fakülte">@context.FacultyName</MudTd>
+            <MudTd DataLabel="Bölüm Başkanı">@(context.HeadName ?? "-")</MudTd>
+            <MudTd DataLabel="Kullanıcı">@context.UserCount</MudTd>
+            <MudTd DataLabel="Ders">@context.CourseCount</MudTd>
+            <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit"
+                           OnClick="() => OpenEdit(context)">Düzenle</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonPin"
+                           OnClick="() => OpenHeadAsync(context)">@(context.HeadUserId is null ? "Başkan Ata" : "Başkanı Değiştir")</MudButton>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kayıtlı bölüm yok.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+
+@* Bölüm ekle / düzenle *@
+<MudDialog @bind-Visible="_formVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_editing is null ? "Yeni Bölüm" : "Bölümü Düzenle")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_formError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_formError</MudAlert>
+            }
+            <MudTextField T="string" @bind-Value="_form.Name" Label="Bölüm Adı" Required="true" Variant="Variant.Outlined" MaxLength="150" />
+            <MudTextField T="string" @bind-Value="_form.Code" Label="Bölüm Kodu" Required="true" Variant="Variant.Outlined" MaxLength="10"
+                          HelperText="Örn. BM, EEM" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Fakülte: @DepartmentService.DefaultFacultyName</MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _formVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy" OnClick="SaveFormAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@* Başkan ata / değiştir *@
+<MudDialog @bind-Visible="_headVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Bölüm Başkanı</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@_headDepartment?.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_headError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_headError</MudAlert>
+            }
+            @if (_candidates.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Bu bölümde aktif öğretim elemanı yok. Önce Kullanıcılar sayfasından ekleyin.</MudAlert>
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_selectedHeadId" Label="Başkan" Variant="Variant.Outlined">
+                    @foreach (var candidate in _candidates)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)candidate.Id)">@candidate.FullName</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_headDepartment?.HeadName is { } oldHead)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                        Şu anki başkan: @oldHead. Yeni başkan atanınca rolü Öğretim Üyesi olur.
+                    </MudText>
+                }
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _headVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || _selectedHeadId is null)"
+                   OnClick="SaveHeadAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Bölümler", null, disabled: true)
+    ];
+
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    private UserRole _role;
+    private List<DepartmentRow>? _rows;
+    private bool _loading = true;
+    private bool _busy;
+
+    private bool _formVisible;
+    private DepartmentRow? _editing;
+    private DepartmentForm _form = new();
+    private string? _formError;
+
+    private bool _headVisible;
+    private DepartmentRow? _headDepartment;
+    private List<InstructorOption> _candidates = [];
+    private int? _selectedHeadId;
+    private string? _headError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _role = (await AuthState).User.GetRole();
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync() => _rows = await DepartmentService.GetDepartmentsAsync(_role);
+
+    private void OpenAdd()
+    {
+        _editing = null;
+        _form = new DepartmentForm();
+        _formError = null;
+        _formVisible = true;
+    }
+
+    private void OpenEdit(DepartmentRow row)
+    {
+        _editing = row;
+        _form = new DepartmentForm { Name = row.Name, Code = row.Code };
+        _formError = null;
+        _formVisible = true;
+    }
+
+    private async Task SaveFormAsync()
+    {
+        _busy = true;
+        var result = _editing is null
+            ? await DepartmentService.AddAsync(_form, _role)
+            : await DepartmentService.UpdateAsync(_editing.Id, _form, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _formError = result.Message;
+            return;
+        }
+        _formVisible = false;
+        Snackbar.Add(_editing is null ? "Bölüm eklendi." : "Bölüm güncellendi.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task OpenHeadAsync(DepartmentRow row)
+    {
+        _headDepartment = row;
+        _headError = null;
+        _candidates = await DepartmentService.GetHeadCandidatesAsync(row.Id, _role);
+        _selectedHeadId = row.HeadUserId;
+        _headVisible = true;
+    }
+
+    private async Task SaveHeadAsync()
+    {
+        if (_headDepartment is null || _selectedHeadId is null)
+            return;
+        _busy = true;
+        var result = await DepartmentService.SetHeadAsync(_headDepartment.Id, _selectedHeadId.Value, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _headError = result.Message;
+            return;
+        }
+        _headVisible = false;
+        Snackbar.Add("Bölüm başkanı güncellendi. Rol değişikliği kullanıcının bir sonraki girişinde menüye yansır.", Severity.Success);
+        await LoadAsync();
+    }
+}

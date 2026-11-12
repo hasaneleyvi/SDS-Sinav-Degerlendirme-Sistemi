@@ -37,14 +37,20 @@
 
     <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Class="sds-drawer">
         <MudNavMenu Class="pt-2">
+            @* Menü sadece kolaylıktır; her sayfa ve servis yetkiyi sunucuda ayrıca kontrol eder *@
             <AuthorizeView Roles="@RoleNames.Managers">
                 <MudNavLink Href="/yonetim" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+            </AuthorizeView>
+            @* Bölümler: sadece Dekanlık *@
+            <AuthorizeView Roles="@RoleNames.Admin">
+                <MudNavLink Href="/yonetim/bolumler" Icon="@Icons.Material.Outlined.AccountTree">Bölümler</MudNavLink>
+            </AuthorizeView>
+            @* Dekanlık tüm bölümleri, bölüm başkanı kendi bölümünü yönetir; optik ve notlandırma başkan için sadece görüntüleme *@
+            <AuthorizeView Roles="@RoleNames.Managers">
                 <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Kullanıcılar</MudNavLink>
                 <MudNavLink Href="/yonetim/donemler" Icon="@Icons.Material.Outlined.CalendarMonth">Dönemler</MudNavLink>
-            </AuthorizeView>
-            @* Şifre talepleri ve optik ayarları sadece bölüm başkanınındır (sayfalardaki yetkiyle aynı) *@
-            <AuthorizeView Roles="@RoleNames.BolumBaskani">
                 <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
+                <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Form Ayarları</MudNavLink>
                 <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">

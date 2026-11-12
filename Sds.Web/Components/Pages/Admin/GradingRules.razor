@@ -1,5 +1,5 @@
 @page "/yonetim/notlandirma"
-@attribute [Authorize(Roles = RoleNames.BolumBaskani)]
+@attribute [Authorize(Roles = RoleNames.Managers)]
 @inject GradingRuleService Rules
 @inject ISnackbar Snackbar
 
@@ -34,7 +34,13 @@ else
         }
     </MudSelect>
 
-    @if (_page.IsReadOnly)
+    @if (!_page.CanEdit)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">
+            Notlandırma kurallarını sadece Dekanlık değiştirebilir; bu sayfayı sadece görüntüleyebilirsiniz.
+        </MudAlert>
+    }
+    else if (_page.IsReadOnly)
     {
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">
             Bu dönem kapalı; kurallar sadece görüntülenebilir. Böylece geçmiş dönemin harf notları değişmez.
@@ -48,9 +54,9 @@ else
                 <MudText Typo="Typo.h6" Class="mb-3">Sınav Ağırlıkları</MudText>
                 <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap">
                     <MudNumericField T="int" @bind-Value="_midterm" Label="Vize %" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="0" Max="100" ReadOnly="_page.IsReadOnly" Style="max-width: 130px;" />
+                                     Min="0" Max="100" ReadOnly="Locked" Style="max-width: 130px;" />
                     <MudNumericField T="int" @bind-Value="_final" Label="Final %" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="0" Max="100" ReadOnly="_page.IsReadOnly" Style="max-width: 130px;" />
+                                     Min="0" Max="100" ReadOnly="Locked" Style="max-width: 130px;" />
                 </MudStack>
                 <MudText Typo="Typo.body2" Class="mt-2" Color="@(_midterm + _final == 100 ? Color.Default : Color.Error)">
                     Toplam: %@(_midterm + _final)
@@ -85,7 +91,7 @@ else
                                 <td style="max-width: 140px;">
                                     @* FF her zaman 0'dan başlar *@
                                     <MudNumericField T="int" @bind-Value="letter.MinScore" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                                     Min="0" Max="100" ReadOnly="@(_page.IsReadOnly || isLast)" Disabled="isLast"
+                                                     Min="0" Max="100" ReadOnly="@(Locked || isLast)" Disabled="isLast"
                                                      aria-label="@($"{letter.Letter} alt sınırı")" />
                                 </td>
                                 <td>@ExamLabels.Points(GradeRules.UpperBound(Bounds, index))</td>
@@ -115,7 +121,7 @@ else
         <MudAlert Severity="Severity.Error" Dense="true" Class="mt-4">@_serverError</MudAlert>
     }
 
-    @if (!_page.IsReadOnly)
+    @if (!Locked)
     {
         <MudStack Row="true" Spacing="2" Class="mt-4">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
@@ -154,6 +160,9 @@ else
 
     private List<LetterBound> Bounds => _letters.Select(l => new LetterBound(l.Letter, l.MinScore)).ToList();
     private GradingRuleData FormData => new(_midterm, _final, Bounds);
+
+    // Kapalı dönem veya düzenleme yetkisi yok (bölüm başkanı): form sadece görüntülenir
+    private bool Locked => _page is null || _page.IsReadOnly || !_page.CanEdit;
 
     // Arayüz doğrulaması sunucuyla aynı metottur (GradeRules.Validate); sunucu kaydederken tekrar kontrol eder
     private List<string> Errors => _page is null ? [] : GradeRules.Validate(FormData);

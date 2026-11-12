@@ -7,8 +7,30 @@
 <MudBreadcrumbs Items="_breadcrumbs" />
 <MudText Typo="Typo.h4" Class="sds-page-title mb-5">Yönetim</MudText>
 
-@* Sadece çalışan özellikler için kart eklenir. Kullanıcı ve dönem yönetimi: Admin + bölüm başkanı *@
+@* Sadece çalışan özellikler için kart eklenir. Bölümler: sadece Dekanlık; diğerleri Admin + bölüm başkanı (kapsam sunucuda) *@
 <MudGrid Spacing="3">
+    <AuthorizeView Roles="@RoleNames.Admin" Context="adminContext">
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Elevation="0" Class="sds-full-height">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" Size="Size.Small" /></MudAvatar>
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Bölümler</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        Fakültenin bölümleri: bölüm ekleme, düzenleme ve bölüm başkanı atama.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions Class="px-4 pb-3">
+                    <MudButton Href="/yonetim/bolumler" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    </AuthorizeView>
     <MudItem xs="12" sm="6" md="4">
         <MudCard Elevation="0" Class="sds-full-height">
             <MudCardHeader>
@@ -21,7 +43,7 @@
             </MudCardHeader>
             <MudCardContent>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    Kullanıcı ekleme, düzenleme, rol verme, pasifleştirme ve şifreyi varsayılana sıfırlama.
+                    Kullanıcı ekleme, düzenleme, rol verme, pasifleştirme ve şifre sıfırlama.
                 </MudText>
             </MudCardContent>
             <MudCardActions Class="px-4 pb-3">
@@ -49,7 +71,7 @@
             </MudCardActions>
         </MudCard>
     </MudItem>
-    <AuthorizeView Roles="@RoleNames.BolumBaskani" Context="headContext">
+    <AuthorizeView Roles="@RoleNames.Managers" Context="headContext">
         <MudItem xs="12" sm="6" md="4">
             <MudCard Elevation="0" Class="sds-full-height">
                 <MudCardHeader>
@@ -131,6 +153,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _pendingCount = await PasswordResets.CountPendingAsync((await AuthState).User.GetRole());
+        var user = (await AuthState).User;
+        _pendingCount = await PasswordResets.CountPendingAsync(user.GetUserId(), user.GetRole());
     }
 }

@@ -11,13 +11,16 @@ public class UserForm
     public string Email { get; set; } = string.Empty;
     public string EmployeeNumber { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.OgretimUyesi;
+    /// <summary>Kullanıcının bölümü. Admin için boş; bölüm başkanının eklediği kullanıcıda sunucu kendi bölümünü kullanır.</summary>
+    public int? DepartmentId { get; set; }
 }
 
 /// <summary>Kullanıcı listesinin bir satırı. CanEdit/IsSelf işlemi yapan kullanıcıya göre hesaplanır.</summary>
 public record UserRow(
     int Id, string Title, string FirstName, string LastName, string FullName,
     string Email, string EmployeeNumber, UserRole Role, bool IsActive,
-    List<string> Courses, bool CanEdit, bool IsSelf);
+    List<string> Courses, bool CanEdit, bool IsSelf,
+    int? DepartmentId = null, string? DepartmentName = null);
 
 public enum UserActionStatus
 {
@@ -52,15 +55,18 @@ public class UserActionResult
 }
 
 /// <summary>
-/// Kullanıcı yönetimi (Admin ve bölüm başkanı). Tüm kurallar sunucuda uygulanır:
-/// Admin rolünü sadece Admin verir/alır; bölüm başkanı sadece öğretim üyesi ekler/düzenler;
-/// kimse kendini pasifleştiremez veya kendi rolünü değiştiremez; en az bir aktif Admin kalır.
-/// Silme yoktur (sınav verileri kullanıcıya bağlıdır), pasifleştirme vardır.
+/// Kullanıcı yönetimi (Dekanlık ve bölüm başkanı). Tüm kurallar sunucuda uygulanır:
+/// Admin tüm bölümleri yönetir; bölüm başkanı sadece kendi bölümünün öğretim üyelerini ekler/düzenler;
+/// Bölüm Başkanı rolü sadece Bölümler sayfasından verilir; kimse kendini pasifleştiremez veya kendi rolünü
+/// değiştiremez; en az bir aktif Admin kalır. Silme yoktur (sınav verileri kullanıcıya bağlıdır), pasifleştirme vardır.
 /// </summary>
 public interface IUserManagementService
 {
-    /// <summary>Kullanıcılar (Türkçe karakter duyarsız arama). Yetki yoksa null.</summary>
-    Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole);
+    /// <summary>
+    /// Kullanıcılar (Türkçe karakter duyarsız arama). Başkan sadece kendi bölümünü görür; Admin departmentId ile süzebilir.
+    /// Yetki yoksa null.
+    /// </summary>
+    Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole, int? departmentId = null);
 
     Task<UserActionResult> CreateAsync(UserForm form, int actorUserId, UserRole actorRole);
 

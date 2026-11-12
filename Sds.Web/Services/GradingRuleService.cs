@@ -23,6 +23,8 @@ public class GradingRulePage
     public string TermName { get; init; } = string.Empty;
     /// <summary>Dönem aktif değil: kural değiştirilemez.</summary>
     public bool IsReadOnly { get; init; }
+    /// <summary>Kullanıcı kuralı değiştirebilir mi (sadece Dekanlık). Bölüm başkanı sadece görüntüler.</summary>
+    public bool CanEdit { get; init; }
     public GradingRuleData Rule { get; init; } = GradeRules.Default;
     public List<TermOption> Terms { get; init; } = [];
     public bool Ok => Status == GradingRuleStatus.Ok;
@@ -45,13 +47,17 @@ public class GradingRuleSaveResult
 }
 
 /// <summary>
-/// Dönem bazında notlandırma kuralları (sadece bölüm başkanı değiştirir). Kapalı dönemin kuralı
-/// değiştirilemez; böylece geçmiş dönemlerin harf notları sonradan değişmez.
+/// Dönem bazında notlandırma kuralları: sadece Dekanlık (Admin) değiştirir, bölüm başkanı görüntüler.
+/// Kapalı dönemin kuralı değiştirilemez; böylece geçmiş dönemlerin harf notları sonradan değişmez.
 /// Hesaplama kuralları <see cref="GradeRules"/> içindedir.
 /// </summary>
 public class GradingRuleService(AppDbContext db)
 {
-    public static bool CanManageRules(UserRole role) => role == UserRole.BolumBaskani;
+    /// <summary>Sayfayı görüntüleme: Dekanlık ve bölüm başkanı.</summary>
+    public static bool CanViewRules(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+
+    /// <summary>Kuralı değiştirme: sadece Dekanlık.</summary>
+    public static bool CanManageRules(UserRole role) => role == UserRole.Admin;
 
     /// <summary>
     /// Dönemin kuralı. Kayıt yoksa (eski veri) varsayılan kural döner; bu metot veritabanına yazmaz.
@@ -65,10 +71,10 @@ public class GradingRuleService(AppDbContext db)
         return rule is null ? GradeRules.Default : ToData(rule);
     }
 
-    /// <summary>Sayfa verisi: termId null ise aktif dönem. Sadece bölüm başkanı.</summary>
+    /// <summary>Sayfa verisi: termId null ise aktif dönem. Dekanlık ve bölüm başkanı (başkan için CanEdit = false).</summary>
     public async Task<GradingRulePage> GetRulePageAsync(int? termId, UserRole role)
     {
-        if (!CanManageRules(role))
+        if (!CanViewRules(role))
             return new GradingRulePage { Status = GradingRuleStatus.Forbidden };
 
         var terms = await db.AcademicTerms.AsNoTracking().ToListAsync();
@@ -82,6 +88,7 @@ public class GradingRuleService(AppDbContext db)
             TermId = term.Id,
             TermName = TermLabels.Format(term.Year, term.Semester),
             IsReadOnly = !term.IsActive,
+            CanEdit = CanManageRules(role),
             Rule = await GetRuleAsync(term.Id),
             Terms = terms
                 .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)
@@ -91,7 +98,7 @@ public class GradingRuleService(AppDbContext db)
     }
 
     /// <summary>
-    /// Kuralı kaydeder. Sırayla: yetki (bölüm başkanı) → dönem var mı → dönem aktif mi → doğrulama.
+    /// Kuralı kaydeder. Sırayla: yetki (Dekanlık) → dönem var mı → dönem aktif mi → doğrulama.
     /// </summary>
     public async Task<GradingRuleSaveResult> SaveRuleAsync(int termId, GradingRuleData data, UserRole role)
     {

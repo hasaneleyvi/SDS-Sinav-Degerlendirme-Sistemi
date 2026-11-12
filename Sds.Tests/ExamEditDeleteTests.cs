@@ -44,15 +44,18 @@ public sealed class ExamEditDeleteTests : IDisposable
         owner.PasswordHash = hasher.HashPassword(owner, OwnerPassword);
         stranger.PasswordHash = hasher.HashPassword(stranger, StrangerPassword);
         head.PasswordHash = hasher.HashPassword(head, OwnerPassword);
-        var course = new Course { Code = "1", Name = "Ders", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 1 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "1", Name = "Ders", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 1, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var exam = new Exam
         {
             Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli,
             Status = ExamStatus.Tamamlandi, CurrentStep = 5, QuestionCount = N, BookletCount = 2, KeyBookletsSaved = "A,B"
         };
+        head.Department = dept;
         _db.AddRange(owner, stranger, head, exam);
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, dept, head);
         (_examId, _courseId, _ownerId, _strangerId, _headId) = (exam.Id, course.Id, owner.Id, stranger.Id, head.Id);
 
         // A anahtarı hep "A", B anahtarı hep "B"; 25 × 4 = 100

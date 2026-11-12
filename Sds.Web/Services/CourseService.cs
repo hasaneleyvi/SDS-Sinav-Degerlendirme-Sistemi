@@ -38,7 +38,8 @@ public record InstructorUpdateResult(InstructorUpdateStatus Status, string? Erro
 }
 
 /// <summary>Bir dönemin dersi (yönetim sayfasındaki ders listesi için).</summary>
-public record TermCourseRow(int Id, string Code, string Name, int ClassLevel, EducationType EducationType, List<CourseInstructorInfo> Instructors);
+public record TermCourseRow(int Id, string Code, string Name, int ClassLevel, EducationType EducationType,
+    List<CourseInstructorInfo> Instructors, string DepartmentCode = "");
 
 public record CourseAccessResult(CourseAccessStatus Status, CourseSummary? Course);
 
@@ -81,18 +82,22 @@ public class CourseService(AppDbContext db)
         return term is null ? null : new TermOption(term.Id, TermLabels.Format(term.Year, term.Semester), true);
     }
 
-    // Bölüm başkanının seçebileceği hocalar (aktif öğretim üyesi ve bölüm başkanı)
-    public async Task<List<InstructorOption>> GetInstructorsAsync(UserRole role)
+    /// <summary>
+    /// Yeni ders formunda bölüm başkanının seçebileceği hocalar: kendi bölümünün aktif öğretim elemanları.
+    /// Diğer roller için boş liste (öğretim üyesi dersi kendine ekler).
+    /// </summary>
+    public async Task<List<InstructorOption>> GetInstructorsAsync(int userId, UserRole role)
     {
-        if (!CanManageInstructors(role))
-            return [];
+        var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
+        return departmentId is null ? [] : await ActiveInstructorsOfAsync(departmentId.Value);
+    }
 
-        return await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani))
+    private Task<List<InstructorOption>> ActiveInstructorsOfAsync(int departmentId) =>
+        db.Users.AsNoTracking()
+            .Where(u => u.DepartmentId == departmentId && u.IsActive && u.Role != UserRole.Admin)
             .OrderBy(u => u.FullName)
             .Select(u => new InstructorOption(u.Id, u.FullName))
             .ToListAsync();
-    }
 
     public async Task<CourseAddResult> AddCourseAsync(NewCourseForm form, int userId, UserRole role)
     {
@@ -103,6 +108,13 @@ public class CourseService(AppDbContext db)
         var instructorId = role == UserRole.BolumBaskani ? form.InstructorId ?? userId : userId;
         if (role == UserRole.OgretimUyesi && form.InstructorId is not null && form.InstructorId != userId)
             return new CourseAddResult { Status = CourseAddStatus.Forbidden };
+
+        // Ders, ekleyenin bölümüne eklenir: başkan → başkanı olduğu bölüm, öğretim üyesi → kendi bölümü
+        var departmentId = role == UserRole.BolumBaskani
+            ? await DepartmentScope.HeadedDepartmentAsync(db, userId, role)
+            : await DepartmentScope.UserDepartmentAsync(db, userId);
+        if (departmentId is null)
+            return new CourseAddResult { Status = CourseAddStatus.Invalid, Errors = ["Bölümünüz tanımlı olmadığı için ders eklenemez."] };
 
         var code = form.Code?.Trim() ?? string.Empty;
         var name = form.Name?.Trim() ?? string.Empty;
@@ -126,8 +138,10 @@ public class CourseService(AppDbContext db)
         else if (form.TermId is not null && form.TermId != term.Id)
             errors.Add("Ders sadece aktif döneme eklenebilir.");
 
+        // Seçilen hoca aynı bölümün aktif öğretim elemanı olmalıdır
         var instructor = await db.Users.FirstOrDefaultAsync(u =>
-            u.Id == instructorId && u.IsActive && (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));
+            u.Id == instructorId && u.IsActive && u.DepartmentId == departmentId &&
+            (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));
         if (instructor is null)
             errors.Add("Seçilen öğretim üyesi bulunamadı.");
 
@@ -151,7 +165,8 @@ public class CourseService(AppDbContext db)
             Name = name,
             AcademicTermId = term!.Id,
             EducationType = form.EducationType,
-            ClassLevel = form.ClassLevel
+            ClassLevel = form.ClassLevel,
+            DepartmentId = departmentId.Value
         };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructor!.Id });
         db.Courses.Add(course);
@@ -165,7 +180,7 @@ public class CourseService(AppDbContext db)
 
     /// <summary>
     /// Seçilen dönemin dersleri (termId null = aktif dönem): öğretim üyesi sadece kendi derslerini,
-    /// bölüm başkanı hepsini görür. Admin (dekan) ders sayfalarını kullanmaz.
+    /// bölüm başkanı kendi bölümünün derslerini (ve kendi derslerini) görür. Admin (dekan) ders sayfalarını kullanmaz.
     /// </summary>
     public async Task<List<CourseSummary>> GetTermCoursesAsync(int? termId, int userId, UserRole role)
     {
@@ -176,8 +191,10 @@ public class CourseService(AppDbContext db)
         query = termId is null
             ? query.Where(c => c.AcademicTerm.IsActive)
             : query.Where(c => c.AcademicTermId == termId);
-        if (role == UserRole.OgretimUyesi)
-            query = query.Where(c => c.CourseInstructors.Any(ci => ci.UserId == userId));
+        var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
+        query = headDepartment is null
+            ? query.Where(c => c.CourseInstructors.Any(ci => ci.UserId == userId))
+            : query.Where(c => c.DepartmentId == headDepartment || c.CourseInstructors.Any(ci => ci.UserId == userId));
 
         var rows = await query
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
@@ -205,14 +222,18 @@ public class CourseService(AppDbContext db)
             .ToList();
     }
 
-    // Ders sayfası için sunucu tarafı yetki kontrolü (görüntüleme: kapalı dönem de açılır)
+    /// <summary>
+    /// Ders sayfası için sunucu tarafı yetki kontrolü (görüntüleme: kapalı dönem de açılır). Tüm sınav, puanlama,
+    /// eşleştirme, analiz ve rapor yetkileri bu metottan geçer. Öğretim üyesi: dersin eğitmeni olmalı.
+    /// Bölüm başkanı: ders kendi bölümünde olmalı (veya dersin eğitmeni). Admin ders sayfalarını kullanmaz.
+    /// </summary>
     public async Task<CourseAccessResult> GetCourseForUserAsync(int courseId, int userId, UserRole role)
     {
         var row = await db.Courses.AsNoTracking()
             .Where(c => c.Id == courseId)
             .Select(c => new
             {
-                c.Id, c.Code, c.Name, c.ClassLevel,
+                c.Id, c.Code, c.Name, c.ClassLevel, c.DepartmentId,
                 c.AcademicTermId, c.AcademicTerm.Year, c.AcademicTerm.Semester, c.AcademicTerm.IsActive,
                 IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId)
             })
@@ -221,7 +242,12 @@ public class CourseService(AppDbContext db)
         if (row is null)
             return new CourseAccessResult(CourseAccessStatus.NotFound, null);
 
-        var allowed = role == UserRole.BolumBaskani || (role == UserRole.OgretimUyesi && row.IsOwn);
+        var allowed = role switch
+        {
+            UserRole.OgretimUyesi => row.IsOwn,
+            UserRole.BolumBaskani => row.IsOwn || await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == row.DepartmentId,
+            _ => false
+        };
         if (!allowed)
             return new CourseAccessResult(CourseAccessStatus.Forbidden, null);
 
@@ -244,13 +270,25 @@ public class CourseService(AppDbContext db)
 
     // ---------- Dersin eğitmenleri ----------
 
-    /// <summary>Eğitmen değiştirme sadece Admin ve bölüm başkanınındır; öğretim üyesi sadece görür.</summary>
+    /// <summary>Eğitmen değiştirme ekranını görebilen roller (arayüz için). Sunucu ayrıca dersin bölümünü kontrol eder.</summary>
     public static bool CanManageInstructors(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
 
-    /// <summary>Dersin eğitmenleri. Dersi görebilen herkes (ve yöneticiler) okuyabilir.</summary>
-    public async Task<List<CourseInstructorInfo>> GetCourseInstructorsAsync(int courseId, int userId, UserRole role)
+    /// <summary>Dersin bölümü; Admin her dersi, bölüm başkanı sadece kendi bölümünün dersini yönetir. Yetki yoksa null.</summary>
+    private async Task<int?> ManagedCourseDepartmentAsync(int courseId, int userId, UserRole role)
     {
         if (!CanManageInstructors(role))
+            return null;
+        var courseDepartment = await db.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId).Select(c => (int?)c.DepartmentId).FirstOrDefaultAsync();
+        if (courseDepartment is null || role == UserRole.Admin)
+            return courseDepartment;
+        return await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == courseDepartment ? courseDepartment : null;
+    }
+
+    /// <summary>Dersin eğitmenleri. Dersi görebilen herkes ve dersi yönetebilen (Admin / bölümün başkanı) okuyabilir.</summary>
+    public async Task<List<CourseInstructorInfo>> GetCourseInstructorsAsync(int courseId, int userId, UserRole role)
+    {
+        if (await ManagedCourseDepartmentAsync(courseId, userId, role) is null)
         {
             var access = await GetCourseForUserAsync(courseId, userId, role);
             if (access.Status != CourseAccessStatus.Allowed)
@@ -264,18 +302,35 @@ public class CourseService(AppDbContext db)
         return rows.OrderBy(r => r.FullName).ToList();
     }
 
-    /// <summary>Yönetim sayfası: bir dönemin tüm dersleri ve eğitmenleri.</summary>
-    public async Task<List<TermCourseRow>> GetTermCourseRowsAsync(int termId, UserRole role)
+    /// <summary>"Eğitmenleri Düzenle" listesi: dersin bölümündeki aktif öğretim elemanları. Yetki yoksa boş.</summary>
+    public async Task<List<InstructorOption>> GetAssignableInstructorsAsync(int courseId, int userId, UserRole role)
+    {
+        var departmentId = await ManagedCourseDepartmentAsync(courseId, userId, role);
+        return departmentId is null ? [] : await ActiveInstructorsOfAsync(departmentId.Value);
+    }
+
+    /// <summary>
+    /// Yönetim sayfası: bir dönemin dersleri ve eğitmenleri. Admin tüm bölümleri, bölüm başkanı sadece kendi bölümünü görür.
+    /// </summary>
+    public async Task<List<TermCourseRow>> GetTermCourseRowsAsync(int termId, int userId, UserRole role)
     {
         if (!CanManageInstructors(role))
             return [];
 
-        var courses = await db.Courses.AsNoTracking()
-            .Where(c => c.AcademicTermId == termId)
+        var query = db.Courses.AsNoTracking().Where(c => c.AcademicTermId == termId);
+        if (role == UserRole.BolumBaskani)
+        {
+            var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
+            if (departmentId is null)
+                return [];
+            query = query.Where(c => c.DepartmentId == departmentId);
+        }
+
+        var courses = await query
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
             .Select(c => new
             {
-                c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType,
+                c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType, DepartmentCode = c.Department.Code,
                 Instructors = c.CourseInstructors
                     .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive))
                     .ToList()
@@ -284,15 +339,16 @@ public class CourseService(AppDbContext db)
 
         return courses
             .Select(c => new TermCourseRow(c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType,
-                c.Instructors.OrderBy(i => i.FullName).ToList()))
+                c.Instructors.OrderBy(i => i.FullName).ToList(), c.DepartmentCode))
             .ToList();
     }
 
     /// <summary>
     /// Dersin eğitmenlerini verilen listeyle değiştirir (birden fazla olabilir, en az bir eğitmen kalmalı).
-    /// Seçilenler aktif öğretim üyesi veya bölüm başkanı olmalıdır. Yetki sunucuda kontrol edilir.
+    /// Admin her dersi, bölüm başkanı sadece kendi bölümünün dersini değiştirir. Yeni eklenenler dersin bölümünün
+    /// aktif öğretim elemanı olmalıdır. Yetki sunucuda kontrol edilir.
     /// </summary>
-    public async Task<InstructorUpdateResult> SetCourseInstructorsAsync(int courseId, IReadOnlyCollection<int> userIds, UserRole role)
+    public async Task<InstructorUpdateResult> SetCourseInstructorsAsync(int courseId, IReadOnlyCollection<int> userIds, int actorUserId, UserRole role)
     {
         if (!CanManageInstructors(role))
             return new InstructorUpdateResult(InstructorUpdateStatus.Forbidden);
@@ -300,18 +356,21 @@ public class CourseService(AppDbContext db)
         var course = await db.Courses.Include(c => c.CourseInstructors).FirstOrDefaultAsync(c => c.Id == courseId);
         if (course is null)
             return new InstructorUpdateResult(InstructorUpdateStatus.NotFound);
+        if (await ManagedCourseDepartmentAsync(courseId, actorUserId, role) is null)
+            return new InstructorUpdateResult(InstructorUpdateStatus.Forbidden);
 
         var ids = userIds.Distinct().ToList();
         if (ids.Count == 0)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Derste en az bir eğitmen kalmalıdır.");
 
-        // Zaten derste olan eğitmen pasif olsa da kalabilir; yeni eklenen aktif olmalıdır
+        // Zaten derste olan eğitmen pasif olsa da kalabilir; yeni eklenen aktif olmalı ve dersin bölümünde olmalıdır
         var current = course.CourseInstructors.Select(ci => ci.UserId).ToHashSet();
         var added = ids.Where(id => !current.Contains(id)).ToList();
         var validCount = await db.Users.CountAsync(u => added.Contains(u.Id) && u.IsActive &&
+            u.DepartmentId == course.DepartmentId &&
             (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));
         if (validCount != added.Count)
-            return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Seçilen eğitmenlerden biri aktif bir öğretim üyesi değil.");
+            return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Seçilen eğitmenlerden biri dersin bölümünde aktif bir öğretim elemanı değil.");
 
         course.CourseInstructors.RemoveAll(ci => !ids.Contains(ci.UserId));
         foreach (var id in added)

@@ -61,9 +61,15 @@ public static class SeedData
             GradingRuleService.CreateRule(term, GradeRules.Default),
             GradingRuleService.CreateRule(pastTerm, GradeRules.Default));
 
+        // Tek fakülte, iki bölüm (adlar ve kişiler uydurmadır)
+        var faculty = new Faculty { Name = DepartmentService.DefaultFacultyName };
+        var bm = new Department { Name = "Bilgisayar Mühendisliği", Code = "BM", Faculty = faculty };
+        var eem = new Department { Name = "Elektrik-Elektronik Mühendisliği", Code = "EEM", Faculty = faculty };
+        db.Departments.AddRange(bm, eem);
+
         var password = provider.GetRequiredService<AccountSettings>().DefaultPassword;
         var hasher = new PasswordHasher<User>();
-        User CreateUser(string email, string title, string firstName, string lastName, string employeeNumber, UserRole role)
+        User CreateUser(string email, string title, string firstName, string lastName, string employeeNumber, UserRole role, Department? department)
         {
             var user = new User
             {
@@ -74,27 +80,33 @@ public static class SeedData
                 FullName = User.BuildFullName(title, firstName, lastName),
                 EmployeeNumber = employeeNumber,
                 Role = role,
+                Department = department,
                 MustChangePassword = true
             };
             user.PasswordHash = hasher.HashPassword(user, password);
             return user;
         }
 
-        // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla)
-        // Sicil no: uydurma 5 haneli (şifre sıfırlamada geçici şifrenin parçası)
-        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin);
-        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr.", "Murat", "Yıldırım", "10002", UserRole.BolumBaskani);
-        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Şükrü", "Aydoğan", "10003", UserRole.OgretimUyesi);
-        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Elif", "Karataş", "10004", UserRole.OgretimUyesi);
-        db.Users.AddRange(dean, head, instructor1, instructor2);
+        // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla). Sicil no: uydurma 5 haneli.
+        // Dekanlık (Admin) bir bölüme bağlı değildir.
+        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin, null);
+        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr.", "Murat", "Yıldırım", "10002", UserRole.BolumBaskani, bm);
+        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Şükrü", "Aydoğan", "10003", UserRole.OgretimUyesi, bm);
+        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Elif", "Karataş", "10004", UserRole.OgretimUyesi, bm);
+        var eemHead = CreateUser("akurt@selcuk.edu.tr", "Prof. Dr.", "Ahmet", "Kurt", "10007", UserRole.BolumBaskani, eem);
+        var eemInstructor = CreateUser("coz@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Canan", "Öz", "10008", UserRole.OgretimUyesi, eem);
+        // Hiçbir derse atanmamış araştırma görevlisi (yardımcı öğretim elemanı atamasını denemek için)
+        var assistant = CreateUser("myalin@selcuk.edu.tr", "Arş. Gör.", "Mert", "Yalın", "10009", UserRole.OgretimUyesi, bm);
+        db.Users.AddRange(dean, head, instructor1, instructor2, eemHead, eemInstructor, assistant);
 
-        Course CreateCourse(AcademicTerm courseTerm, string code, string name, int classLevel, User instructor)
+        Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor)
         {
             var course = new Course
             {
                 Code = code,
                 Name = name,
                 AcademicTerm = courseTerm,
+                Department = department,
                 EducationType = EducationType.Normal,
                 ClassLevel = classLevel
             };
@@ -102,11 +114,12 @@ public static class SeedData
             return course;
         }
 
-        var pastCloud = CreateCourse(pastTerm, "3301767", "Bulut Bilişim", 4, instructor1);
+        var pastCloud = CreateCourse(pastTerm, bm, "3301767", "Bulut Bilişim", 4, instructor1);
         db.Courses.AddRange(
-            CreateCourse(term, "3301767", "Bulut Bilişim", 4, instructor1),
-            CreateCourse(term, "3301753", "Veri Bilimi", 4, instructor2),
-            CreateCourse(term, "3301778", "Büyük Veri Analitiği", 4, head),
+            CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1),
+            CreateCourse(term, bm, "3301753", "Veri Bilimi", 4, instructor2),
+            CreateCourse(term, bm, "3301778", "Büyük Veri Analitiği", 4, head),
+            CreateCourse(term, eem, "3302101", "Devre Analizi", 2, eemInstructor),
             pastCloud);
 
         for (var i = 0; i < StudentNames.Length; i++)
@@ -118,6 +131,11 @@ public static class SeedData
             });
         }
 
+        await db.SaveChangesAsync();
+
+        // Başkanlar ayrı kaydedilir: bölüm ↔ başkan karşılıklı bağlı olduğu için aynı SaveChanges'te eklenemez
+        bm.HeadUserId = head.Id;
+        eem.HeadUserId = eemHead.Id;
         await db.SaveChangesAsync();
 
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)

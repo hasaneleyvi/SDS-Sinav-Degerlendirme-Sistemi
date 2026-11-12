@@ -10,5 +10,9 @@ public class Course
     public EducationType EducationType { get; set; }
     public int ClassLevel { get; set; }
 
+    /// <summary>Dersin bölümü (zorunlu). Bölüm başkanı sadece kendi bölümünün derslerini görür.</summary>
+    public int DepartmentId { get; set; }
+    public Department Department { get; set; } = null!;
+
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
 }

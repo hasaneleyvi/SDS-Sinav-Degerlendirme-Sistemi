@@ -26,6 +26,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<QuestionScore> QuestionScores => Set<QuestionScore>();
     public DbSet<GradingRule> GradingRules => Set<GradingRule>();
     public DbSet<LetterGradeThreshold> LetterGradeThresholds => Set<LetterGradeThreshold>();
+    public DbSet<Faculty> Faculties => Set<Faculty>();
+    public DbSet<Department> Departments => Set<Department>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +40,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Title).HasMaxLength(50);
             e.Property(x => x.FirstName).HasMaxLength(100);
             e.Property(x => x.LastName).HasMaxLength(100);
+            // Kullanıcılar ve bölümler silinmez; Restrict yanlışlıkla toplu silmeyi engeller
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Faculty>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<Department>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Code).HasMaxLength(10);
+            // Bir fakültede aynı ad veya kod iki kez kullanılamaz
+            e.HasIndex(x => new { x.FacultyId, x.Name }).IsUnique();
+            e.HasIndex(x => new { x.FacultyId, x.Code }).IsUnique();
+            // Bir kişi en fazla bir bölümün başkanıdır (NULL değerler benzersizlik kuralına takılmaz)
+            e.HasIndex(x => x.HeadUserId).IsUnique();
+            e.HasOne(x => x.Faculty).WithMany(f => f.Departments).HasForeignKey(x => x.FacultyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.HeadUser).WithMany().HasForeignKey(x => x.HeadUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<AcademicTerm>(e =>
@@ -54,6 +77,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .WithMany(t => t.Courses)
                 .HasForeignKey(x => x.AcademicTermId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CourseInstructor>(e =>

@@ -17,6 +17,8 @@ public sealed class PasswordResetTests : IDisposable
     private readonly PasswordResetService _service;
     private readonly int _headId;
     private readonly int _instructorId;
+    private readonly int _deanId;
+    private readonly int _foreignId;
 
     public PasswordResetTests()
     {
@@ -33,10 +35,20 @@ public sealed class PasswordResetTests : IDisposable
             return user;
         }
 
+        var department = TestDepartments.New();
+        var otherDepartment = TestDepartments.New("Elektrik-Elektronik Mühendisliği", "EEM", department.Faculty);
         var head = Create("myildirim@selcuk.edu.tr", "10002", UserRole.BolumBaskani);
         var instructor = Create("saydogan@selcuk.edu.tr", "12345", UserRole.OgretimUyesi);
-        _db.Users.AddRange(head, instructor);
+        var dean = Create("hkaplan@selcuk.edu.tr", "10001", UserRole.Admin);
+        var foreign = Create("coz@selcuk.edu.tr", "10008", UserRole.OgretimUyesi);
+        head.Department = department;
+        instructor.Department = department;
+        foreign.Department = otherDepartment;
+        _db.Users.AddRange(head, instructor, dean, foreign);
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, department, head);
+        _deanId = dean.Id;
+        _foreignId = foreign.Id;
         _headId = head.Id;
         _instructorId = instructor.Id;
     }
@@ -131,20 +143,47 @@ public sealed class PasswordResetTests : IDisposable
         Assert.False(login.User!.MustChangePassword);
     }
 
-    [Theory]
-    [InlineData(UserRole.Admin)]
-    [InlineData(UserRole.OgretimUyesi)]
-    public async Task OtherRoles_AreForbidden(UserRole role)
+    [Fact]
+    public async Task Instructor_IsForbidden()
     {
+        const UserRole role = UserRole.OgretimUyesi;
         await _service.CreateRequestAsync("saydogan@selcuk.edu.tr");
         var requestId = await RequestIdAsync(_instructorId);
 
-        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.ApproveAsync(requestId, _headId, role)).Status);
-        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.RejectAsync(requestId, _headId, role)).Status);
-        Assert.Null(await _service.GetRequestsAsync(PasswordResetStatus.Bekliyor, _headId, role));
-        Assert.Equal(0, await _service.CountPendingAsync(role));
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.ApproveAsync(requestId, _instructorId, role)).Status);
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.RejectAsync(requestId, _instructorId, role)).Status);
+        Assert.Null(await _service.GetRequestsAsync(PasswordResetStatus.Bekliyor, _instructorId, role));
+        Assert.Equal(0, await _service.CountPendingAsync(_instructorId, role));
 
         Assert.Equal(PasswordResetStatus.Bekliyor, (await _db.PasswordResetRequests.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Head_CannotSeeOrProcess_OtherDepartmentOrDeanRequests()
+    {
+        await _service.CreateRequestAsync("coz@selcuk.edu.tr");
+        await _service.CreateRequestAsync("hkaplan@selcuk.edu.tr");
+        var foreignRequest = await RequestIdAsync(_foreignId);
+        var deanRequest = await RequestIdAsync(_deanId);
+
+        Assert.Empty((await _service.GetRequestsAsync(PasswordResetStatus.Bekliyor, _headId, UserRole.BolumBaskani))!);
+        Assert.Equal(0, await _service.CountPendingAsync(_headId, UserRole.BolumBaskani));
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.ApproveAsync(foreignRequest, _headId, UserRole.BolumBaskani)).Status);
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await _service.RejectAsync(deanRequest, _headId, UserRole.BolumBaskani)).Status);
+        Assert.All(await _db.PasswordResetRequests.ToListAsync(), r => Assert.Equal(PasswordResetStatus.Bekliyor, r.Status));
+    }
+
+    [Fact]
+    public async Task Dean_SeesAndProcesses_AllDepartments()
+    {
+        await _service.CreateRequestAsync("coz@selcuk.edu.tr");
+        await _service.CreateRequestAsync("saydogan@selcuk.edu.tr");
+
+        Assert.Equal(2, await _service.CountPendingAsync(_deanId, UserRole.Admin));
+        var result = await _service.ApproveAsync(await RequestIdAsync(_foreignId), _deanId, UserRole.Admin);
+
+        Assert.True(result.Ok);
+        Assert.Equal(_deanId, (await _db.PasswordResetRequests.SingleAsync(r => r.UserId == _foreignId)).ProcessedByUserId);
     }
 
     [Fact]
@@ -186,6 +225,6 @@ public sealed class PasswordResetTests : IDisposable
         var done = Assert.Single(approved!);
         Assert.Equal("saydogan@selcuk.edu.tr", done.Email);
         Assert.Equal("myildirim@selcuk.edu.tr", done.ProcessedByName);
-        Assert.Equal(1, await _service.CountPendingAsync(UserRole.BolumBaskani));
+        Assert.Equal(1, await _service.CountPendingAsync(_headId, UserRole.BolumBaskani));
     }
 }

@@ -14,38 +14,65 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
     public static readonly string[] Titles =
         ["Prof. Dr.", "Doç. Dr.", "Dr. Öğr. Üyesi", "Öğr. Gör. Dr.", "Öğr. Gör.", "Arş. Gör. Dr.", "Arş. Gör.", ""];
 
+    public const string HeadRoleMessage = "Bölüm başkanı Bölümler sayfasından atanır veya değiştirilir.";
+
     private static readonly PasswordHasher<User> _hasher = new();
 
     public static bool CanManageUsers(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
 
-    /// <summary>İşlemi yapanın verebileceği roller: Admin hepsini, bölüm başkanı sadece öğretim üyesini.</summary>
+    /// <summary>
+    /// Kullanıcı formunda verilebilecek roller: Admin → Admin ve Öğretim Üyesi; bölüm başkanı → sadece Öğretim Üyesi.
+    /// "Bölüm Başkanı" rolü formdan verilmez; Bölümler sayfasında başkan atanınca verilir.
+    /// </summary>
     public static IReadOnlyList<UserRole> AssignableRoles(UserRole actorRole) => actorRole switch
     {
-        UserRole.Admin => [UserRole.Admin, UserRole.BolumBaskani, UserRole.OgretimUyesi],
+        UserRole.Admin => [UserRole.Admin, UserRole.OgretimUyesi],
         UserRole.BolumBaskani => [UserRole.OgretimUyesi],
         _ => []
     };
 
     /// <summary>
-    /// Hedef kullanıcıyı düzenleyebilir mi? Admin herkesi; bölüm başkanı öğretim üyelerini ve kendini
-    /// (Admin'i ve diğer bölüm başkanlarını düzenleyemez).
+    /// Hedef kullanıcıyı düzenleyebilir mi? Admin herkesi; bölüm başkanı kendini ve kendi bölümündeki öğretim
+    /// üyelerini (Dekanlık kullanıcılarını, başka bölümleri ve diğer başkanları düzenleyemez).
     /// </summary>
-    public static bool CanEditTarget(UserRole actorRole, int actorUserId, int targetId, UserRole targetRole) => actorRole switch
+    public static bool CanEditTarget(UserRole actorRole, int actorUserId, int? actorDepartmentId,
+        int targetId, UserRole targetRole, int? targetDepartmentId) => actorRole switch
     {
         UserRole.Admin => true,
-        UserRole.BolumBaskani => targetRole == UserRole.OgretimUyesi || targetId == actorUserId,
+        UserRole.BolumBaskani => targetId == actorUserId ||
+            (targetRole == UserRole.OgretimUyesi && actorDepartmentId is not null && targetDepartmentId == actorDepartmentId),
         _ => false
     };
 
-    public async Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole)
+    /// <summary>İşlemi yapanın kapsamı: Admin → (true, null); başkan → (true, bölüm); başkanlığı yoksa veya yetkisizse (false, null).</summary>
+    private async Task<(bool Allowed, int? DepartmentId)> ActorScopeAsync(int actorUserId, UserRole actorRole)
     {
-        if (!CanManageUsers(actorRole))
+        if (actorRole == UserRole.Admin)
+            return (true, null);
+        if (actorRole != UserRole.BolumBaskani)
+            return (false, null);
+        var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, actorRole);
+        return (departmentId is not null, departmentId);
+    }
+
+    public async Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole, int? departmentId = null)
+    {
+        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        if (!allowed)
             return null;
 
-        var users = await db.Users.AsNoTracking()
+        var query = db.Users.AsNoTracking();
+        // Bölüm başkanı sadece kendi bölümünü görür; Admin isterse bölüme göre süzer
+        if (actorRole == UserRole.BolumBaskani)
+            query = query.Where(u => u.DepartmentId == actorDepartment);
+        else if (departmentId is not null)
+            query = query.Where(u => u.DepartmentId == departmentId);
+
+        var users = await query
             .Select(u => new
             {
                 u.Id, u.Title, u.FirstName, u.LastName, u.FullName, u.Email, u.EmployeeNumber, u.Role, u.IsActive,
+                u.DepartmentId, DepartmentName = u.Department != null ? u.Department.Name : null,
                 // "Verdiği dersler": aktif dönemin dersleri
                 Courses = u.CourseInstructors
                     .Where(ci => ci.Course.AcademicTerm.IsActive)
@@ -59,17 +86,22 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
             .OrderBy(u => u.Role).ThenBy(u => u.LastName).ThenBy(u => u.FullName)
             .Select(u => new UserRow(u.Id, u.Title, u.FirstName, u.LastName, u.FullName, u.Email, u.EmployeeNumber,
                 u.Role, u.IsActive, u.Courses.Order().ToList(),
-                CanEditTarget(actorRole, actorUserId, u.Id, u.Role), u.Id == actorUserId))
+                CanEditTarget(actorRole, actorUserId, actorDepartment, u.Id, u.Role, u.DepartmentId), u.Id == actorUserId,
+                u.DepartmentId, u.DepartmentName))
             .ToList();
     }
 
     public async Task<UserActionResult> CreateAsync(UserForm form, int actorUserId, UserRole actorRole)
     {
-        if (!CanManageUsers(actorRole) || !AssignableRoles(actorRole).Contains(form.Role))
+        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        if (!allowed || !AssignableRoles(actorRole).Contains(form.Role))
             return Result(UserActionStatus.Forbidden);
 
         var (title, first, last, email, number) = Normalize(form);
         var errors = Validate(title, first, last, email, number);
+        // Başkanın eklediği kullanıcı otomatik olarak başkanın bölümüne girer; Admin bölümü formdan seçer
+        var department = actorRole == UserRole.BolumBaskani ? actorDepartment : form.DepartmentId;
+        errors.AddRange(await DepartmentErrorsAsync(form.Role, department));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: null));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -79,6 +111,7 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
             Title = title, FirstName = first, LastName = last,
             FullName = User.BuildFullName(title, first, last),
             Email = email, EmployeeNumber = number, Role = form.Role,
+            DepartmentId = form.Role == UserRole.Admin ? null : department,
             IsActive = true, MustChangePassword = true
         };
         user.PasswordHash = _hasher.HashPassword(user, settings.DefaultPassword);
@@ -97,7 +130,7 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
 
     public async Task<UserActionResult> UpdateAsync(int userId, UserForm form, int actorUserId, UserRole actorRole)
     {
-        var (user, error) = await FindEditableAsync(userId, actorUserId, actorRole);
+        var (user, error, actorDepartment) = await FindEditableAsync(userId, actorUserId, actorRole);
         if (user is null)
             return error!;
 
@@ -108,12 +141,23 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
                 return Result(UserActionStatus.LastAdmin);
             if (user.Id == actorUserId)
                 return SelfAction("Kendi rolünüzü değiştiremezsiniz.");
+            if (user.Role == UserRole.BolumBaskani)
+                return Invalid(HeadRoleMessage);
             if (!AssignableRoles(actorRole).Contains(form.Role))
                 return Result(UserActionStatus.Forbidden);
         }
 
+        // Bölüm: başkan kullanıcıyı başka bölüme taşıyamaz; bölüm başkanının bölümü değiştirilemez
+        int? department = actorRole == UserRole.BolumBaskani ? user.DepartmentId : form.DepartmentId;
+        if (form.Role == UserRole.Admin)
+            department = null;
+        if (user.Role == UserRole.BolumBaskani && department != user.DepartmentId)
+            return Invalid("Bölüm başkanının bölümü değiştirilemez. " + HeadRoleMessage);
+
         var (title, first, last, email, number) = Normalize(form);
         var errors = Validate(title, first, last, email, number);
+        if (actorRole == UserRole.Admin)
+            errors.AddRange(await DepartmentErrorsAsync(form.Role, department));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: user.Id));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -125,13 +169,14 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
         user.Email = email;
         user.EmployeeNumber = number;
         user.Role = form.Role;
+        user.DepartmentId = department;
         await db.SaveChangesAsync();
         return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id };
     }
 
     public async Task<UserActionResult> SetActiveAsync(int userId, bool isActive, int actorUserId, UserRole actorRole)
     {
-        var (user, error) = await FindEditableAsync(userId, actorUserId, actorRole);
+        var (user, error, _) = await FindEditableAsync(userId, actorUserId, actorRole);
         if (user is null)
             return error!;
         if (user.IsActive == isActive)
@@ -143,6 +188,8 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
                 return Result(UserActionStatus.LastAdmin);
             if (user.Id == actorUserId)
                 return SelfAction("Kendi hesabınızı pasifleştiremezsiniz.");
+            if (await db.Departments.AnyAsync(d => d.HeadUserId == user.Id))
+                return Invalid("Bölüm başkanı pasifleştirilemez; önce Bölümler sayfasından yeni başkan atayın.");
         }
 
         user.IsActive = isActive;
@@ -152,7 +199,7 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
 
     public async Task<UserActionResult> ResetPasswordAsync(int userId, int actorUserId, UserRole actorRole)
     {
-        var (user, error) = await FindEditableAsync(userId, actorUserId, actorRole);
+        var (user, error, _) = await FindEditableAsync(userId, actorUserId, actorRole);
         if (user is null)
             return error!;
         if (user.Id == actorUserId)
@@ -166,16 +213,27 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
 
     // ---------- Yardımcılar ----------
 
-    private async Task<(User? User, UserActionResult? Error)> FindEditableAsync(int userId, int actorUserId, UserRole actorRole)
+    private async Task<(User? User, UserActionResult? Error, int? ActorDepartment)> FindEditableAsync(int userId, int actorUserId, UserRole actorRole)
     {
-        if (!CanManageUsers(actorRole))
-            return (null, Result(UserActionStatus.Forbidden));
+        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        if (!allowed)
+            return (null, Result(UserActionStatus.Forbidden), null);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user is null)
-            return (null, Result(UserActionStatus.NotFound));
-        if (!CanEditTarget(actorRole, actorUserId, user.Id, user.Role))
-            return (null, Result(UserActionStatus.Forbidden));
-        return (user, null);
+            return (null, Result(UserActionStatus.NotFound), null);
+        if (!CanEditTarget(actorRole, actorUserId, actorDepartment, user.Id, user.Role, user.DepartmentId))
+            return (null, Result(UserActionStatus.Forbidden), null);
+        return (user, null, actorDepartment);
+    }
+
+    /// <summary>Admin dışındaki her kullanıcı kayıtlı bir bölümde olmalıdır.</summary>
+    private async Task<List<string>> DepartmentErrorsAsync(UserRole role, int? departmentId)
+    {
+        if (role == UserRole.Admin)
+            return [];
+        if (departmentId is null)
+            return ["Bölüm seçilmelidir."];
+        return await db.Departments.AnyAsync(d => d.Id == departmentId) ? [] : ["Seçilen bölüm bulunamadı."];
     }
 
     private async Task<bool> IsLastActiveAdminAsync(int adminId) =>
@@ -223,6 +281,9 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
     }
 
     private static UserActionResult Result(UserActionStatus status) => new() { Status = status };
+
+    private static UserActionResult Invalid(string message) =>
+        new() { Status = UserActionStatus.Invalid, Errors = [message] };
 
     private static UserActionResult SelfAction(string message) =>
         new() { Status = UserActionStatus.SelfAction, Errors = [message] };

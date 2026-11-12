@@ -30,9 +30,21 @@ public sealed class CourseAddTests : IDisposable
         _instructor = NewUser("hoca1", UserRole.OgretimUyesi);
         _otherInstructor = NewUser("hoca2", UserRole.OgretimUyesi);
         _dean = NewUser("dekan", UserRole.Admin);
-        _db.AddRange(_term, _head, _instructor, _otherInstructor, _dean);
+        _department = TestDepartments.New();
+        _otherDepartment = TestDepartments.New("Elektrik-Elektronik Mühendisliği", "EEM", _department.Faculty);
+        _head.Department = _department;
+        _instructor.Department = _department;
+        _otherInstructor.Department = _department;
+        _foreignInstructor = NewUser("yabanci", UserRole.OgretimUyesi);
+        _foreignInstructor.Department = _otherDepartment;
+        _db.AddRange(_term, _head, _instructor, _otherInstructor, _dean, _foreignInstructor);
         _db.SaveChanges();
+        TestDepartments.MakeHead(_db, _department, _head);
     }
+
+    private readonly Department _department;
+    private readonly Department _otherDepartment;
+    private readonly User _foreignInstructor;
 
     private static User NewUser(string name, UserRole role) => new()
     {
@@ -151,6 +163,28 @@ public sealed class CourseAddTests : IDisposable
 
         Assert.Equal(CourseAddStatus.Forbidden, result.Status);
         Assert.Empty(_db.Courses);
+    }
+
+    [Fact]
+    public async Task Course_gets_department_of_adder()
+    {
+        await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+        await _service.AddCourseAsync(Form("3309999", instructorId: _otherInstructor.Id), _head.Id, UserRole.BolumBaskani);
+
+        Assert.All(await _db.Courses.ToListAsync(), c => Assert.Equal(_department.Id, c.DepartmentId));
+    }
+
+    [Fact]
+    public async Task Head_cannot_add_course_to_instructor_of_other_department()
+    {
+        var result = await _service.AddCourseAsync(Form(instructorId: _foreignInstructor.Id), _head.Id, UserRole.BolumBaskani);
+
+        Assert.Equal(CourseAddStatus.Invalid, result.Status);
+        Assert.Empty(_db.Courses);
+        // Seçim listesinde de sadece kendi bölümü
+        var options = await _service.GetInstructorsAsync(_head.Id, UserRole.BolumBaskani);
+        Assert.DoesNotContain(options, o => o.Id == _foreignInstructor.Id);
+        Assert.Contains(options, o => o.Id == _otherInstructor.Id);
     }
 
     [Theory]

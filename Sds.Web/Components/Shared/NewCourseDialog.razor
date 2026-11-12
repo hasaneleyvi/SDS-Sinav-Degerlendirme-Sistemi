@@ -79,7 +79,7 @@
     {
         _term = await CourseService.GetActiveTermAsync();
         _loaded = true;
-        _instructors = await CourseService.GetInstructorsAsync(Role);
+        _instructors = await CourseService.GetInstructorsAsync(UserId, Role);
         // Varsayılanlar: aktif dönem; bölüm başkanı için kendisi
         _form.TermId = _term?.Id;
         _form.InstructorId = Role == UserRole.BolumBaskani ? UserId : null;

@@ -55,7 +55,8 @@ public sealed class ClosedTermTests : IDisposable
         _activeTerm = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = false };
         var owner = new User { Email = "a@test", FullName = "Sahip", EmployeeNumber = "1", Role = Role };
         owner.PasswordHash = new Microsoft.AspNetCore.Identity.PasswordHasher<User>().HashPassword(owner, Password);
-        var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _pastTerm, EducationType = EducationType.Normal, ClassLevel = 4 };
+        var dept = TestDepartments.New();
+        var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _pastTerm, EducationType = EducationType.Normal, ClassLevel = 4, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         _db.AddRange(_activeTerm, owner, course);
         _db.OptikFormSettings.Add(new OptikFormSetting
