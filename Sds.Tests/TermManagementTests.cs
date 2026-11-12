@@ -119,7 +119,7 @@ public sealed class TermManagementTests : IDisposable
         var result = await _terms.AddTermAsync("2026-2027", Semester.Yaz, UserRole.Admin);
 
         Assert.True(result.Ok, result.Message);
-        var rows = await _terms.GetTermsAsync(UserRole.Admin);
+        var rows = await _terms.GetTermsAsync(0, UserRole.Admin);
         Assert.Contains(rows!, r => r.Name == "2026-2027 Yaz");
     }
 
@@ -184,13 +184,13 @@ public sealed class TermManagementTests : IDisposable
         Assert.Equal(TermActionStatus.Forbidden, (await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.OgretimUyesi)).Status);
         Assert.Equal(TermActionStatus.Forbidden, (await _terms.SetActiveAsync(_oldTerm.Id, UserRole.OgretimUyesi)).Status);
         Assert.Equal(TermActionStatus.Forbidden, (await _terms.CopyCoursesAsync(_oldTerm.Id, _newTerm.Id, ActorOf(UserRole.OgretimUyesi), UserRole.OgretimUyesi)).Status);
-        Assert.Null(await _terms.GetTermsAsync(UserRole.OgretimUyesi));
+        Assert.Null(await _terms.GetTermsAsync(_instructor.Id, UserRole.OgretimUyesi));
     }
 
     [Fact]
     public async Task Term_list_shows_course_count()
     {
-        var rows = (await _terms.GetTermsAsync(UserRole.Admin))!;
+        var rows = (await _terms.GetTermsAsync(0, UserRole.Admin))!;
 
         Assert.Equal("2026-2027 Güz", rows[0].Name);
         Assert.Equal(2, rows.Single(r => r.Id == _oldTerm.Id).CourseCount);
@@ -327,7 +327,23 @@ public sealed class TermManagementTests : IDisposable
         Assert.True((await _terms.AddTermAsync("2027-2028", Semester.Guz, UserRole.Admin)).Ok);
         Assert.True((await _terms.SetActiveAsync(_oldTerm.Id, UserRole.Admin)).Ok);
         // Başkan dönem listesini görmeye devam eder
-        Assert.NotNull(await _terms.GetTermsAsync(UserRole.BolumBaskani));
+        Assert.NotNull(await _terms.GetTermsAsync(_head.Id, UserRole.BolumBaskani));
+    }
+
+    [Fact]
+    public async Task Course_count_is_department_scoped_for_head_and_total_for_dean()
+    {
+        // Eski dönemde BM: 2 ders, EEM: 1 ders
+        await AddOtherDepartmentAsync();
+
+        var byHead = (await _terms.GetTermsAsync(_head.Id, UserRole.BolumBaskani))!;
+        var byDean = (await _terms.GetTermsAsync(0, UserRole.Admin))!;
+
+        Assert.Equal(2, byHead.Single(t => t.Id == _oldTerm.Id).CourseCount);
+        Assert.Equal(3, byDean.Single(t => t.Id == _oldTerm.Id).CourseCount);
+        // Sayı, başkanın Dersler listesiyle aynıdır
+        Assert.Equal(byHead.Single(t => t.Id == _oldTerm.Id).CourseCount,
+            (await _courses.GetTermCourseRowsAsync(_oldTerm.Id, _head.Id, UserRole.BolumBaskani)).Count);
     }
 
     [Fact]

@@ -75,6 +75,17 @@ builder.Services.AddScoped<IExamReportService, ExamReportService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<TermService>();
 builder.Services.AddScoped<DepartmentService>();
+
+// E-posta: GERÇEK gönderim sadece Production + appsettings "Eposta" dolu ise (SMTP).
+// Diğer her durumda (Development, ayar boş) e-posta App_Data/GidenEpostalar klasörüne .eml olarak yazılır.
+var emailSettings = EmailSettings.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(emailSettings);
+if (emailSettings.ShouldUseSmtp(builder.Environment.IsProduction()))
+    builder.Services.AddSingleton<IEmailService, SmtpEmailService>();
+else
+    builder.Services.AddSingleton<IEmailService>(_ => new FileEmailService(
+        Path.Combine(builder.Environment.ContentRootPath, "App_Data", "GidenEpostalar"), emailSettings));
+builder.Services.AddScoped<TemporaryPasswordMailer>();
 builder.Services.AddScoped<GradingRuleService>();
 builder.Services.AddScoped<TermEvaluationService>();
 

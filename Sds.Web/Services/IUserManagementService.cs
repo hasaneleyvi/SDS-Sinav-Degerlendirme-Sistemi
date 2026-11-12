@@ -42,6 +42,8 @@ public class UserActionResult
     public int UserId { get; init; }
     /// <summary>Yeni kullanıcı ve "Şifreyi Sıfırla" sonrası rastgele geçici şifre. Sadece bir kez, ekranda gösterilir.</summary>
     public string? TemporaryPassword { get; init; }
+    /// <summary>İşlem yapılan kullanıcının (normalize edilmiş) e-posta adresi; geçici şifre e-postası için.</summary>
+    public string? Email { get; init; }
     public bool Ok => Status == UserActionStatus.Ok;
 
     /// <summary>Ekranda gösterilecek tek metin.</summary>

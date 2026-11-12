@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 *.db
 *.db-shm
 *.db-wal
+
+# SDS: Development e-postaları (gerçek gönderim yok; geçici şifre içerir)
+Sds.Web/App_Data/GidenEpostalar/

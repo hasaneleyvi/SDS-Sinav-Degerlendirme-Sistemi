@@ -233,7 +233,7 @@ else
 
     private async Task LoadAsync()
     {
-        _terms = await Terms.GetTermsAsync(_role);
+        _terms = await Terms.GetTermsAsync(_userId, _role);
         if (_selectedTerm is not null)
             _selectedTerm = _terms?.FirstOrDefault(t => t.Id == _selectedTerm.Id);
     }

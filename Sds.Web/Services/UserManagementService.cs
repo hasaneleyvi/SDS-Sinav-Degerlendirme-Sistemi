@@ -127,7 +127,7 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
             // Eşzamanlı iki istekte benzersiz indeks son savunma hattıdır
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = ["Bu e-posta veya sicil no zaten kayıtlı."] };
         }
-        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword };
+        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword, Email = user.Email };
     }
 
     public async Task<UserActionResult> UpdateAsync(int userId, UserForm form, int actorUserId, UserRole actorRole)
@@ -211,7 +211,7 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
         user.PasswordHash = _hasher.HashPassword(user, temporaryPassword);
         user.MustChangePassword = true;
         await db.SaveChangesAsync();
-        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword };
+        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword, Email = user.Email };
     }
 
     // ---------- Yardımcılar ----------

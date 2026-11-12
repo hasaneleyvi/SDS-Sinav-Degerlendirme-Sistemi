@@ -62,13 +62,24 @@ public partial class TermService(AppDbContext db)
             .Select(y => $"{y}-{y + 1}")
             .ToList();
 
-    public async Task<List<TermRow>?> GetTermsAsync(UserRole role)
+    /// <summary>
+    /// Dönem listesi. "Ders Sayısı": Dekanlık için tüm bölümler, bölüm başkanı için sadece kendi bölümünün dersleri
+    /// (başkan Dersler listesinde de sadece kendi bölümünü görür). Yetki yoksa null.
+    /// </summary>
+    public async Task<List<TermRow>?> GetTermsAsync(int actorUserId, UserRole role)
     {
         if (!CanManageTerms(role))
             return null;
+        var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
+        if (role == UserRole.BolumBaskani && headDepartment is null)
+            return null;
 
         var rows = await db.AcademicTerms.AsNoTracking()
-            .Select(t => new { t.Id, t.Year, t.Semester, t.IsActive, CourseCount = t.Courses.Count })
+            .Select(t => new
+            {
+                t.Id, t.Year, t.Semester, t.IsActive,
+                CourseCount = t.Courses.Count(c => headDepartment == null || c.DepartmentId == headDepartment)
+            })
             .ToListAsync();
         return rows
             .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)

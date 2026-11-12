@@ -178,7 +178,7 @@ else
         if (row is null && result.Data is UserActionResult { TemporaryPassword: { } password } created)
         {
             var name = _users?.FirstOrDefault(u => u.Id == created.UserId)?.FullName ?? "Yeni kullanıcı";
-            await TemporaryPasswordDialog.ShowAsync(Dialogs, name, password);
+            await TemporaryPasswordDialog.ShowAsync(Dialogs, name, created.Email ?? string.Empty, password);
         }
         Snackbar.Add(row is null ? "Kullanıcı eklendi." : "Kullanıcı güncellendi.", Severity.Success);
     }
@@ -216,7 +216,7 @@ else
         var result = await Users.ResetPasswordAsync(row.Id, _userId, _role);
         _busy = false;
         if (result is { Ok: true, TemporaryPassword: { } password })
-            await TemporaryPasswordDialog.ShowAsync(Dialogs, row.FullName, password);
+            await TemporaryPasswordDialog.ShowAsync(Dialogs, row.FullName, row.Email, password);
         else
             Snackbar.Add(result.Message, Severity.Warning);
     }
