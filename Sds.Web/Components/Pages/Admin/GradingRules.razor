@@ -1,0 +1,213 @@
+@page "/yonetim/notlandirma"
+@attribute [Authorize(Roles = RoleNames.BolumBaskani)]
+@inject GradingRuleService Rules
+@inject ISnackbar Snackbar
+
+<PageTitle>Notlandırma Kuralları - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Notlandırma Kuralları</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Dönem değerlendirmesinde kullanılan sınav ağırlıkları ve harf notu aralıkları. Her dönemin kendi kuralı vardır;
+    yeni dönem eklenirken aktif dönemin kuralları kopyalanır.
+</MudText>
+
+@if (_page is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_page.Status == GradingRuleStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else if (!_page.Ok)
+{
+    <MudAlert Severity="Severity.Warning">Dönem bulunamadı.</MudAlert>
+}
+else
+{
+    <MudSelect T="int" Value="_page.TermId" ValueChanged="SelectTermAsync" Label="Dönem" Variant="Variant.Outlined"
+               Margin="Margin.Dense" Style="max-width: 260px;" Class="mb-4">
+        @foreach (var term in _page.Terms)
+        {
+            <MudSelectItem T="int" Value="term.Id">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
+        }
+    </MudSelect>
+
+    @if (_page.IsReadOnly)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">
+            Bu dönem kapalı; kurallar sadece görüntülenebilir. Böylece geçmiş dönemin harf notları değişmez.
+        </MudAlert>
+    }
+
+    <MudGrid Spacing="3">
+        @* Ağırlıklar *@
+        <MudItem xs="12" md="5">
+            <MudPaper Outlined="true" Class="pa-4 sds-full-height">
+                <MudText Typo="Typo.h6" Class="mb-3">Sınav Ağırlıkları</MudText>
+                <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap">
+                    <MudNumericField T="int" @bind-Value="_midterm" Label="Vize %" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Min="0" Max="100" ReadOnly="_page.IsReadOnly" Style="max-width: 130px;" />
+                    <MudNumericField T="int" @bind-Value="_final" Label="Final %" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Min="0" Max="100" ReadOnly="_page.IsReadOnly" Style="max-width: 130px;" />
+                </MudStack>
+                <MudText Typo="Typo.body2" Class="mt-2" Color="@(_midterm + _final == 100 ? Color.Default : Color.Error)">
+                    Toplam: %@(_midterm + _final)
+                </MudText>
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text" Class="mt-3 px-0">
+                    Bütünleme, Final'in yerine aynı ağırlıkla geçer (ayrı ağırlığı yoktur). Öğrencinin Bütünleme puanı varsa,
+                    Final'den düşük olsa bile Bütünleme kullanılır.
+                </MudAlert>
+            </MudPaper>
+        </MudItem>
+
+        @* Harf tablosu *@
+        <MudItem xs="12" md="7">
+            <MudPaper Outlined="true" Class="pa-4 sds-full-height">
+                <MudText Typo="Typo.h6" Class="mb-3">Harf Notları</MudText>
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <thead>
+                        <tr>
+                            <th>Harf</th>
+                            <th>Alt Sınır</th>
+                            <th>Üst Sınır</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (var i = 0; i < _letters.Count; i++)
+                        {
+                            var index = i;
+                            var letter = _letters[index];
+                            var isLast = index == _letters.Count - 1;
+                            <tr>
+                                <td><LetterChip Letter="@letter.Letter" /></td>
+                                <td style="max-width: 140px;">
+                                    @* FF her zaman 0'dan başlar *@
+                                    <MudNumericField T="int" @bind-Value="letter.MinScore" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                     Min="0" Max="100" ReadOnly="@(_page.IsReadOnly || isLast)" Disabled="isLast"
+                                                     aria-label="@($"{letter.Letter} alt sınırı")" />
+                                </td>
+                                <td>@ExamLabels.Points(GradeRules.UpperBound(Bounds, index))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                    Harf, ağırlıklı ortalamanın alt sınıra göre belirlenir (ortalama ≥ alt sınır). Yuvarlama yapılmaz: 87,6 → BA.
+                    Üst sınırlar bir üstteki harfin alt sınırından otomatik hesaplanır.
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @if (Errors.Count > 0)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-4">
+            @foreach (var error in Errors)
+            {
+                <div>@error</div>
+            }
+        </MudAlert>
+    }
+    @if (_serverError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-4">@_serverError</MudAlert>
+    }
+
+    @if (!_page.IsReadOnly)
+    {
+        <MudStack Row="true" Spacing="2" Class="mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
+                       Disabled="@(_busy || Errors.Count > 0)" OnClick="SaveAsync">Kaydet</MudButton>
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Restore"
+                       Disabled="_busy" OnClick="ResetToDefault">Varsayılana Dön</MudButton>
+        </MudStack>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">"Varsayılana Dön" formu doldurur; kaydetmek için "Kaydet"e basın.</MudText>
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Notlandırma Kuralları", null, disabled: true)
+    ];
+
+    // Formda düzenlenen harf satırı
+    private sealed class LetterEdit(string letter, int minScore)
+    {
+        public string Letter { get; } = letter;
+        public int MinScore { get; set; } = minScore;
+    }
+
+    private UserRole _role;
+    private GradingRulePage? _page;
+    private int _midterm;
+    private int _final;
+    private List<LetterEdit> _letters = [];
+    private bool _busy;
+    private string? _serverError;
+
+    private List<LetterBound> Bounds => _letters.Select(l => new LetterBound(l.Letter, l.MinScore)).ToList();
+    private GradingRuleData FormData => new(_midterm, _final, Bounds);
+
+    // Arayüz doğrulaması sunucuyla aynı metottur (GradeRules.Validate); sunucu kaydederken tekrar kontrol eder
+    private List<string> Errors => _page is null ? [] : GradeRules.Validate(FormData);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _role = (await AuthState).User.GetRole();
+        await LoadAsync(null);
+    }
+
+    private async Task LoadAsync(int? termId)
+    {
+        _serverError = null;
+        _page = await Rules.GetRulePageAsync(termId, _role);
+        Fill(_page.Rule);
+    }
+
+    private void Fill(GradingRuleData rule)
+    {
+        _midterm = rule.MidtermPercent;
+        _final = rule.FinalPercent;
+        _letters = rule.Letters.Select(l => new LetterEdit(l.Letter, l.MinScore)).ToList();
+    }
+
+    private Task SelectTermAsync(int termId) => LoadAsync(termId);
+
+    private void ResetToDefault()
+    {
+        _serverError = null;
+        Fill(GradeRules.Default);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_page is null)
+            return;
+        _busy = true;
+        _serverError = null;
+        try
+        {
+            var result = await Rules.SaveRuleAsync(_page.TermId, FormData, _role);
+            if (result.Ok)
+            {
+                Snackbar.Add("Notlandırma kuralları kaydedildi.", Severity.Success);
+                await LoadAsync(_page.TermId);
+            }
+            else
+            {
+                _serverError = result.Message;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

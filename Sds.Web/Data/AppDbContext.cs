@@ -24,6 +24,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OutcomeQuestion> OutcomeQuestions => Set<OutcomeQuestion>();
     public DbSet<ExamQuestion> ExamQuestions => Set<ExamQuestion>();
     public DbSet<QuestionScore> QuestionScores => Set<QuestionScore>();
+    public DbSet<GradingRule> GradingRules => Set<GradingRule>();
+    public DbSet<LetterGradeThreshold> LetterGradeThresholds => Set<LetterGradeThreshold>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -157,6 +159,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => new { x.ExamId, x.StudentNumber, x.QuestionNo }).IsUnique();
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Her dönemin tek notlandırma kuralı vardır; dönemler silinmediği için Restrict
+        modelBuilder.Entity<GradingRule>(e =>
+        {
+            e.HasIndex(x => x.AcademicTermId).IsUnique();
+            e.HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LetterGradeThreshold>(e =>
+        {
+            e.HasIndex(x => new { x.GradingRuleId, x.Letter }).IsUnique();
+            e.Property(x => x.Letter).HasMaxLength(2);
+            e.HasOne(x => x.GradingRule).WithMany(r => r.Letters).HasForeignKey(x => x.GradingRuleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Talep eden ve işlemi yapan aynı tablodaki iki ayrı kullanıcıdır

@@ -71,7 +71,7 @@ public partial class TermService(AppDbContext db)
             .ToList();
     }
 
-    /// <summary>Yeni dönem (aktif değil). Öğretim yılı "2026-2027" biçiminde, ardışık iki yıl olmalı.</summary>
+    /// <summary>Yeni dönem (aktif değil); aktif dönemin notlandırma kuralları kopyalanır. Öğretim yılı "2026-2027" biçiminde, ardışık iki yıl olmalı.</summary>
     public async Task<TermActionResult> AddTermAsync(string year, Semester semester, UserRole role)
     {
         if (!CanManageTerms(role))
@@ -87,6 +87,8 @@ public partial class TermService(AppDbContext db)
 
         var term = new AcademicTerm { Year = year, Semester = semester, IsActive = false };
         db.AcademicTerms.Add(term);
+        // Notlandırma kuralları aktif dönemden kopyalanır (dönemle aynı SaveChanges'te kaydedilir)
+        db.GradingRules.Add(await GradingRuleService.CreateFromActiveTermAsync(db, term));
         try
         {
             await db.SaveChangesAsync();

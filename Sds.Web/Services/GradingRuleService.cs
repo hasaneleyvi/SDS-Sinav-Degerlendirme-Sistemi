@@ -1,0 +1,162 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+public enum GradingRuleStatus
+{
+    Ok,
+    Forbidden,
+    NotFound,
+    /// <summary>Dönem kapalı (aktif değil); kural sadece görüntülenir.</summary>
+    TermClosed,
+    /// <summary>Form hatası; Errors listesine bakın.</summary>
+    Invalid
+}
+
+/// <summary>Notlandırma Kuralları sayfası için seçilen dönemin kuralı.</summary>
+public class GradingRulePage
+{
+    public GradingRuleStatus Status { get; init; }
+    public int TermId { get; init; }
+    public string TermName { get; init; } = string.Empty;
+    /// <summary>Dönem aktif değil: kural değiştirilemez.</summary>
+    public bool IsReadOnly { get; init; }
+    public GradingRuleData Rule { get; init; } = GradeRules.Default;
+    public List<TermOption> Terms { get; init; } = [];
+    public bool Ok => Status == GradingRuleStatus.Ok;
+}
+
+public class GradingRuleSaveResult
+{
+    public GradingRuleStatus Status { get; init; }
+    public List<string> Errors { get; init; } = [];
+    public bool Ok => Status == GradingRuleStatus.Ok;
+
+    public string Message => Status switch
+    {
+        GradingRuleStatus.Ok => string.Empty,
+        GradingRuleStatus.Invalid => string.Join(" ", Errors),
+        GradingRuleStatus.NotFound => "Dönem bulunamadı.",
+        GradingRuleStatus.TermClosed => "Bu dönem kapalı; notlandırma kuralları değiştirilemez.",
+        _ => "Bu işlem için yetkiniz yok."
+    };
+}
+
+/// <summary>
+/// Dönem bazında notlandırma kuralları (sadece bölüm başkanı değiştirir). Kapalı dönemin kuralı
+/// değiştirilemez; böylece geçmiş dönemlerin harf notları sonradan değişmez.
+/// Hesaplama kuralları <see cref="GradeRules"/> içindedir.
+/// </summary>
+public class GradingRuleService(AppDbContext db)
+{
+    public static bool CanManageRules(UserRole role) => role == UserRole.BolumBaskani;
+
+    /// <summary>
+    /// Dönemin kuralı. Kayıt yoksa (eski veri) varsayılan kural döner; bu metot veritabanına yazmaz.
+    /// Yetki kontrolü yapmaz: çağıran servis (örn. dönem değerlendirmesi) kendi yetkisini kontrol eder.
+    /// </summary>
+    public async Task<GradingRuleData> GetRuleAsync(int termId)
+    {
+        var rule = await db.GradingRules.AsNoTracking()
+            .Include(r => r.Letters)
+            .FirstOrDefaultAsync(r => r.AcademicTermId == termId);
+        return rule is null ? GradeRules.Default : ToData(rule);
+    }
+
+    /// <summary>Sayfa verisi: termId null ise aktif dönem. Sadece bölüm başkanı.</summary>
+    public async Task<GradingRulePage> GetRulePageAsync(int? termId, UserRole role)
+    {
+        if (!CanManageRules(role))
+            return new GradingRulePage { Status = GradingRuleStatus.Forbidden };
+
+        var terms = await db.AcademicTerms.AsNoTracking().ToListAsync();
+        var term = termId is null ? terms.FirstOrDefault(t => t.IsActive) : terms.FirstOrDefault(t => t.Id == termId);
+        if (term is null)
+            return new GradingRulePage { Status = GradingRuleStatus.NotFound };
+
+        return new GradingRulePage
+        {
+            Status = GradingRuleStatus.Ok,
+            TermId = term.Id,
+            TermName = TermLabels.Format(term.Year, term.Semester),
+            IsReadOnly = !term.IsActive,
+            Rule = await GetRuleAsync(term.Id),
+            Terms = terms
+                .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)
+                .Select(t => new TermOption(t.Id, TermLabels.Format(t.Year, t.Semester), t.IsActive))
+                .ToList()
+        };
+    }
+
+    /// <summary>
+    /// Kuralı kaydeder. Sırayla: yetki (bölüm başkanı) → dönem var mı → dönem aktif mi → doğrulama.
+    /// </summary>
+    public async Task<GradingRuleSaveResult> SaveRuleAsync(int termId, GradingRuleData data, UserRole role)
+    {
+        if (!CanManageRules(role))
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.Forbidden };
+
+        var term = await db.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.Id == termId);
+        if (term is null)
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.NotFound };
+        if (!term.IsActive)
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.TermClosed };
+
+        var errors = GradeRules.Validate(data);
+        if (errors.Count > 0)
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.Invalid, Errors = errors };
+
+        var rule = await db.GradingRules.Include(r => r.Letters).FirstOrDefaultAsync(r => r.AcademicTermId == termId);
+        if (rule is null)
+        {
+            rule = new GradingRule { AcademicTermId = termId };
+            db.GradingRules.Add(rule);
+        }
+        Apply(rule, data);
+        await db.SaveChangesAsync();
+        return new GradingRuleSaveResult { Status = GradingRuleStatus.Ok };
+    }
+
+    /// <summary>Yeni bir dönem için kural oluşturur (kaydetmeden; dönemle aynı SaveChanges'te kaydedilir).</summary>
+    public static GradingRule CreateRule(AcademicTerm term, GradingRuleData data)
+    {
+        var rule = new GradingRule { AcademicTerm = term };
+        Apply(rule, data);
+        return rule;
+    }
+
+    /// <summary>Yeni dönem eklenirken: aktif dönemin kuralı kopyalanır (aktif dönemde kural yoksa varsayılan).</summary>
+    public static async Task<GradingRule> CreateFromActiveTermAsync(AppDbContext db, AcademicTerm newTerm)
+    {
+        var active = await db.GradingRules.AsNoTracking()
+            .Include(r => r.Letters)
+            .FirstOrDefaultAsync(r => r.AcademicTerm.IsActive);
+        return CreateRule(newTerm, active is null ? GradeRules.Default : ToData(active));
+    }
+
+    private static void Apply(GradingRule rule, GradingRuleData data)
+    {
+        rule.MidtermPercent = data.MidtermPercent;
+        rule.FinalPercent = data.FinalPercent;
+        var existing = rule.Letters.ToDictionary(l => l.Letter);
+        foreach (var bound in data.Letters)
+        {
+            if (existing.TryGetValue(bound.Letter, out var letter))
+                letter.MinScore = bound.MinScore;
+            else
+                rule.Letters.Add(new LetterGradeThreshold { Letter = bound.Letter, MinScore = bound.MinScore });
+        }
+    }
+
+    private static GradingRuleData ToData(GradingRule rule)
+    {
+        // Sıra GradeRules.LetterOrder'a göre (AA → FF); eksik harf varsa varsayılan kural kullanılır
+        var byLetter = rule.Letters.ToDictionary(l => l.Letter, l => l.MinScore);
+        if (!GradeRules.LetterOrder.All(byLetter.ContainsKey))
+            return GradeRules.Default with { MidtermPercent = rule.MidtermPercent, FinalPercent = rule.FinalPercent };
+        return new GradingRuleData(rule.MidtermPercent, rule.FinalPercent,
+            GradeRules.LetterOrder.Select(l => new LetterBound(l, byLetter[l])).ToList());
+    }
+}

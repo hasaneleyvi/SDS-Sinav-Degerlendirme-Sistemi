@@ -137,4 +137,44 @@ using (var wb = new XLWorkbook())
     wb.SaveAs(Path.Combine(outDir, "klasik-notlar-ornek.xlsx"));
 }
 
+// Final (optik-final-ornek.txt): aynı 40 kişilik liste ve aynı düzen (A/B kitapçık, B = A + 3), yeni anahtar.
+// Her öğrencinin doğru sayısı elle seçildi (README'deki beklenen değerler buna göre):
+// 233011004 ve 233011036 → AA, 233011007 → 49,6 (yuvarlama yok → FF), 233011023 → FF.
+// 233011014 ve 233011029 Final'e girmedi. Hatalı numara yok (Vize'de var).
+int[] finalCorrect =
+[
+    22, 15, 17, 24, 16, 18, 12, 14, 17, 19,
+    13, 20, 15, -1, 16, 20, 22, 14, 18, 17,
+    21, 16, 9, 13, 15, 21, 19, 23, -1, 18,
+    14, 12, 16, 20, 22, 24, 15, 13, 19, 17
+];
+var finalRng = new Random(2027);
+var finalKeyA = Enumerable.Range(0, QuestionCount).Select(_ => "ABCDE"[finalRng.Next(5)]).ToArray();
+var finalKeyB = new char[QuestionCount];
+for (var i = 0; i < QuestionCount; i++)
+    finalKeyB[(i + 3) % QuestionCount] = finalKeyA[i];
+
+var finalLines = new List<string>
+{
+    Line("", "", 'A', finalKeyA.Select(c => (char?)c)),
+    Line("", "", 'B', finalKeyB.Select(c => (char?)c))
+};
+for (var i = 0; i < names.Length; i++)
+{
+    if (finalCorrect[i] < 0) continue;                           // Final'e girmedi
+    var booklet = i % 2 == 0 ? 'A' : 'B';
+    var key = booklet == 'A' ? finalKeyA : finalKeyB;
+    // Tam olarak finalCorrect[i] soru doğru; kalanların bir kısmı boş, diğerleri yanlış şık
+    var correctSet = Enumerable.Range(0, QuestionCount).OrderBy(_ => finalRng.Next()).Take(finalCorrect[i]).ToHashSet();
+    var answers = Enumerable.Range(0, QuestionCount).Select(q =>
+    {
+        if (correctSet.Contains(q)) return (char?)key[q];
+        if (finalRng.Next(100) < 25) return null;               // boş cevap
+        var wrong = "ABCDE".Where(c => c != key[q]).ToArray();
+        return wrong[finalRng.Next(wrong.Length)];
+    });
+    finalLines.Add(Line((233011001 + i).ToString(), names[i], booklet, answers));
+}
+File.WriteAllText(Path.Combine(outDir, "optik-final-ornek.txt"), string.Join("\r\n", finalLines) + "\r\n", Encoding.GetEncoding(1254));
+
 Console.WriteLine($"Üretildi: {outDir}");

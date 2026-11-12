@@ -1,0 +1,141 @@
+@page "/dersler/{Id:int}/donem-degerlendirme"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@inject TermEvaluationService Evaluation
+
+<PageTitle>Dönem Değerlendirme - SDS</PageTitle>
+
+<MudBreadcrumbs Items="Breadcrumbs" />
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_result.Status == TermEvaluationStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Ders bulunamadı.</MudAlert>
+}
+else if (_result.Status == TermEvaluationStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Bu derse erişim yetkiniz yok.</MudAlert>
+}
+else if (_result.Status == TermEvaluationStatus.NotAvailable)
+{
+    <MudAlert Severity="Severity.Info">
+        Dönem değerlendirmesi, Vize ve (Final veya Bütünleme) tamamlandığında açılır.
+    </MudAlert>
+}
+else
+{
+    var course = _result.Course!;
+    var rule = _result.Rule;
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-0 mb-1">@course.Code</MudChip>
+    <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Değerlendirme</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">@course.Name · @course.TermName</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+        Ağırlıklar: Vize %@rule.MidtermPercent · Final %@rule.FinalPercent
+        (Bütünleme, Final'in yerine aynı ağırlıkla geçer) ·
+        Hesaba katılan sınavlar: @string.Join(", ", _result.IncludedExams.Select(ExamLabels.ExamTypeName))
+    </MudText>
+
+    @if (course.IsReadOnly)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+    }
+
+    <MudGrid Spacing="2" Class="mb-6">
+        @foreach (var (label, value, icon, color) in StatCards)
+        {
+            <MudItem xs="12" sm="4">
+                <MudPaper Outlined="true" Class="pa-3 d-flex align-center gap-3" Style="height: 100%;">
+                    <MudAvatar Color="color" Variant="Variant.Filled" Size="Size.Small">
+                        <MudIcon Icon="@icon" Size="Size.Small" />
+                    </MudAvatar>
+                    <div style="min-width: 0;">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@label</MudText>
+                        <MudText Typo="Typo.h6" Style="line-height: 1.2;">@value</MudText>
+                    </div>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 20rem;" Class="mb-2" />
+
+    <MudTable Items="_result.Rows" Filter="Matches" Dense="true" Hover="true" Elevation="0" HorizontalScrollbar="true"
+              RowStyleFunc="RowStyle">
+        <HeaderContent>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.RowNo">No</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.StudentNumber" InitialDirection="SortDirection.Ascending">Öğrenci No</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.FullName">Ad Soyad</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Midterm.Score ?? -1">Vize</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Final.Score ?? -1">Final</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Makeup.Score ?? -1">Büt.</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Effective.Value">Etkin Sınav</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Average">Ağırlıklı Ort.</MudTableSortLabel></MudTh>
+            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Average">Harf</MudTableSortLabel></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="No">@context.RowNo</MudTd>
+            <MudTd DataLabel="Öğrenci No">@context.StudentNumber</MudTd>
+            <MudTd DataLabel="Ad Soyad">@context.FullName</MudTd>
+            <MudTd DataLabel="Vize">@CellText(context.Midterm)</MudTd>
+            <MudTd DataLabel="Final">@CellText(context.Final)</MudTd>
+            <MudTd DataLabel="Büt.">@CellText(context.Makeup)</MudTd>
+            <MudTd DataLabel="Etkin Sınav">
+                <span class="mud-text-secondary">@(context.EffectiveExam == ExamType.Butunleme ? "Büt." : "Final")</span>
+                @CellText(context.Effective)
+            </MudTd>
+            <MudTd DataLabel="Ağırlıklı Ort."><b>@ExamLabels.TwoDecimals(context.Average)</b></MudTd>
+            <MudTd DataLabel="Harf"><LetterChip Letter="@context.Letter" /></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Öğrenci bulunamadı.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+        G = Girmedi (0 olarak hesaplanır) · — = öğrenci bu sınavın listesinde yok veya sınav tamamlanmadı (0) ·
+        Ortalama 2 ondalığa kesilir, harf notunda yuvarlama yapılmaz.
+    </MudText>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private TermEvaluationResult? _result;
+    private string _search = string.Empty;
+
+    // Derslerim › Ders adı › Dönem Değerlendirme
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _result?.Course is { } course
+            ? [new("Derslerim", $"/derslerim?donem={course.TermId}"), new(course.Name, $"/dersler/{course.Id}"), new("Dönem Değerlendirme", null, disabled: true)]
+            : [new("Derslerim", "/derslerim")];
+
+    private IEnumerable<(string Label, string Value, string Icon, Color Color)> StatCards =>
+    [
+        ("Toplam Öğrenci", _result!.StudentCount.ToString(), Icons.Material.Outlined.Groups, Color.Primary),
+        ("Ağırlıklı Ortalama", _result.ClassAverage is decimal average ? ExamLabels.TwoDecimals(average) : "-", Icons.Material.Outlined.Functions, Color.Info),
+        ("Başarı Oranı", _result.SuccessRate is decimal rate ? $"%{ExamLabels.Points(rate)}" : "-", Icons.Material.Outlined.CheckCircle, Color.Success)
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Yetki kontrolü sunucuda (servis): dersin eğitmeni veya bölüm başkanı
+        var user = (await AuthState).User;
+        _result = await Evaluation.GetEvaluationAsync(Id, user.GetUserId(), user.GetRole());
+    }
+
+    private static string CellText(TermExamCell cell) =>
+        !cell.Listed ? "—" : cell.Score is decimal score ? ExamLabels.Points(score) : "G";
+
+    private bool Matches(TermGradeRow row) => TextSearch.Matches(_search, row.StudentNumber, row.FullName);
+
+    // FF alan öğrencilerin satırı hafif kırmızı
+    private static string RowStyle(TermGradeRow row, int index) =>
+        row.Passed ? string.Empty : "background-color: rgba(244, 67, 54, 0.06);";
+}

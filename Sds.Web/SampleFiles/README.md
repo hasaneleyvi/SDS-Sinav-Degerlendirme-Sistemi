@@ -44,3 +44,29 @@ Adım 2'de **5 soru × 20 puan** (Maksimum Puan 100) ayarlanmalıdır. Puanlar y
 - **233011008** ve **233011029** satırlarında tüm hücreler boş → "Girmedi" kabul edilir.
 - **233011012** öğrencisinin **S3** değeri **25** (sınır dışı, en fazla 20) → dialogda listelenir, tabloda kırmızı görünür; düzeltilmeden kaydedilemez.
 - **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, alınmaz.
+
+## optik-final-ornek.txt (Final)
+Demo geçmiş dönemde (2025-2026 Bahar) **Bulut Bilişim** dersinin tamamlanmış Final sınavı bu dosyayla girilir (`DemoPastTermSeeder`).
+- Düzen `optik-ornek.txt` ile aynı (Windows-1254, CRLF, 66 karakter, ilk 2 satır A/B anahtarı, B = A + 3). Anahtar ve cevaplar Vize'den farklıdır.
+- Aynı 40 kişilik sınıf listesi (`sinif-listesi-ornek.xlsx`). Hatalı numara yoktur.
+- **233011014** (Hatice Kara) ve **233011029** (İrem Özçelik) Final'e girmedi. 233011029 Vize'ye de girmemişti.
+- Her öğrencinin doğru sayısı `tools/GenerateSamples.cs` içinde elle seçilmiştir (25 soru × 4 puan).
+
+### Dönem Değerlendirmesi – beklenen değerler
+Kural: Vize %40 + Final %60, harf alt sınırları AA 88 · BA 80 · BB 73 · CB 66 · CC 60 · DC 50 · FF 0, **yuvarlama yok**.
+Bu değerler uygulama kodu kullanılmadan, optik dosyalar ayrı bir betikle (PowerShell + awk, tam sayı aritmetiği) okunarak hesaplandı;
+`TermEvaluationTests` aynı değerleri uygulamadan bekler.
+
+| Öğrenci No | Ad Soyad | Vize | Final | Ağırlıklı Ort. | Harf | Not |
+|---|---|---|---|---|---|---|
+| 233011001 | Ahmet Yılmaz | 72 | 88 | 81,60 | BA | 72×0,4 + 88×0,6 = 28,8 + 52,8 |
+| 233011002 | Ayşe Demir | 52 | 60 | 56,80 | DC | |
+| 233011004 | Fatma Şahin | 88 | 96 | 92,80 | AA | |
+| 233011007 | Emre Aydın | 52 | 48 | 49,60 | FF | Yuvarlansaydı 50 → DC olurdu |
+| 233011014 | Hatice Kara | 72 | G | 28,80 | FF | Final'e girmedi (0) |
+
+Diğer örnekler: 233011036 Volkan Güler 80 / 96 → 89,60 **AA** · 233011023 Oğuzhan Aksoy 44 / 36 → 39,20 **FF** ·
+233011013 Ömer Çetin 60 / 60 → 60,00 **CC** (tam sınırda) · 233011029 İrem Özçelik G / G → 0,00 **FF**.
+
+**Dönem özeti (40 öğrenci):** Ağırlıklı Ortalama **63,20** (40 ortalamanın toplamı 2528,00 / 40) ·
+Başarı Oranı **%82,5** (FF olmayan 33 / 40). FF alan 7 öğrenci: 233011007, 233011008, 233011014, 233011023, 233011024, 233011029, 233011032.

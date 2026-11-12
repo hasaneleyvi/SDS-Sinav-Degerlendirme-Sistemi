@@ -155,7 +155,9 @@ else
                     <MudCardContent>
                         @if (TermEvaluationEnabled)
                         {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Class="ml-0">Yakında</MudChip>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                                Ağırlıklı ortalama ve harf notları
+                            </MudText>
                         }
                         else
                         {
@@ -164,6 +166,15 @@ else
                             </MudText>
                         }
                     </MudCardContent>
+                    @if (TermEvaluationEnabled)
+                    {
+                        @* Kapalı dönemde de görüntülenebilir (sadece okuma) *@
+                        <MudCardActions Class="px-4 pb-4">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Outlined.Visibility"
+                                       Href="@($"/dersler/{Id}/donem-degerlendirme")">Görüntüle</MudButton>
+                        </MudCardActions>
+                    }
                 </MudCard>
             </MudItem>
         </MudGrid>
@@ -186,8 +197,8 @@ else
     private List<ExamInfo> _exams = [];
     private string? _errorMessage;
 
-    // Dönem değerlendirmesi en az iki tamamlanmış sınav gerektirir
-    private bool TermEvaluationEnabled => _exams.Count(e => e.Status == ExamStatus.Tamamlandi) >= 2;
+    // Dönem değerlendirmesi: Vize tamamlandı + (Final veya Bütünleme tamamlandı); kural serviste (sayfa da aynısını kontrol eder)
+    private bool TermEvaluationEnabled => TermEvaluationService.IsAvailable(_exams);
 
     // Derslerim › Ders adı
     private List<BreadcrumbItem> Breadcrumbs =>

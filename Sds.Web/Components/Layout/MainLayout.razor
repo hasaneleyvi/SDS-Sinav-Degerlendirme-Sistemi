@@ -45,6 +45,7 @@
             @* Şifre talepleri ve optik ayarları sadece bölüm başkanınındır (sayfalardaki yetkiyle aynı) *@
             <AuthorizeView Roles="@RoleNames.BolumBaskani">
                 <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
+                <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
                 <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"

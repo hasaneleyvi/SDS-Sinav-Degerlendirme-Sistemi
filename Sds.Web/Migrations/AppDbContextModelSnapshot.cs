@@ -318,6 +318,29 @@ namespace Sds.Web.Migrations
                     b.ToTable("ExamScores");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AcademicTermId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FinalPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MidtermPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademicTermId")
+                        .IsUnique();
+
+                    b.ToTable("GradingRules");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.LearningOutcome", b =>
                 {
                     b.Property<int>("Id")
@@ -340,6 +363,31 @@ namespace Sds.Web.Migrations
                     b.HasIndex("CourseId");
 
                     b.ToTable("LearningOutcomes");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.LetterGradeThreshold", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GradingRuleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Letter")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MinScore")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GradingRuleId", "Letter")
+                        .IsUnique();
+
+                    b.ToTable("LetterGradeThresholds");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.OptikFormSetting", b =>
@@ -753,6 +801,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.AcademicTerm", "AcademicTerm")
+                        .WithMany()
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicTerm");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.LearningOutcome", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Course", "Course")
@@ -762,6 +821,17 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Course");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.LetterGradeThreshold", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.GradingRule", "GradingRule")
+                        .WithMany("Letters")
+                        .HasForeignKey("GradingRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GradingRule");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.OptikRecord", b =>
@@ -861,6 +931,11 @@ namespace Sds.Web.Migrations
             modelBuilder.Entity("Sds.Web.Data.Entities.Course", b =>
                 {
                     b.Navigation("CourseInstructors");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
+                {
+                    b.Navigation("Letters");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.User", b =>

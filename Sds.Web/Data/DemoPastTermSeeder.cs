@@ -5,8 +5,8 @@ using Sds.Web.Services;
 namespace Sds.Web.Data;
 
 /// <summary>
-/// Demo: geçmiş dönemde TAMAMLANMIŞ bir Vize sınavı. Veri elle yazılmaz; sihirbazın kullandığı servisler
-/// örnek dosyalarla (optik-ornek.txt + sinif-listesi-ornek.xlsx) çalıştırılır, puanlar gerçek hesaplanır.
+/// Demo: geçmiş dönemde TAMAMLANMIŞ Vize ve Final sınavları. Veri elle yazılmaz; sihirbazın kullandığı servisler
+/// örnek dosyalarla (optik-ornek.txt / optik-final-ornek.txt + sinif-listesi-ornek.xlsx) çalıştırılır, puanlar gerçek hesaplanır.
 /// Servisler kapalı dönemde değişikliği reddettiği için çağıran, dersin dönemini bu sırada aktif tutmalıdır.
 /// </summary>
 public static class DemoPastTermSeeder
@@ -24,8 +24,22 @@ public static class DemoPastTermSeeder
         "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."
     ];
 
-    /// <summary>Sınavı oluşturur ve sihirbazın 5 adımını çalıştırır. Başarılıysa sınav Id'si, yoksa hata fırlatır.</summary>
-    public static async Task<int> CreateCompletedVizeAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir)
+    public const string VizeOptikFile = "optik-ornek.txt";
+    public const string FinalOptikFile = "optik-final-ornek.txt";
+
+    /// <summary>Vize'yi oluşturur, sihirbazın 5 adımını çalıştırır ve dersin öğrenme çıktılarını ekler. Başarılıysa sınav Id'si, yoksa hata fırlatır.</summary>
+    public static Task<int> CreateCompletedVizeAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir) =>
+        CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Vize, VizeOptikFile);
+
+    /// <summary>
+    /// Final'i optik-final-ornek.txt ile oluşturur (aynı sınıf listesi, aynı kitapçık düzeni). Öğrenme çıktıları
+    /// Vize'de eklendiyse onlar kullanılır, yoksa eklenir. Başarılıysa sınav Id'si, yoksa hata fırlatır.
+    /// </summary>
+    public static Task<int> CreateCompletedFinalAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir) =>
+        CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Final, FinalOptikFile);
+
+    private static async Task<int> CreateCompletedExamAsync(IServiceProvider services, int courseId, int instructorId,
+        string sampleDir, ExamType examType, string optikFile)
     {
         const UserRole role = UserRole.OgretimUyesi;
         var exams = services.GetRequiredService<IExamService>();
@@ -35,15 +49,15 @@ public static class DemoPastTermSeeder
         var outcomes = services.GetRequiredService<ILearningOutcomeService>();
         var db = services.GetRequiredService<AppDbContext>();
 
-        var created = await exams.CreateExamAsync(courseId, ExamType.Vize, ExamFormat.CoktanSecmeli, instructorId, role);
+        var created = await exams.CreateExamAsync(courseId, examType, ExamFormat.CoktanSecmeli, instructorId, role);
         Ensure(created.Status == CreateExamStatus.Created, $"Sınav oluşturulamadı: {created.Status}");
         var examId = created.Exam!.Id;
 
         // Adım 1: dosyalar
-        await using (var optik = File.OpenRead(Path.Combine(sampleDir, "optik-ornek.txt")))
+        await using (var optik = File.OpenRead(Path.Combine(sampleDir, optikFile)))
         await using (var list = File.OpenRead(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
         {
-            var upload = await files.UploadAsync(examId, new ExamUploadFile("optik-ornek.txt", optik),
+            var upload = await files.UploadAsync(examId, new ExamUploadFile(optikFile, optik),
                 [new ExamUploadFile("sinif-listesi-ornek.xlsx", list)], instructorId, role);
             Ensure(upload.Status == ExamFileStatus.Ok, string.Join("; ", upload.Errors));
         }
@@ -71,8 +85,12 @@ public static class DemoPastTermSeeder
         // Adım 5: kitapçık eşleştirmesi (B = A + 3), dersin öğrenme çıktıları ve soru ilişkileri
         var map = await outcomes.SaveBookletMapAsync(examId, new() { ["B"] = CorrectBookletRow() }, instructorId, role);
         Ensure(map.Ok, string.Join("; ", map.Errors));
-        foreach (var text in OutcomeTexts)
-            Ensure((await outcomes.AddOutcomeAsync(courseId, text, instructorId, role)).Ok, "Öğrenme çıktısı eklenemedi.");
+        // Çıktılar ders seviyesindedir: Vize eklediyse Final aynı çıktıları kullanır
+        if ((await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Count == 0)
+        {
+            foreach (var text in OutcomeTexts)
+                Ensure((await outcomes.AddOutcomeAsync(courseId, text, instructorId, role)).Ok, "Öğrenme çıktısı eklenemedi.");
+        }
         var outcomeIds = (await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Select(o => o.Id).ToList();
         // ÖÇ1 → 1-8, ÖÇ2 → 9-16, ÖÇ3 → 17-25
         var links = Enumerable.Range(1, QuestionCount)

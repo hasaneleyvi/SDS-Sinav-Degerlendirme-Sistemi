@@ -75,6 +75,8 @@ builder.Services.AddScoped<IExamReportService, ExamReportService>();
 builder.Services.AddSingleton(AccountSettings.FromConfiguration(builder.Configuration));
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<TermService>();
+builder.Services.AddScoped<GradingRuleService>();
+builder.Services.AddScoped<TermEvaluationService>();
 
 var app = builder.Build();
 

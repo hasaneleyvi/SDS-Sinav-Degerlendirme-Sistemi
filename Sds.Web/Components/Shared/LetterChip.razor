@@ -1,0 +1,15 @@
+@* Harf notu çipi: AA/BA yeşil, BB/CB mavi, CC/DC turuncu, FF kırmızı *@
+<MudChip T="string" Size="Size.Small" Color="ColorFor(Letter)" Class="ml-0" Style="min-width: 40px; justify-content: center;">@Letter</MudChip>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Letter { get; set; } = string.Empty;
+
+    public static Color ColorFor(string letter) => letter switch
+    {
+        "AA" or "BA" => Color.Success,
+        "BB" or "CB" => Color.Info,
+        "CC" or "DC" => Color.Warning,
+        _ => Color.Error
+    };
+}

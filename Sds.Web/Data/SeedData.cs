@@ -56,6 +56,10 @@ public static class SeedData
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var pastTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
         db.AcademicTerms.AddRange(term, pastTerm);
+        // Her dönemin kendi notlandırma kuralı (varsayılan: Vize %40, Final %60, AA 88 … FF 0)
+        db.GradingRules.AddRange(
+            GradingRuleService.CreateRule(term, GradeRules.Default),
+            GradingRuleService.CreateRule(pastTerm, GradeRules.Default));
 
         var password = provider.GetRequiredService<AccountSettings>().DefaultPassword;
         var hasher = new PasswordHasher<User>();
@@ -116,7 +120,7 @@ public static class SeedData
 
         await db.SaveChangesAsync();
 
-        // Geçmiş dönemde tamamlanmış Vize (örnek dosyalarla, servisler üzerinden)
+        // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
     }
@@ -128,7 +132,9 @@ public static class SeedData
     private static async Task SeedPastExamAsync(IServiceProvider provider, AppDbContext db,
         AcademicTerm pastTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir)
     {
-        if (!File.Exists(Path.Combine(sampleDir, "optik-ornek.txt")) || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+        if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
         {
             Console.WriteLine("Örnek dosyalar bulunamadı; geçmiş dönem sınavı eklenmedi.");
             return;
@@ -138,6 +144,7 @@ public static class SeedData
         try
         {
             await DemoPastTermSeeder.CreateCompletedVizeAsync(provider, courseId, instructorId, sampleDir);
+            await DemoPastTermSeeder.CreateCompletedFinalAsync(provider, courseId, instructorId, sampleDir);
         }
         catch (Exception ex)
         {
