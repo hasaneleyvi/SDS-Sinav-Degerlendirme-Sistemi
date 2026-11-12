@@ -47,6 +47,16 @@ public partial class TermService(AppDbContext db)
 {
     public static bool CanManageTerms(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
 
+    public const int FirstOptionYear = 2025;
+    public const int LastOptionYear = 2039;
+    public const string SameTermError = "Kaynak ve hedef dönem aynı olamaz.";
+
+    /// <summary>"Yeni Dönem" açılır listesi: 2025-2026 … 2039-2040.</summary>
+    public static IReadOnlyList<string> YearOptions { get; } =
+        Enumerable.Range(FirstOptionYear, LastOptionYear - FirstOptionYear + 1)
+            .Select(y => $"{y}-{y + 1}")
+            .ToList();
+
     public async Task<List<TermRow>?> GetTermsAsync(UserRole role)
     {
         if (!CanManageTerms(role))
@@ -113,7 +123,7 @@ public partial class TermService(AppDbContext db)
         if (!CanManageTerms(role))
             return new CourseTransferResult { Status = TermActionStatus.Forbidden };
         if (sourceTermId == targetTermId)
-            return new CourseTransferResult { Status = TermActionStatus.Invalid, Errors = ["Kaynak ve hedef dönem aynı olamaz."] };
+            return new CourseTransferResult { Status = TermActionStatus.Invalid, Errors = [SameTermError] };
 
         var termIds = new[] { sourceTermId, targetTermId };
         if (await db.AcademicTerms.CountAsync(t => termIds.Contains(t.Id)) != 2)
@@ -181,7 +191,7 @@ public partial class TermService(AppDbContext db)
     {
         var match = YearRegex().Match(year);
         if (!match.Success)
-            return "Öğretim yılı 2026-2027 biçiminde olmalıdır.";
+            return "Öğretim yılı YYYY-YYYY biçiminde olmalıdır (örn. 2026-2027).";
         var first = int.Parse(match.Groups[1].Value);
         var second = int.Parse(match.Groups[2].Value);
         if (second != first + 1)

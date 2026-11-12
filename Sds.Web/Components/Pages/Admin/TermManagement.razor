@@ -32,8 +32,13 @@ else
             <MudPaper Outlined="true" Class="pa-4 sds-full-height">
                 <MudText Typo="Typo.h6" Class="mb-3">Yeni Dönem</MudText>
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
-                    <MudTextField T="string" @bind-Value="_newYear" Label="Öğretim Yılı" Placeholder="2027-2028"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="9" Style="max-width: 160px;" />
+                    <MudSelect T="string" @bind-Value="_newYear" Label="Öğretim Yılı" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Style="max-width: 160px;">
+                        @foreach (var year in _yearOptions)
+                        {
+                            <MudSelectItem T="string" Value="year">@year</MudSelectItem>
+                        }
+                    </MudSelect>
                     <MudSelect T="Semester" @bind-Value="_newSemester" Label="Dönem" Variant="Variant.Outlined"
                                Margin="Margin.Dense" Style="max-width: 130px;">
                         @foreach (var semester in Enum.GetValues<Semester>())
@@ -69,9 +74,13 @@ else
                         }
                     </MudSelect>
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.ContentCopy"
-                               Class="mt-1" Disabled="@(_busy || _sourceTermId is null || _targetTermId is null)"
+                               Class="mt-1" Disabled="@(_busy || _sourceTermId is null || _targetTermId is null || SameTermSelected)"
                                OnClick="CopyCoursesAsync">Aktar</MudButton>
                 </MudStack>
+                @if (SameTermSelected)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Error" Class="mb-1">@TermService.SameTermError</MudText>
+                }
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
                     Kod, ad, sınıf, eğitmenler ve öğrenme çıktıları kopyalanır. Sınavlar kopyalanmaz. Hedefte zaten olan ders atlanır.
                 </MudText>
@@ -176,9 +185,11 @@ else
 
     private string? _newYear;
     private Semester _newSemester = Semester.Guz;
+    private List<string> _yearOptions = [.. TermService.YearOptions];
 
     private int? _sourceTermId;
     private int? _targetTermId;
+    private bool SameTermSelected => _sourceTermId is not null && _sourceTermId == _targetTermId;
     private CourseTransferResult? _transfer;
 
     private TermRow? _selectedTerm;
@@ -193,8 +204,18 @@ else
         _loading = false;
         // Varsayılan: hedef aktif dönem, liste aktif dönemin dersleri
         _targetTermId = _terms?.FirstOrDefault(t => t.IsActive)?.Id;
+        ResetNewYear();
         if (_terms?.FirstOrDefault(t => t.IsActive) is { } active)
             await SelectTermAsync(active);
+    }
+
+    /// <summary>Öğretim yılı varsayılanı: aktif dönemin yılı (listede yoksa listeye eklenir).</summary>
+    private void ResetNewYear()
+    {
+        var activeYear = _terms?.FirstOrDefault(t => t.IsActive)?.Year;
+        if (activeYear is not null && !_yearOptions.Contains(activeYear))
+            _yearOptions.Insert(0, activeYear);
+        _newYear = activeYear ?? _yearOptions[0];
     }
 
     private async Task LoadAsync()
@@ -221,8 +242,8 @@ else
         if (result.Ok)
         {
             Snackbar.Add("Dönem eklendi.", Severity.Success);
-            _newYear = null;
             await LoadAsync();
+            ResetNewYear();
         }
         else
         {

@@ -101,6 +101,51 @@ public sealed class TermManagementTests : IDisposable
         Assert.Equal(TermActionStatus.Invalid, (await _terms.AddTermAsync(year, Semester.Guz, UserRole.Admin)).Status);
     }
 
+    [Theory]
+    [InlineData("20262027")]
+    [InlineData("2026/2027")]
+    [InlineData("2026 - 2027")]
+    public async Task Year_without_dash_format_gives_turkish_message(string year)
+    {
+        var result = await _terms.AddTermAsync(year, Semester.Guz, UserRole.Admin);
+
+        Assert.Equal(TermActionStatus.Invalid, result.Status);
+        Assert.Contains("YYYY-YYYY", result.Message);
+        Assert.Equal(2, await _db.AcademicTerms.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("2027-2026")]
+    [InlineData("2026-2026")]
+    public async Task Year_second_must_be_first_plus_one(string year)
+    {
+        var result = await _terms.AddTermAsync(year, Semester.Guz, UserRole.Admin);
+
+        Assert.Equal(TermActionStatus.Invalid, result.Status);
+        Assert.Contains("bir fazla", result.Message);
+    }
+
+    [Fact]
+    public void Year_options_run_from_2025_2026_to_2039_2040_and_are_all_valid()
+    {
+        var options = TermService.YearOptions;
+
+        Assert.Equal(15, options.Count);
+        Assert.Equal("2025-2026", options[0]);
+        Assert.Equal("2039-2040", options[^1]);
+        Assert.All(options, o => Assert.Null(TermService.ValidateYear(o)));
+        Assert.Equal(options.Count, options.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Existing_year_and_semester_still_rejected_with_same_message()
+    {
+        var result = await _terms.AddTermAsync("2026-2027", Semester.Guz, UserRole.Admin);
+
+        Assert.Equal(TermActionStatus.Invalid, result.Status);
+        Assert.Equal("2026-2027 Güz dönemi zaten kayıtlı.", result.Message);
+    }
+
     [Fact]
     public async Task Instructor_cannot_manage_terms()
     {
@@ -163,6 +208,19 @@ public sealed class TermManagementTests : IDisposable
     public async Task Copy_to_same_term_is_rejected()
     {
         Assert.Equal(TermActionStatus.Invalid, (await _terms.CopyCoursesAsync(_oldTerm.Id, _oldTerm.Id, UserRole.Admin)).Status);
+    }
+
+    [Fact]
+    public async Task Copy_to_same_term_gives_message_and_changes_nothing()
+    {
+        var before = await _db.Courses.CountAsync();
+
+        var result = await _terms.CopyCoursesAsync(_newTerm.Id, _newTerm.Id, UserRole.BolumBaskani);
+
+        Assert.False(result.Ok);
+        Assert.Equal("Kaynak ve hedef dönem aynı olamaz.", result.Message);
+        Assert.Empty(result.Copied);
+        Assert.Equal(before, await _db.Courses.CountAsync());
     }
 
     // ---------- Dersin eğitmenleri ----------
