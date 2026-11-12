@@ -180,8 +180,9 @@ public partial class TermService(AppDbContext db)
                 ClassLevel = source.ClassLevel,
                 DepartmentId = source.DepartmentId
             };
-            foreach (var instructor in source.CourseInstructors)
-                course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructor.UserId });
+            // Sadece sorumlu eğitmenler aktarılır; yardımcılık o ders ve dönem için geçerlidir
+            foreach (var instructor in source.CourseInstructors.Where(ci => ci.Role == InstructorRole.Sorumlu))
+                course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructor.UserId, Role = InstructorRole.Sorumlu });
             db.Courses.Add(course);
             newOutcomes.Add((course, outcomes.GetValueOrDefault(source.Id) ?? []));
             copied.Add(label);

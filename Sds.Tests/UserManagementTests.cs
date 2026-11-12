@@ -10,7 +10,6 @@ namespace Sds.Tests;
 /// <summary>Kullanıcı yönetimi: rol kuralları, kendine işlem, son Admin, pasif giriş ve şifre sıfırlama.</summary>
 public sealed class UserManagementTests : IDisposable
 {
-    private const string DefaultPassword = "Varsayilan123*";
     private const string OwnPassword = "Kendi12345*";
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
@@ -29,7 +28,7 @@ public sealed class UserManagementTests : IDisposable
         _connection.Open();
         _db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
         _db.Database.EnsureCreated();
-        _service = new UserManagementService(_db, new AccountSettings(DefaultPassword));
+        _service = new UserManagementService(_db);
 
         var hasher = new PasswordHasher<User>();
         User Create(string email, string number, UserRole role)
@@ -82,7 +81,7 @@ public sealed class UserManagementTests : IDisposable
     // ---------- Ekleme ----------
 
     [Fact]
-    public async Task Head_creates_instructor_with_default_password_and_forced_change()
+    public async Task Head_creates_instructor_with_random_temporary_password_and_forced_change()
     {
         var result = await _service.CreateAsync(Form(), _head.Id, UserRole.BolumBaskani);
 
@@ -92,7 +91,11 @@ public sealed class UserManagementTests : IDisposable
         Assert.Equal(UserRole.OgretimUyesi, user.Role);
         Assert.True(user.MustChangePassword);
         Assert.True(user.IsActive);
-        Assert.True(AuthService.IsPasswordCorrect(user, DefaultPassword));
+        // Geçici şifre bir kez döner; veritabanında düz metin değil hash vardır
+        Assert.NotNull(result.TemporaryPassword);
+        Assert.True(AuthService.IsPasswordCorrect(user, result.TemporaryPassword!));
+        Assert.NotEqual(result.TemporaryPassword, user.PasswordHash);
+        Assert.DoesNotContain(result.TemporaryPassword!, user.PasswordHash);
     }
 
     [Theory]
@@ -277,12 +280,15 @@ public sealed class UserManagementTests : IDisposable
     }
 
     [Fact]
-    public async Task Reset_password_sets_default_and_forces_change()
+    public async Task Reset_password_sets_new_random_password_and_forces_change()
     {
         var result = await _service.ResetPasswordAsync(_instructor.Id, _head.Id, UserRole.BolumBaskani);
+        var second = await _service.ResetPasswordAsync(_instructor.Id, _head.Id, UserRole.BolumBaskani);
 
         Assert.True(result.Ok, result.Message);
-        var login = await new AuthService(_db).LoginAsync("saydogan@selcuk.edu.tr", DefaultPassword);
+        Assert.NotEqual(result.TemporaryPassword, second.TemporaryPassword);
+        Assert.False((await new AuthService(_db).LoginAsync("saydogan@selcuk.edu.tr", result.TemporaryPassword!)).Succeeded);
+        var login = await new AuthService(_db).LoginAsync("saydogan@selcuk.edu.tr", second.TemporaryPassword!);
         Assert.True(login.Succeeded);
         Assert.True(login.User!.MustChangePassword);
         Assert.False((await new AuthService(_db).LoginAsync("saydogan@selcuk.edu.tr", OwnPassword)).Succeeded);

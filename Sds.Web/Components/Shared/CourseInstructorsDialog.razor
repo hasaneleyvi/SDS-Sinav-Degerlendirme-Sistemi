@@ -3,7 +3,7 @@
 @* Dersin eğitmenleri: birden fazla seçilebilir, en az bir eğitmen kalmalı (kural sunucuda da kontrol edilir) *@
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">Dersin Eğitmenleri</MudText>
+        <MudText Typo="Typo.h6">Dersin Sorumlu Eğitmenleri</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary">@CourseTitle</MudText>
     </TitleContent>
     <DialogContent>
@@ -65,10 +65,11 @@
         var current = await CourseService.GetCourseInstructorsAsync(CourseId, ActorUserId, ActorRole);
         // Atanabilecekler: dersin bölümündeki aktif öğretim elemanları (yetki sunucuda)
         var active = await CourseService.GetAssignableInstructorsAsync(CourseId, ActorUserId, ActorRole);
-        _selected = current.Select(c => c.UserId).ToHashSet();
+        // Bu pencere sorumluları düzenler; yardımcılar ders sayfasından yönetilir (seçilirse sorumlu olur)
+        _selected = current.Where(c => !c.IsAssistant).Select(c => c.UserId).ToHashSet();
         // Aktif hocalar + derste kayıtlı ama pasif olanlar (listeden kaybolmasın)
         _options = active.Select(a => new Option(a.Id, a.FullName))
-            .Concat(current.Where(c => !c.IsActive).Select(c => new Option(c.UserId, $"{c.FullName} (pasif)")))
+            .Concat(current.Where(c => !c.IsActive && !c.IsAssistant).Select(c => new Option(c.UserId, $"{c.FullName} (pasif)")))
             .OrderBy(o => o.Name)
             .ToList();
     }

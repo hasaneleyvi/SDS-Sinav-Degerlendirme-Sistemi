@@ -83,6 +83,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CourseInstructor>(e =>
         {
             e.HasKey(x => new { x.CourseId, x.UserId });
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasOne(x => x.Course).WithMany(c => c.CourseInstructors).HasForeignKey(x => x.CourseId);
             e.HasOne(x => x.User).WithMany(u => u.CourseInstructors).HasForeignKey(x => x.UserId);
         });

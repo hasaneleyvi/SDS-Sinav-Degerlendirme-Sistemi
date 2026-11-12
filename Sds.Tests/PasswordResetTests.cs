@@ -103,18 +103,25 @@ public sealed class PasswordResetTests : IDisposable
     }
 
     [Fact]
-    public async Task Approve_SetsTemporaryPasswordByRule_AndForcesChange()
+    public async Task Approve_SetsRandomTemporaryPassword_AndForcesChange()
     {
         await _service.CreateRequestAsync("saydogan@selcuk.edu.tr");
 
         var result = await _service.ApproveAsync(await RequestIdAsync(_instructorId), _headId, UserRole.BolumBaskani);
 
         Assert.True(result.Ok);
-        Assert.Equal("saydogan12345*", result.TemporaryPassword);
+        var password = result.TemporaryPassword!;
+        // Eski kurallı şifre (e-posta öneki + sicil + *) artık üretilmez
+        Assert.NotEqual("saydogan12345*", password);
+        Assert.DoesNotContain("saydogan", password);
+        Assert.True(password.Length >= TemporaryPasswordGenerator.MinimumLength);
+        // Veritabanında düz metin yok
+        var stored = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == _instructorId);
+        Assert.DoesNotContain(password, stored.PasswordHash);
 
         // Yeni şifreyle giriş yapılabilir, eski şifre artık geçmez, değiştirme zorunlu
         var auth = new AuthService(_db);
-        var login = await auth.LoginAsync("saydogan@selcuk.edu.tr", "saydogan12345*");
+        var login = await auth.LoginAsync("saydogan@selcuk.edu.tr", password);
         Assert.True(login.Succeeded);
         Assert.True(login.User!.MustChangePassword);
         Assert.False((await auth.LoginAsync("saydogan@selcuk.edu.tr", OldPassword)).Succeeded);

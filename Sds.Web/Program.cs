@@ -72,7 +72,6 @@ builder.Services.AddScoped<ILearningOutcomeService, LearningOutcomeService>();
 builder.Services.AddScoped<ICancelledQuestionService, CancelledQuestionService>();
 builder.Services.AddScoped<IOpenEndedExamService, OpenEndedExamService>();
 builder.Services.AddScoped<IExamReportService, ExamReportService>();
-builder.Services.AddSingleton(AccountSettings.FromConfiguration(builder.Configuration));
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<TermService>();
 builder.Services.AddScoped<DepartmentService>();

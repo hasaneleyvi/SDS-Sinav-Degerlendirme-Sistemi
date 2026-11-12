@@ -177,6 +177,11 @@ namespace Sds.Web.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("CourseId", "UserId");
 
                     b.HasIndex("UserId");

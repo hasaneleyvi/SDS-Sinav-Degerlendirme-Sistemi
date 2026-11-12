@@ -173,8 +173,14 @@ else
         if (result is null || result.Canceled)
             return;
 
-        Snackbar.Add(row is null ? "Kullanıcı eklendi. İlk girişte şifresini değiştirmesi istenecek." : "Kullanıcı güncellendi.", Severity.Success);
         await LoadAsync();
+        // Yeni kullanıcı: geçici şifre bir kez gösterilir
+        if (row is null && result.Data is UserActionResult { TemporaryPassword: { } password } created)
+        {
+            var name = _users?.FirstOrDefault(u => u.Id == created.UserId)?.FullName ?? "Yeni kullanıcı";
+            await TemporaryPasswordDialog.ShowAsync(Dialogs, name, password);
+        }
+        Snackbar.Add(row is null ? "Kullanıcı eklendi." : "Kullanıcı güncellendi.", Severity.Success);
     }
 
     private async Task ToggleActiveAsync(UserRow row)
@@ -202,15 +208,15 @@ else
     {
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             "Şifreyi sıfırla",
-            $"{row.FullName} kullanıcısının şifresi sistemdeki varsayılan şifreye dönecek ve ilk girişte değiştirmesi istenecek. Emin misiniz?",
+            $"{row.FullName} kullanıcısı için rastgele yeni bir geçici şifre oluşturulacak ve ilk girişte değiştirmesi istenecek. Emin misiniz?",
             yesText: "Sıfırla", cancelText: "Vazgeç");
         if (confirmed != true) return;
 
         _busy = true;
         var result = await Users.ResetPasswordAsync(row.Id, _userId, _role);
         _busy = false;
-        if (result.Ok)
-            Snackbar.Add("Şifre varsayılan şifreye sıfırlandı. Kullanıcı ilk girişte yeni şifre belirleyecek.", Severity.Success);
+        if (result is { Ok: true, TemporaryPassword: { } password })
+            await TemporaryPasswordDialog.ShowAsync(Dialogs, row.FullName, password);
         else
             Snackbar.Add(result.Message, Severity.Warning);
     }

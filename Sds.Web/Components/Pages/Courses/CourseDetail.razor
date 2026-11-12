@@ -30,12 +30,35 @@ else
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">
         @course.ClassLevel. sınıf · @course.TermName
     </MudText>
-    @* Eğitmenler: herkes görür; değiştirme sadece bölüm başkanı (ve Admin, Dönem Yönetimi sayfasından) *@
+    @* Eğitmenler: herkes görür (Sorumlu / Yardımcı). Sorumluları bölüm başkanı değiştirir; yardımcıyı sorumlu veya
+       bölüm başkanı ekler/kaldırır. Kapalı dönemde değişiklik yok. Tüm kurallar sunucuda da kontrol edilir. *@
     <div class="d-flex align-center flex-wrap gap-1 mb-5">
         <MudIcon Icon="@Icons.Material.Outlined.Group" Size="Size.Small" Class="mud-text-secondary" />
-        <MudText Typo="Typo.body2" Class="mud-text-secondary">
-            Eğitmenler: @(_instructors.Count == 0 ? "-" : string.Join(", ", _instructors.Select(i => i.FullName)))
-        </MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mr-1">Eğitmenler:</MudText>
+        @if (_instructors.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">-</MudText>
+        }
+        @foreach (var instructor in _instructors)
+        {
+            var label = $"{instructor.FullName} · {(instructor.IsAssistant ? "Yardımcı" : "Sorumlu")}{(instructor.IsActive ? "" : " (pasif)")}";
+            @* Yardımcı çipindeki × = "Kaldır" (sadece sorumlu / bölüm başkanı, açık dönemde) *@
+            @if (instructor.IsAssistant && _canManageAssistants && !Closed)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0" Color="Color.Info"
+                         OnClose="@(_ => RemoveAssistantAsync(instructor))">@label</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0"
+                         Color="@(instructor.IsAssistant ? Color.Info : Color.Primary)">@label</MudChip>
+            }
+        }
+        @if (_canManageAssistants && !Closed)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd"
+                       OnClick="OpenAssistantDialogAsync">Yardımcı Ekle</MudButton>
+        }
         @if (CourseService.CanManageInstructors(_role))
         {
             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit"
@@ -181,6 +204,98 @@ else
     </div>
 }
 
+@* Yardımcı öğretim elemanı seçimi (adaylar: dersin bölümündeki aktif öğretim elemanları) *@
+<MudDialog @bind-Visible="_assistantDialogVisible" Options="_assistantDialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Yardımcı Ekle</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_assistantError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_assistantError</MudAlert>
+            }
+            @if (_assistantCandidates.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Bölümde eklenebilecek aktif öğretim elemanı yok.</MudAlert>
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_selectedAssistantId" Label="Öğretim elemanı" Variant="Variant.Outlined">
+                    @foreach (var candidate in _assistantCandidates)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)candidate.Id)">@candidate.FullName</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                Yardımcı bu derste (bu dönem) sınav, puanlama, eşleştirme, analiz ve rapor işlemlerini sorumlu ile aynı şekilde yapar.
+                Başka yardımcı atayamaz.
+            </MudText>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _assistantDialogVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_selectedAssistantId is null || _assistantBusy)"
+                   OnClick="AddAssistantAsync">Ekle</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private readonly DialogOptions _assistantDialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+    private bool _canManageAssistants;
+    private bool _assistantDialogVisible;
+    private bool _assistantBusy;
+    private List<InstructorOption> _assistantCandidates = [];
+    private int? _selectedAssistantId;
+    private string? _assistantError;
+
+    private async Task OpenAssistantDialogAsync()
+    {
+        var user = (await AuthState).User;
+        _assistantCandidates = await CourseService.GetAssistantCandidatesAsync(Id, user.GetUserId(), _role);
+        _selectedAssistantId = null;
+        _assistantError = null;
+        _assistantDialogVisible = true;
+    }
+
+    private async Task AddAssistantAsync()
+    {
+        if (_selectedAssistantId is null)
+            return;
+        var user = (await AuthState).User;
+        _assistantBusy = true;
+        var result = await CourseService.AddAssistantAsync(Id, _selectedAssistantId.Value, user.GetUserId(), _role);
+        _assistantBusy = false;
+        if (!result.Ok)
+        {
+            _assistantError = result.Error ?? "Bu işlem için yetkiniz yok.";
+            return;
+        }
+        _assistantDialogVisible = false;
+        Snackbar.Add("Yardımcı eklendi.", Severity.Success);
+        _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
+    }
+
+    private async Task RemoveAssistantAsync(CourseInstructorInfo assistant)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Yardımcıyı kaldır",
+            $"{assistant.FullName} bu dersteki yardımcı yetkisini kaybedecek. Girilmiş sınav verileri silinmez. Emin misiniz?",
+            yesText: "Kaldır", cancelText: "Vazgeç");
+        if (confirmed != true)
+            return;
+
+        var user = (await AuthState).User;
+        var result = await CourseService.RemoveAssistantAsync(Id, assistant.UserId, user.GetUserId(), _role);
+        if (result.Ok)
+            Snackbar.Add("Yardımcının yetkisi kaldırıldı.", Severity.Success);
+        else
+            Snackbar.Add(result.Error ?? "Bu işlem için yetkiniz yok.", Severity.Warning);
+        _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
+        StateHasChanged();
+    }
+}
+
 @code {
     [Parameter]
     public int Id { get; set; }
@@ -231,6 +346,7 @@ else
         {
             _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), _role);
             _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
+            _canManageAssistants = await CourseService.CanManageAssistantsAsync(Id, user.GetUserId(), _role);
         }
     }
 

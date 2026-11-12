@@ -6,7 +6,7 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public partial class UserManagementService(AppDbContext db, AccountSettings settings) : IUserManagementService
+public partial class UserManagementService(AppDbContext db) : IUserManagementService
 {
     public const string EmailDomain = "@selcuk.edu.tr";
 
@@ -114,7 +114,9 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
             DepartmentId = form.Role == UserRole.Admin ? null : department,
             IsActive = true, MustChangePassword = true
         };
-        user.PasswordHash = _hasher.HashPassword(user, settings.DefaultPassword);
+        // Rastgele geçici şifre: sadece bir kez (sonuçta) döner, veritabanında sadece hash saklanır
+        var temporaryPassword = TemporaryPasswordGenerator.Generate();
+        user.PasswordHash = _hasher.HashPassword(user, temporaryPassword);
         db.Users.Add(user);
         try
         {
@@ -125,7 +127,7 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
             // Eşzamanlı iki istekte benzersiz indeks son savunma hattıdır
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = ["Bu e-posta veya sicil no zaten kayıtlı."] };
         }
-        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id };
+        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword };
     }
 
     public async Task<UserActionResult> UpdateAsync(int userId, UserForm form, int actorUserId, UserRole actorRole)
@@ -205,10 +207,11 @@ public partial class UserManagementService(AppDbContext db, AccountSettings sett
         if (user.Id == actorUserId)
             return SelfAction("Kendi şifrenizi \"Şifre Değiştir\" sayfasından değiştirin.");
 
-        user.PasswordHash = _hasher.HashPassword(user, settings.DefaultPassword);
+        var temporaryPassword = TemporaryPasswordGenerator.Generate();
+        user.PasswordHash = _hasher.HashPassword(user, temporaryPassword);
         user.MustChangePassword = true;
         await db.SaveChangesAsync();
-        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id };
+        return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword };
     }
 
     // ---------- Yardımcılar ----------

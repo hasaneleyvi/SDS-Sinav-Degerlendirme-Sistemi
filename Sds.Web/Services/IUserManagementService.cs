@@ -40,6 +40,8 @@ public class UserActionResult
     public UserActionStatus Status { get; init; }
     public List<string> Errors { get; init; } = [];
     public int UserId { get; init; }
+    /// <summary>Yeni kullanıcı ve "Şifreyi Sıfırla" sonrası rastgele geçici şifre. Sadece bir kez, ekranda gösterilir.</summary>
+    public string? TemporaryPassword { get; init; }
     public bool Ok => Status == UserActionStatus.Ok;
 
     /// <summary>Ekranda gösterilecek tek metin.</summary>
@@ -68,12 +70,13 @@ public interface IUserManagementService
     /// </summary>
     Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole, int? departmentId = null);
 
+    /// <summary>Yeni kullanıcı; rastgele geçici şifre sonuçta bir kez döner (veritabanında sadece hash).</summary>
     Task<UserActionResult> CreateAsync(UserForm form, int actorUserId, UserRole actorRole);
 
     Task<UserActionResult> UpdateAsync(int userId, UserForm form, int actorUserId, UserRole actorRole);
 
     Task<UserActionResult> SetActiveAsync(int userId, bool isActive, int actorUserId, UserRole actorRole);
 
-    /// <summary>Şifreyi varsayılan şifreye döndürür; ilk girişte değiştirme zorunlu olur.</summary>
+    /// <summary>Rastgele yeni geçici şifre verir (sonuçta bir kez döner); ilk girişte değiştirme zorunlu olur.</summary>
     Task<UserActionResult> ResetPasswordAsync(int userId, int actorUserId, UserRole actorRole);
 }

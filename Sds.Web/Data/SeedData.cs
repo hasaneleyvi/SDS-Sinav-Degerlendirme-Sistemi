@@ -67,8 +67,14 @@ public static class SeedData
         var eem = new Department { Name = "Elektrik-Elektronik Mühendisliği", Code = "EEM", Faculty = faculty };
         db.Departments.AddRange(bm, eem);
 
-        var password = provider.GetRequiredService<AccountSettings>().DefaultPassword;
+        // Şifre: SADECE Development ortamında appsettings.Development.json → "Demo:Sifre" (demo kolaylığı).
+        // Başka ortamda sabit şifre yoktur: her hesap rastgele geçici şifre alır; ilk girişte değiştirme zorunludur.
+        var environment = provider.GetRequiredService<IHostEnvironment>();
+        var demoPassword = environment.IsDevelopment()
+            ? provider.GetRequiredService<IConfiguration>()["Demo:Sifre"]
+            : null;
         var hasher = new PasswordHasher<User>();
+        var generatedPasswords = new Dictionary<User, string>();
         User CreateUser(string email, string title, string firstName, string lastName, string employeeNumber, UserRole role, Department? department)
         {
             var user = new User
@@ -83,6 +89,9 @@ public static class SeedData
                 Department = department,
                 MustChangePassword = true
             };
+            var password = string.IsNullOrEmpty(demoPassword) ? TemporaryPasswordGenerator.Generate() : demoPassword;
+            if (string.IsNullOrEmpty(demoPassword))
+                generatedPasswords[user] = password;
             user.PasswordHash = hasher.HashPassword(user, password);
             return user;
         }
@@ -137,6 +146,11 @@ public static class SeedData
         bm.HeadUserId = head.Id;
         eem.HeadUserId = eemHead.Id;
         await db.SaveChangesAsync();
+
+        // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık hesabının geçici şifresi bir kez konsola yazılır.
+        // Diğer hesapların şifresini Dekanlık "Şifreyi Sıfırla" ile verir.
+        if (generatedPasswords.TryGetValue(dean, out var deanPassword))
+            Console.WriteLine($"İlk Dekanlık hesabı: {dean.Email} · geçici şifre (bir kez gösterilir): {deanPassword}");
 
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");

@@ -33,10 +33,6 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
         return db.PasswordResetRequests.Where(r => r.User.DepartmentId == departmentId && r.User.Role != UserRole.Admin);
     }
 
-    // Hocanın önerdiği kural: e-postada "@" öncesi + sicil no + "*" (örn. saydogan12345*)
-    public static string BuildTemporaryPassword(User user) =>
-        user.Email.Split('@')[0] + user.EmployeeNumber + "*";
-
     public async Task CreateRequestAsync(string email)
     {
         var normalizedEmail = email.Trim().ToLowerInvariant();
@@ -87,7 +83,8 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
         if (request.UserId == actorUserId)
             return new PasswordResetActionResult { Status = PasswordResetActionStatus.OwnRequest };
 
-        var temporaryPassword = BuildTemporaryPassword(request.User);
+        // Tahmin edilemeyen rastgele geçici şifre (yönerge: e-posta + sicil gibi kurallı şifre yasak)
+        var temporaryPassword = TemporaryPasswordGenerator.Generate();
         request.User.PasswordHash = _hasher.HashPassword(request.User, temporaryPassword);
         request.User.MustChangePassword = true;
         MarkProcessed(request, PasswordResetStatus.Onaylandi, actorUserId);

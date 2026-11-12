@@ -5,7 +5,9 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 /// <param name="IsReadOnly">Ders aktif olmayan (kapalı) bir dönemde: sınav verileri sadece görüntülenebilir.</param>
-public record CourseSummary(int Id, string Code, string Name, int ClassLevel, string TermName, bool IsOwnCourse, bool IsReadOnly = false, int TermId = 0);
+/// <param name="IsAssistant">Kullanıcı bu derste Yardımcı öğretim elemanı (sorumlu değil).</param>
+public record CourseSummary(int Id, string Code, string Name, int ClassLevel, string TermName, bool IsOwnCourse,
+    bool IsReadOnly = false, int TermId = 0, bool IsAssistant = false);
 
 public enum CourseAccessStatus
 {
@@ -22,14 +24,19 @@ public static class TermClosedText
     public const string Message = "Bu dönem kapalı; veriler sadece görüntülenebilir.";
 }
 
-public record CourseInstructorInfo(int UserId, string FullName, bool IsActive);
+public record CourseInstructorInfo(int UserId, string FullName, bool IsActive, InstructorRole Role = InstructorRole.Sorumlu)
+{
+    public bool IsAssistant => Role == InstructorRole.Yardimci;
+}
 
 public enum InstructorUpdateStatus
 {
     Ok,
     Forbidden,
     NotFound,
-    Invalid
+    Invalid,
+    /// <summary>Ders kapalı dönemde; eğitmen/yardımcı değiştirilemez.</summary>
+    TermClosed
 }
 
 public record InstructorUpdateResult(InstructorUpdateStatus Status, string? Error = null)
@@ -202,13 +209,14 @@ public class CourseService(AppDbContext db)
             {
                 c.Id, c.Code, c.Name, c.ClassLevel,
                 c.AcademicTermId, c.AcademicTerm.Year, c.AcademicTerm.Semester, c.AcademicTerm.IsActive,
-                IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId)
+                IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId),
+                IsAssistant = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Yardimci)
             })
             .ToListAsync();
 
         return rows
             .Select(r => new CourseSummary(r.Id, r.Code, r.Name, r.ClassLevel,
-                TermLabels.Format(r.Year, r.Semester), r.IsOwn, !r.IsActive, r.AcademicTermId))
+                TermLabels.Format(r.Year, r.Semester), r.IsOwn, !r.IsActive, r.AcademicTermId, r.IsAssistant))
             .ToList();
     }
 
@@ -235,7 +243,9 @@ public class CourseService(AppDbContext db)
             {
                 c.Id, c.Code, c.Name, c.ClassLevel, c.DepartmentId,
                 c.AcademicTermId, c.AcademicTerm.Year, c.AcademicTerm.Semester, c.AcademicTerm.IsActive,
-                IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId)
+                // Sorumlu VE yardımcı "kendi dersi" sayılır: yardımcı sınav işlemlerinde sorumlu ile aynı yetkiye sahiptir
+                IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId),
+                IsAssistant = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Yardimci)
             })
             .FirstOrDefaultAsync();
 
@@ -252,7 +262,7 @@ public class CourseService(AppDbContext db)
             return new CourseAccessResult(CourseAccessStatus.Forbidden, null);
 
         var course = new CourseSummary(row.Id, row.Code, row.Name, row.ClassLevel,
-            TermLabels.Format(row.Year, row.Semester), row.IsOwn, !row.IsActive, row.AcademicTermId);
+            TermLabels.Format(row.Year, row.Semester), row.IsOwn, !row.IsActive, row.AcademicTermId, row.IsAssistant);
         return new CourseAccessResult(CourseAccessStatus.Allowed, course);
     }
 
@@ -297,9 +307,9 @@ public class CourseService(AppDbContext db)
 
         var rows = await db.CourseInstructors.AsNoTracking()
             .Where(ci => ci.CourseId == courseId)
-            .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive))
+            .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive, ci.Role))
             .ToListAsync();
-        return rows.OrderBy(r => r.FullName).ToList();
+        return rows.OrderBy(r => r.Role).ThenBy(r => r.FullName).ToList();
     }
 
     /// <summary>"Eğitmenleri Düzenle" listesi: dersin bölümündeki aktif öğretim elemanları. Yetki yoksa boş.</summary>
@@ -332,19 +342,20 @@ public class CourseService(AppDbContext db)
             {
                 c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType, DepartmentCode = c.Department.Code,
                 Instructors = c.CourseInstructors
-                    .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive))
+                    .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive, ci.Role))
                     .ToList()
             })
             .ToListAsync();
 
         return courses
             .Select(c => new TermCourseRow(c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType,
-                c.Instructors.OrderBy(i => i.FullName).ToList(), c.DepartmentCode))
+                c.Instructors.OrderBy(i => i.Role).ThenBy(i => i.FullName).ToList(), c.DepartmentCode))
             .ToList();
     }
 
     /// <summary>
-    /// Dersin eğitmenlerini verilen listeyle değiştirir (birden fazla olabilir, en az bir eğitmen kalmalı).
+    /// Dersin SORUMLU eğitmenlerini verilen listeyle değiştirir (birden fazla olabilir, en az bir sorumlu kalmalı).
+    /// Yardımcılar bu listeden etkilenmez; listede seçilen bir yardımcı sorumluya yükseltilir.
     /// Admin her dersi, bölüm başkanı sadece kendi bölümünün dersini değiştirir. Yeni eklenenler dersin bölümünün
     /// aktif öğretim elemanı olmalıdır. Yetki sunucuda kontrol edilir.
     /// </summary>
@@ -372,9 +383,99 @@ public class CourseService(AppDbContext db)
         if (validCount != added.Count)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Seçilen eğitmenlerden biri dersin bölümünde aktif bir öğretim elemanı değil.");
 
-        course.CourseInstructors.RemoveAll(ci => !ids.Contains(ci.UserId));
+        // Listede olmayan sorumlular çıkar; yardımcılar kalır (listede seçildiyse sorumlu olur)
+        course.CourseInstructors.RemoveAll(ci => ci.Role == InstructorRole.Sorumlu && !ids.Contains(ci.UserId));
+        foreach (var assistant in course.CourseInstructors.Where(ci => ci.Role == InstructorRole.Yardimci && ids.Contains(ci.UserId)))
+            assistant.Role = InstructorRole.Sorumlu;
         foreach (var id in added)
-            course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = id });
+            course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = id, Role = InstructorRole.Sorumlu });
+        await db.SaveChangesAsync();
+        return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
+    }
+
+    // ---------- Yardımcı öğretim elemanı (ders bazında) ----------
+
+    /// <summary>
+    /// Yardımcı ekleyip kaldırabilir mi? Dersin SORUMLU öğretim elemanı veya dersin bölümünün başkanı.
+    /// Yardımcı başka yardımcı atayamaz; Admin ders sayfalarını kullanmaz. Kapalı dönem ayrıca kontrol edilir.
+    /// </summary>
+    public async Task<bool> CanManageAssistantsAsync(int courseId, int userId, UserRole role)
+    {
+        var course = await db.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId)
+            .Select(c => new
+            {
+                c.DepartmentId,
+                IsResponsible = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Sorumlu)
+            })
+            .FirstOrDefaultAsync();
+        if (course is null || role == UserRole.Admin)
+            return false;
+        return course.IsResponsible ||
+            await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == course.DepartmentId;
+    }
+
+    /// <summary>Yetki + ders var mı + dönem açık mı; sorun yoksa dersi (eğitmenleriyle) döner.</summary>
+    private async Task<(Course? Course, InstructorUpdateResult? Error)> FindCourseForAssistantChangeAsync(int courseId, int actorUserId, UserRole role)
+    {
+        var course = await db.Courses.Include(c => c.CourseInstructors).Include(c => c.AcademicTerm)
+            .FirstOrDefaultAsync(c => c.Id == courseId);
+        if (course is null)
+            return (null, new InstructorUpdateResult(InstructorUpdateStatus.NotFound));
+        if (!await CanManageAssistantsAsync(courseId, actorUserId, role))
+            return (null, new InstructorUpdateResult(InstructorUpdateStatus.Forbidden));
+        if (!course.AcademicTerm.IsActive)
+            return (null, new InstructorUpdateResult(InstructorUpdateStatus.TermClosed, TermClosedText.Message));
+        return (course, null);
+    }
+
+    /// <summary>Yardımcı adayları: dersin bölümündeki aktif öğretim elemanları (derste zaten olanlar hariç). Yetki yoksa boş.</summary>
+    public async Task<List<InstructorOption>> GetAssistantCandidatesAsync(int courseId, int userId, UserRole role)
+    {
+        if (!await CanManageAssistantsAsync(courseId, userId, role))
+            return [];
+        var course = await db.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId)
+            .Select(c => new { c.DepartmentId, Members = c.CourseInstructors.Select(ci => ci.UserId).ToList() })
+            .FirstAsync();
+        var candidates = await ActiveInstructorsOfAsync(course.DepartmentId);
+        return candidates.Where(c => !course.Members.Contains(c.Id)).ToList();
+    }
+
+    /// <summary>
+    /// Derse yardımcı öğretim elemanı ekler. Kim: dersin sorumlusu veya bölüm başkanı. Yardımcı: aynı bölümde,
+    /// aktif, Admin olmayan ve derste henüz bulunmayan bir kullanıcı. Kapalı dönemde reddedilir.
+    /// </summary>
+    public async Task<InstructorUpdateResult> AddAssistantAsync(int courseId, int assistantUserId, int actorUserId, UserRole role)
+    {
+        var (course, error) = await FindCourseForAssistantChangeAsync(courseId, actorUserId, role);
+        if (course is null)
+            return error!;
+
+        if (course.CourseInstructors.Any(ci => ci.UserId == assistantUserId))
+            return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Bu kişi zaten dersin eğitmenleri arasında.");
+        var valid = await db.Users.AnyAsync(u => u.Id == assistantUserId && u.IsActive &&
+            u.DepartmentId == course.DepartmentId && u.Role != UserRole.Admin);
+        if (!valid)
+            return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Yardımcı, dersin bölümünde aktif bir öğretim elemanı olmalıdır.");
+
+        course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = assistantUserId, Role = InstructorRole.Yardimci });
+        await db.SaveChangesAsync();
+        return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
+    }
+
+    /// <summary>Yardımcının bu dersteki yetkisini kaldırır (sadece Yardımcı rolündeki kayıt silinir; sorumlu kaldırılamaz).</summary>
+    public async Task<InstructorUpdateResult> RemoveAssistantAsync(int courseId, int assistantUserId, int actorUserId, UserRole role)
+    {
+        var (course, error) = await FindCourseForAssistantChangeAsync(courseId, actorUserId, role);
+        if (course is null)
+            return error!;
+
+        var link = course.CourseInstructors.FirstOrDefault(ci => ci.UserId == assistantUserId && ci.Role == InstructorRole.Yardimci);
+        if (link is null)
+            return new InstructorUpdateResult(InstructorUpdateStatus.NotFound, "Bu kişi dersin yardımcısı değil.");
+
+        course.CourseInstructors.Remove(link);
         await db.SaveChangesAsync();
         return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
     }

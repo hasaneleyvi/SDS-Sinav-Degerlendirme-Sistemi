@@ -60,7 +60,7 @@
             @if (EditUser is null)
             {
                 <MudAlert Severity="Severity.Info" Dense="true">
-                    Şifre sistemdeki varsayılan şifredir; kullanıcı ilk girişte şifresini değiştirmek zorundadır.
+                    Kaydedince rastgele bir geçici şifre oluşturulur ve sadece bir kez gösterilir. Kullanıcı ilk girişte şifresini değiştirmek zorundadır.
                 </MudAlert>
             }
         </MudStack>
@@ -129,7 +129,7 @@
         _saving = false;
 
         if (result.Ok)
-            MudDialog.Close(DialogResult.Ok(result.UserId));
+            MudDialog.Close(DialogResult.Ok(result));
         else
             _errors = result.Status == UserActionStatus.Invalid ? result.Errors : [result.Message];
     }

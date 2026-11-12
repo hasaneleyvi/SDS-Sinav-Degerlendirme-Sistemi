@@ -65,7 +65,12 @@ else
                                     <div class="d-flex flex-wrap align-center gap-1 mb-1">
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
                                                  Class="ma-0">@course.Code</MudChip>
-                                        @if (_isDepartmentHead && course.IsOwnCourse)
+                                        @if (course.IsAssistant)
+                                        {
+                                            <MudChip T="string" Color="Color.Info" Size="Size.Small" Class="ma-0"
+                                                     Icon="@Icons.Material.Outlined.SupervisorAccount">Yardımcı</MudChip>
+                                        }
+                                        else if (_isDepartmentHead && course.IsOwnCourse)
                                         {
                                             <MudChip T="string" Color="Color.Secondary" Size="Size.Small" Class="ma-0"
                                                      Icon="@Icons.Material.Filled.Person">Sizin dersiniz</MudChip>
