@@ -19,7 +19,9 @@ else
     <MudGrid Class="mb-2">
         <MudItem xs="12" sm="4">
             @* Format "0.##": 100 → "100", 3.85 → "3,85" (veritabanından gelen 100.0 "100,0" görünmesin) *@
-            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan" Min="1" Max="1000"
+            @* Karma: bu alan ÇS bölümünün puanıdır (sınavın toplamı aşağıdaki açık uçlu soru ayarında) *@
+            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged"
+                             Label="@(Mixed ? "Çoktan Seçmeli Bölüm Puanı" : "Maksimum Puan")" Min="1" Max="1000"
                              Format="0.##" Variant="Variant.Outlined" Disabled="settingsLocked" />
         </MudItem>
         <MudItem xs="12" sm="4">
@@ -259,6 +261,14 @@ else
     [Parameter]
     public bool EditMode { get; set; }
 
+    /// <summary>Karma sınav: "Maksimum Puan" yerine "Çoktan Seçmeli Bölüm Puanı".</summary>
+    [Parameter]
+    public bool Mixed { get; set; }
+
+    /// <summary>Ayarlar (puan, kitapçık, dinamik puan, çoklu doğru) kaydedildi (karmada açık uçlu toplam kontrolü için).</summary>
+    [Parameter]
+    public EventCallback OnSettingsSaved { get; set; }
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -392,6 +402,8 @@ else
         var result = await AnswerKeys.SaveSettingsAsync(ExamId, settings, user.GetUserId(), user.GetRole());
         if (!result.Ok)
             Snackbar.Add(result.Errors.FirstOrDefault() ?? "Ayarlar kaydedilemedi.", Severity.Error);
+        else
+            await OnSettingsSaved.InvokeAsync();
     }
 
     private bool IsKeyReady() =>

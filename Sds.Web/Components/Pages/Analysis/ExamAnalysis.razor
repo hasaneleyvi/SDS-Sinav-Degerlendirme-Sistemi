@@ -67,6 +67,35 @@ else
         }
     </MudGrid>
 
+    @if (r.Parts is { } parts)
+    {
+        @* Karma: bölüm özetleri (Adım 4'teki "ÇS Puanı" / "Açık Uçlu Puanı" sütunlarıyla aynı kaynak) *@
+        <MudText Typo="Typo.h6" Class="mb-2">Bölüm Özetleri</MudText>
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0">
+                <thead>
+                    <tr><th>Bölüm</th><th>Bölüm Puanı</th><th>Ortalama</th><th>Başarı (ortalama / bölüm puanı)</th><th>Bölümü eksik giren</th></tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Çoktan Seçmeli (ÇS Puanı)</td>
+                        <td>@ExamLabels.Points(parts.MultipleChoiceMax)</td>
+                        <td>@ExamLabels.Points(parts.MultipleChoiceMean)</td>
+                        <td><MudChip T="string" Size="Size.Small" Color="@RateColor(parts.MultipleChoiceRate)">%@Percent(parts.MultipleChoiceRate)</MudChip></td>
+                        <td>@parts.MissingOptikCount (optik kaydı yok)</td>
+                    </tr>
+                    <tr>
+                        <td>Açık Uçlu (Açık Uçlu Puanı)</td>
+                        <td>@ExamLabels.Points(parts.OpenMax)</td>
+                        <td>@ExamLabels.Points(parts.OpenMean)</td>
+                        <td><MudChip T="string" Size="Size.Small" Color="@RateColor(parts.OpenRate)">%@Percent(parts.OpenRate)</MudChip></td>
+                        <td>@parts.MissingOpenCount (açık uçlu puanı yok)</td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+
     @* 2. Genel bilgiler *@
     <MudText Typo="Typo.h6" Class="mb-2">Genel Bilgiler</MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
@@ -79,6 +108,16 @@ else
                 <tr><th>Sınav Şekli</th><td>@ExamLabels.FormatName(r.Format)</td></tr>
                 <tr><th>Soru Sayısı</th><td>@r.QuestionCount</td></tr>
                 <tr><th>Maksimum Puan</th><td>@ExamLabels.Points(r.MaxScore)</td></tr>
+                @if (r.Parts is { } p)
+                {
+                    <tr>
+                        <th>Bölümler</th>
+                        <td>
+                            Çoktan seçmeli @ExamLabels.Points(p.MultipleChoiceMax) puan (1–@(r.OpenFrom - 1). sorular) +
+                            açık uçlu @ExamLabels.Points(p.OpenMax) puan (@string.Join(", ", r.OpenQuestions.Select(q => QuestionLabel(q.QuestionNo))))
+                        </td>
+                    </tr>
+                }
                 @if (r.IsMultipleChoice)
                 {
                     <tr><th>Kitapçık Sayısı</th><td>@r.BookletCount</td></tr>
@@ -100,7 +139,8 @@ else
     @* 4. Soru bazlı başarı *@
     <MudText Typo="Typo.h6" Class="mb-1">Soru Bazlı Başarı</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
-        @(r.IsMultipleChoice ? "Soru numaraları A kitapçığına göredir. Başarı = doğru cevaplayanların oranı." : "Başarı = ortalama puan / soru puanı.")
+        @(r.IsMixed ? "Çoktan seçmeli sorular A kitapçığı numarasıyla (başarı = doğru oranı); açık uçlu sorular S ile (başarı = ortalama / soru puanı)."
+            : r.IsMultipleChoice ? "Soru numaraları A kitapçığına göredir. Başarı = doğru cevaplayanların oranı." : "Başarı = ortalama puan / soru puanı.")
         &lt; %40 kırmızı, %40–69 turuncu, ≥ %70 yeşil; iptal edilen sorular gri.
     </MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
@@ -188,6 +228,33 @@ else
         </MudPaper>
     }
 
+    @if (r.IsMixed)
+    {
+        @* Karma: açık uçlu soru analizi (AnalyzeOpenEnded; girenler, boş = 0) *@
+        <MudText Typo="Typo.h6" Class="mb-2">Açık Uçlu Soru Analizi</MudText>
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                <thead>
+                    <tr><th>Soru</th><th>Soru Puanı</th><th>Ortalama</th><th>Başarı</th><th>En Düşük</th><th>En Yüksek</th><th>Zorluk</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var q in r.OpenQuestions)
+                    {
+                        <tr>
+                            <td>@QuestionLabel(q.QuestionNo)</td>
+                            <td>@ExamLabels.Points(q.MaxPoints)</td>
+                            <td>@ExamLabels.Points(q.Mean)</td>
+                            <td><MudChip T="string" Size="Size.Small" Color="@RateColor(q.SuccessRate)">%@Percent(q.SuccessRate)</MudChip></td>
+                            <td>@ExamLabels.Points(q.Min)</td>
+                            <td>@ExamLabels.Points(q.Max)</td>
+                            <td>@QuestionAnalysisService.DifficultyLabel(q.Difficulty)</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+
     @* 7. Öğrenci performansı *@
     <MudText Typo="Typo.h6" Class="mb-2">Öğrenci Performans İncelemesi</MudText>
     <div class="no-print mb-3">
@@ -215,6 +282,15 @@ else
                 @if (score.ProjectScore is { } project)
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Proje: @ExamLabels.Points(project)</MudChip>
+                }
+                @if (r.IsMixed)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">ÇS Puanı: @ExamLabels.Points(score.MultipleChoiceScore ?? 0)</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Açık Uçlu Puanı: @ExamLabels.Points(score.OpenScore ?? 0)</MudChip>
+                    @if (score.PartWarning is not null)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">@score.PartWarning</MudChip>
+                    }
                 }
                 @if (r.IsMultipleChoice)
                 {
@@ -259,6 +335,25 @@ else
                             <tr>
                                 <td>S@(q.QuestionNo)</td>
                                 <td>@ExamLabels.Points(q.Points ?? 0) / @ExamLabels.Points(q.MaxPoints ?? 0)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            @if (r.IsMixed)
+            {
+                @* Karma: ÇS tablosunun (veya optik uyarısının) altında açık uçlu sorular *@
+                <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Açık Uçlu Sorular</MudText>
+                <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                    <thead>
+                        <tr><th>Soru</th><th>Aldığı Puan / Soru Puanı</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var q in _student.OpenQuestions)
+                        {
+                            <tr>
+                                <td>S@(q.QuestionNo)</td>
+                                <td>@(q.Points is decimal p ? ExamLabels.Points(p) : "Boş (0)") / @ExamLabels.Points(q.MaxPoints ?? 0)</td>
                             </tr>
                         }
                     </tbody>
@@ -363,7 +458,8 @@ else
     // Tarayıcının yazdırma penceresi; menü ve butonlar print CSS ile gizlenir (app.css)
     private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
 
-    private string QuestionLabel(int questionNo) => _report!.IsMultipleChoice ? questionNo.ToString() : $"S{questionNo}";
+    // ÇS sorusu "7", açık uçlu soru "S26" (karmada açık uçlu sorular N+1'den başlar)
+    private string QuestionLabel(int questionNo) => ExamLabels.QuestionLabel(questionNo, _report!.OpenFrom);
 
     private static string Percent(decimal value) => value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 

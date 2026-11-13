@@ -126,12 +126,32 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         if (access.Status != CourseAccessStatus.Allowed)
             return new ScoringResult { Status = ExamFileService.MapStatus(access.Status) };
 
+        if (!await db.AnswerKeyItems.AnyAsync(k => k.ExamId == examId))
+            return new ScoringResult { Status = ExamFileStatus.Invalid, Errors = ["Cevap anahtarı kaydedilmemiş."] };
+
+        var scores = await RescoreAsync(db, examId);
+        return new ScoringResult
+        {
+            Status = ExamFileStatus.Ok,
+            AttendedCount = scores.Count(s => s.Attended),
+            AbsentCount = scores.Count(s => !s.Attended),
+            WarningCount = scores.Count(s => s.Warning != null)
+        };
+    }
+
+    /// <summary>
+    /// Sınavın ExamScore kayıtlarını yeniden yazar — puan hesabının TEK yeri (yetki kontrolü ÇAĞIRANDA yapılır).
+    /// Çoktan seçmeli: onaylı eşleşmesi olan optik satırı puanlanır, diğerleri Girmedi.
+    /// Karma: ÇS puanı (tavan: ÇS bölüm puanı) + açık uçlu soru puanları (MixedExam.RawScore); optik VEYA açık uçlu puanı
+    /// olan öğrenci girdi sayılır. Bonus/manuel/proje ayrı tabloda (ScoreAdjustment) olduğu için korunur.
+    /// </summary>
+    public static async Task<List<ExamScore>> RescoreAsync(AppDbContext db, int examId)
+    {
         var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking()
             .Where(k => k.ExamId == examId)
             .ToListAsync());
-        if (keys.Count == 0)
-            return new ScoringResult { Status = ExamFileStatus.Invalid, Errors = ["Cevap anahtarı kaydedilmemiş."] };
+        var mixed = MixedExam.IsMixed(exam.Format);
 
         // Sadece onaylı eşleşmeler; anahtar satırları ve göz ardı edilen satırlar puanlanmaz
         var matched = await db.StudentMatches.AsNoTracking()
@@ -142,46 +162,54 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             .Where(c => c.ExamId == examId)
             .Select(c => c.StudentNumber)
             .ToListAsync();
+        // Karma: açık uçlu soru puanları (öğrenci no → puanlar)
+        var open = mixed
+            ? (await db.QuestionScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync())
+                .GroupBy(s => s.StudentNumber)
+                .ToDictionary(g => g.Key, g => g.Select(s => s.Points).ToList())
+            : [];
 
+        var multipleChoiceMax = MixedExam.MultipleChoiceMax(exam);
         var scores = new List<ExamScore>();
         foreach (var number in students)
         {
-            if (!matched.TryGetValue(number, out var record))
+            var hasOptik = matched.TryGetValue(number, out var record);
+            var openPoints = open.GetValueOrDefault(number) ?? [];
+            if (!(mixed ? MixedExam.Attended(hasOptik, openPoints.Count > 0) : hasOptik))
             {
                 scores.Add(new ExamScore { ExamId = examId, StudentNumber = number, Attended = false });
                 continue;
             }
 
-            var outcome = Score(record.Booklet, record.Answers, keys, exam.BookletCount, exam.MaxScore, exam.CancelMethod);
+            var outcome = hasOptik
+                ? Score(record!.Booklet, record.Answers, keys, exam.BookletCount, multipleChoiceMax, exam.CancelMethod)
+                : null;
             scores.Add(new ExamScore
             {
                 ExamId = examId,
                 StudentNumber = number,
-                OptikRecordId = record.Id,
+                OptikRecordId = record?.Id,
                 Attended = true,
-                Booklet = outcome.Booklet,
-                CorrectCount = outcome.CorrectCount,
-                WrongCount = outcome.WrongCount,
-                BlankCount = outcome.BlankCount,
-                RawScore = outcome.RawScore,
-                Warning = outcome.Warning
+                Booklet = outcome?.Booklet,
+                CorrectCount = outcome?.CorrectCount ?? 0,
+                WrongCount = outcome?.WrongCount ?? 0,
+                BlankCount = outcome?.BlankCount ?? 0,
+                RawScore = mixed ? MixedExam.RawScore(outcome?.RawScore, openPoints, exam.MaxScore) : outcome!.RawScore,
+                Warning = outcome?.Warning
             });
         }
 
-        // Tekrar çalıştırılabilir: önce eski puanlar silinir
-        await using var tx = await db.Database.BeginTransactionAsync();
+        // Tekrar çalıştırılabilir: önce eski puanlar silinir (çağıran işlem açtıysa onun içinde)
+        var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
         await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
         db.ExamScores.AddRange(scores);
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
-
-        return new ScoringResult
+        if (tx is not null)
         {
-            Status = ExamFileStatus.Ok,
-            AttendedCount = scores.Count(s => s.Attended),
-            AbsentCount = scores.Count(s => !s.Attended),
-            WarningCount = scores.Count(s => s.Warning != null)
-        };
+            await tx.CommitAsync();
+            await tx.DisposeAsync();
+        }
+        return scores;
     }
 
     public async Task<ExamScoresResult> GetScoresAsync(int examId, int userId, UserRole role)
@@ -204,6 +232,13 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             .ToDictionaryAsync(a => a.StudentNumber);
         var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
         var project = GetProjectWeights(exam);
+        var mixed = MixedExam.IsMixed(exam.Format);
+        // Karma: açık uçlu bölüm puanı (soru puanları toplamı); ÇS bölümü = ham puan − açık uçlu
+        var openTotals = mixed
+            ? (await db.QuestionScores.AsNoTracking().Where(q => q.ExamId == examId).ToListAsync())
+                .GroupBy(q => q.StudentNumber)
+                .ToDictionary(g => g.Key, g => g.Sum(q => q.Points))
+            : [];
 
         var rows = students.Select(c =>
             {
@@ -213,6 +248,8 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 adjustments.TryGetValue(c.StudentNumber, out var a);
                 var adjusted = CalculateAdjustedScore(true, s.RawScore, a?.Bonus ?? 0, a?.ManualScore,
                     exam.MaxScore, project, a?.ProjectScore);
+                var hasOpen = openTotals.TryGetValue(c.StudentNumber, out var openScore);
+                var hasOptik = s.OptikRecordId is not null;
                 return new ScoreRow(c.StudentNumber, c.FullName, true, s.Booklet, s.CorrectCount, s.WrongCount,
                     s.BlankCount, s.RawScore, s.Warning, adjusted)
                 {
@@ -220,7 +257,10 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                     ManualScore = a?.ManualScore,
                     ManualNote = a?.ManualNote,
                     ProjectScore = a?.ProjectScore,
-                    ProjectMissing = project is not null && a?.ProjectScore is null
+                    ProjectMissing = project is not null && a?.ProjectScore is null,
+                    OpenScore = mixed && hasOpen ? openScore : null,
+                    MultipleChoiceScore = mixed && hasOptik ? (s.RawScore ?? 0) - (hasOpen ? openScore : 0) : null,
+                    PartWarning = mixed ? MixedExam.PartWarning(hasOptik, hasOpen) : null
                 };
             })
             .ToList();
@@ -231,7 +271,10 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             CourseCode = access.Course!.Code,
             ExamType = access.Exam!.ExamType,
             ExamSequence = access.Exam.Sequence,
+            Format = exam.Format,
             MaxScore = exam.MaxScore,
+            MultipleChoiceMaxScore = mixed ? MixedExam.MultipleChoiceMax(exam) : null,
+            OpenFrom = mixed ? exam.QuestionCount + 1 : null,
             Project = project,
             Rows = rows
         };

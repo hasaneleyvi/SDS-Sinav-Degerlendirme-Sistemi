@@ -35,8 +35,19 @@ public static class ExamLabels
     public static string FileKey(ExamType type, int sequence) =>
         ShowsSequence(type, sequence) ? $"{type}{sequence}" : type.ToString();
 
-    public static string FormatName(ExamFormat format) =>
-        format == ExamFormat.CoktanSecmeli ? "Çoktan Seçmeli" : "Açık Uçlu";
+    public static string FormatName(ExamFormat format) => format switch
+    {
+        ExamFormat.CoktanSecmeli => "Çoktan Seçmeli",
+        ExamFormat.Karma => "Karma (Çoktan Seçmeli + Açık Uçlu)",
+        _ => "Açık Uçlu"
+    };
+
+    /// <summary>
+    /// Raporda/matriste soru etiketi: çoktan seçmeli soru "7", açık uçlu soru "S26".
+    /// openFrom: ilk açık uçlu soru no (açık uçlu sınavda 1, karmada N+1, çoktan seçmelide null).
+    /// </summary>
+    public static string QuestionLabel(int questionNo, int? openFrom) =>
+        openFrom is int first && questionNo >= first ? $"S{questionNo}" : questionNo.ToString();
 
     public static string StatusName(ExamStatus status) =>
         status == ExamStatus.Taslak ? "Taslak" : "Tamamlandı";

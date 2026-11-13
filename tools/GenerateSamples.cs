@@ -137,6 +137,45 @@ using (var wb = new XLWorkbook())
     wb.SaveAs(Path.Combine(outDir, "klasik-notlar-ornek.xlsx"));
 }
 
+// Karma sınavın açık uçlu bölümü (optik-ornek.txt ile birlikte): OGRENCINO, ADSOYAD, S26, S27, S28 (15 + 15 + 10 = 40 puan).
+// ÇS bölümü 25 soru (S1-S25) olduğu için açık uçlu sorular S26'dan başlar. Elle seçilen değerler (README'deki beklenen değerler):
+// 233011001 Ahmet 15/10/8, 233011002 Ayşe 12/10/5, 233011003 Mehmet 10/10/10. 233011004 Fatma boş → "Açık uçlu puanı yok"
+// (optikte var, ÇS bölümüyle girer). 233011008 Elif ve 233011029 İrem boş ve optikte yok → Girmedi. Diğerleri yarım puanlı rastgele.
+var mixedRng = new Random(23);
+decimal[] mixedMax = [15, 15, 10];
+var mixedFixed = new Dictionary<string, decimal[]>
+{
+    ["233011001"] = [15, 10, 8],
+    ["233011002"] = [12, 10, 5],
+    ["233011003"] = [10, 10, 10]
+};
+using (var wb = new XLWorkbook())
+{
+    var ws = wb.AddWorksheet("Notlar");
+    ws.Cell(1, 1).Value = "OGRENCINO";
+    ws.Cell(1, 2).Value = "ADSOYAD";
+    for (var q = 0; q < 3; q++)
+        ws.Cell(1, q + 3).Value = $"S{26 + q}";
+    var r = 2;
+    for (var i = 0; i < names.Length; i++)
+    {
+        var no = (233011001 + i).ToString();
+        ws.Cell(r, 1).Style.NumberFormat.Format = "@";
+        ws.Cell(r, 1).Value = no;
+        ws.Cell(r, 2).Value = names[i];
+        if (no is not ("233011004" or "233011008" or "233011029"))
+        {
+            var values = mixedFixed.TryGetValue(no, out var v)
+                ? v
+                : mixedMax.Select(m => Math.Round((decimal)mixedRng.NextDouble() * m * 2) / 2).ToArray();
+            for (var q = 0; q < 3; q++)
+                ws.Cell(r, q + 3).Value = values[q];
+        }
+        r++;
+    }
+    wb.SaveAs(Path.Combine(outDir, "karma-acik-uclu-ornek.xlsx"));
+}
+
 // Final (optik-final-ornek.txt): aynı 40 kişilik liste ve aynı düzen (A/B kitapçık, B = A + 3), yeni anahtar.
 // Her öğrencinin doğru sayısı elle seçildi (README'deki beklenen değerler buna göre):
 // 233011004 ve 233011036 → AA, 233011007 → 49,6 (yuvarlama yok → FF), 233011023 → FF.

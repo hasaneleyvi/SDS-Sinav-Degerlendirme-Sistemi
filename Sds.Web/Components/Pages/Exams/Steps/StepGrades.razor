@@ -38,9 +38,26 @@ else
         <ScoreDistributionChart Bins="_distribution" />
     </MudPaper>
 
+    @if (Mixed && _result.MultipleChoiceMaxScore is decimal mcMax)
+    {
+        @* Karma: bölüm ortalamaları (girenler; eksik bölüm 0) *@
+        var attendedRows = _result.Rows.Where(r => r.Attended).ToList();
+        <MudText Typo="Typo.body2" Class="mb-4">
+            <b>Çoktan seçmeli bölüm</b> (@ExamLabels.Points(mcMax) puan, 1–@(_result.OpenFrom - 1). sorular) ·
+            <b>Açık uçlu bölüm</b> (@ExamLabels.Points(_result.MaxScore - mcMax) puan, S@(_result.OpenFrom)'den itibaren).
+            Optik kaydı olmayan giren: @attendedRows.Count(r => r.MultipleChoiceScore is null) ·
+            açık uçlu puanı olmayan giren: @attendedRows.Count(r => r.OpenScore is null) (eksik bölüm 0 sayılır).
+        </MudText>
+    }
     @if (OpenEnded)
     {
         <OpenQuestionAnalysis ExamId="ExamId" />
+    }
+    else if (Mixed)
+    {
+        @* Karma: ÇS soru analizi (kitapçık sekmeleri) + açık uçlu soru analizi *@
+        <QuestionAnalysis ExamId="ExamId" />
+        <OpenQuestionAnalysis ExamId="ExamId" Title="Açık Uçlu Soru Analizi" />
     }
     else
     {
@@ -88,6 +105,11 @@ else
                 <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
                 <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
             }
+            @if (Mixed)
+            {
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.MultipleChoiceScore ?? 0 : -1">ÇS Puanı</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.OpenScore ?? 0 : -1">Açık Uçlu Puanı</MudTableSortLabel></MudTh>
+            }
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.RawScore ?? -1">Ham Puan</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Bonus">Eklemeler</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.ProjectScore ?? -1">Proje</MudTableSortLabel></MudTh>
@@ -122,6 +144,12 @@ else
                     <MudTd>@context.CorrectCount</MudTd>
                     <MudTd>@context.WrongCount</MudTd>
                     <MudTd>@context.BlankCount</MudTd>
+                }
+                @if (Mixed)
+                {
+                    @* Eksik bölüm 0 sayılır (Durum sütununda uyarı ikonu) *@
+                    <MudTd>@PartText(context.MultipleChoiceScore)</MudTd>
+                    <MudTd>@PartText(context.OpenScore)</MudTd>
                 }
                 <MudTd>@ExamLabels.Points(context.RawScore ?? 0)</MudTd>
                 <MudTd>
@@ -185,6 +213,14 @@ else
                             <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="ml-1" />
                         </MudTooltip>
                     }
+                    @if (context.PartWarning is not null)
+                    {
+                        @* Karma: "Optik kaydı yok" / "Açık uçlu puanı yok" (eksik bölüm 0 sayıldı) *@
+                        <MudTooltip Text="@context.PartWarning">
+                            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" Size="Size.Small" Class="ml-1"
+                                     aria-label="@context.PartWarning" />
+                        </MudTooltip>
+                    }
                 </MudTd>
             }
             else
@@ -193,6 +229,11 @@ else
                 {
                     <MudTd>-</MudTd>
                     <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                }
+                @if (Mixed)
+                {
                     <MudTd>-</MudTd>
                     <MudTd>-</MudTd>
                 }
@@ -216,6 +257,13 @@ else
     /// <summary>Açık uçlu sınav: kitapçık/doğru/yanlış/boş sütunları gizlenir, açık uçlu soru analizi gösterilir.</summary>
     [Parameter]
     public bool OpenEnded { get; set; }
+
+    /// <summary>Karma: ÇS sütunları + "ÇS Puanı" / "Açık Uçlu Puanı" sütunları ve iki soru analizi.</summary>
+    [Parameter]
+    public bool Mixed { get; set; }
+
+    // Karma: bölüm puanı; eksik bölüm 0 sayıldı
+    private static string PartText(decimal? value) => ExamLabels.Points(value ?? 0);
 
     /// <summary>Sınav Tamamlandı (Sınavı Düzenle): her not değişikliğinde gerekçe sorulur ve geçmiş ikonları gösterilir.</summary>
     [Parameter]

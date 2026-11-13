@@ -139,6 +139,26 @@ public class ExamReportService(
             .ToList();
     }
 
+    /// <summary>
+    /// Karma: bölüm özetleri (sadece girenler; eksik bölüm 0). Ortalama ve başarı = ortalama / bölüm puanı.
+    /// Değerler Adım 4'teki "ÇS Puanı" / "Açık Uçlu Puanı" sütunlarıyla aynı kaynaktan (ScoreRow) gelir.
+    /// </summary>
+    public static MixedPartSummary CalculateParts(IEnumerable<ScoreRow> rows, decimal multipleChoiceMax, decimal maxScore)
+    {
+        var attended = rows.Where(r => r.Attended).ToList();
+        decimal Mean(Func<ScoreRow, decimal> value) =>
+            attended.Count == 0 ? 0 : Math.Round(attended.Sum(value) / attended.Count, 2, MidpointRounding.AwayFromZero);
+        decimal Rate(decimal mean, decimal max) =>
+            max <= 0 ? 0 : Math.Round(mean * 100 / max, 1, MidpointRounding.AwayFromZero);
+
+        var openMax = maxScore - multipleChoiceMax;
+        var mcMean = Mean(r => r.MultipleChoiceScore ?? 0);
+        var openMean = Mean(r => r.OpenScore ?? 0);
+        return new MixedPartSummary(multipleChoiceMax, mcMean, Rate(mcMean, multipleChoiceMax),
+            openMax, openMean, Rate(openMean, openMax),
+            attended.Count(r => r.MultipleChoiceScore is null), attended.Count(r => r.OpenScore is null));
+    }
+
     // ---------- Rapor ----------
 
     public async Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role)
@@ -157,7 +177,8 @@ public class ExamReportService(
         List<string> mapWarnings = [];
         int questionCount;
 
-        if (exam.Format == ExamFormat.CoktanSecmeli)
+        List<OpenQuestionStat> openQuestions = [];
+        if (MixedExam.HasMultipleChoice(exam.Format))
         {
             var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
             var map = await LearningOutcomeService.LoadMapAsync(db, examId);
@@ -171,10 +192,18 @@ public class ExamReportService(
         }
         else
         {
-            var open = await questionAnalysis.GetOpenEndedAnalysisAsync(examId, userId, role);
-            questions = open.Questions.Select(q => new QuestionSuccess(q.QuestionNo, q.SuccessRate, false, null)).ToList();
-            questionCount = open.Questions.Count;
+            questions = [];
+            questionCount = 0;
         }
+        if (MixedExam.HasOpenEnded(exam.Format))
+        {
+            // Açık uçlu sorular (karmada ÇS sorularından sonra): başarı = ortalama / soru puanı
+            var open = await questionAnalysis.GetOpenEndedAnalysisAsync(examId, userId, role);
+            openQuestions = open.Questions;
+            questions = [.. questions, .. open.Questions.Select(q => new QuestionSuccess(q.QuestionNo, q.SuccessRate, false, null) { IsOpen = true })];
+            questionCount += open.Questions.Count;
+        }
+        var mixed = MixedExam.IsMixed(exam.Format);
 
         return new ExamReport
         {
@@ -188,6 +217,14 @@ public class ExamReportService(
             Format = exam.Format,
             QuestionCount = questionCount,
             MaxScore = exam.MaxScore,
+            OpenFrom = exam.Format switch
+            {
+                ExamFormat.Karma => exam.QuestionCount + 1,
+                ExamFormat.AcikUcLu => 1,
+                _ => null
+            },
+            OpenQuestions = openQuestions,
+            Parts = mixed ? CalculateParts(scores.Rows, MixedExam.MultipleChoiceMax(exam), exam.MaxScore) : null,
             BookletCount = exam.BookletCount,
             CancelledQuestions = cancelled,
             MapKeyConflicts = mapWarnings,
@@ -226,29 +263,33 @@ public class ExamReportService(
         if (row is null)
             return new StudentReport { Status = ExamReportStatus.NotFound };
 
-        if (access!.Exam!.Format == ExamFormat.AcikUcLu)
+        var format = access!.Exam!.Format;
+        // Açık uçlu sorular (açık uçlu ve karma): aldığı puan / soru puanı
+        List<StudentQuestionRow> openRows = [];
+        if (MixedExam.HasOpenEnded(format))
         {
             var maxPoints = await db.ExamQuestions.AsNoTracking().Where(q => q.ExamId == examId).OrderBy(q => q.QuestionNo).ToListAsync();
             var points = await db.QuestionScores.AsNoTracking()
                 .Where(s => s.ExamId == examId && s.StudentNumber == studentNumber)
                 .ToDictionaryAsync(s => s.QuestionNo, s => s.Points);
-            return new StudentReport
-            {
-                Status = ExamReportStatus.Ok,
-                Score = row,
-                Questions = maxPoints
-                    .Select(q => new StudentQuestionRow(q.QuestionNo, null, null, string.Empty, AnswerStatus.Correct,
-                        points.GetValueOrDefault(q.QuestionNo), q.MaxPoints))
-                    .ToList()
-            };
+            openRows = maxPoints
+                .Select(q => new StudentQuestionRow(q.QuestionNo, null, null, string.Empty, AnswerStatus.Correct,
+                    points.GetValueOrDefault(q.QuestionNo), q.MaxPoints))
+                .ToList();
         }
+        if (format == ExamFormat.AcikUcLu)
+            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Questions = openRows };
 
         var answers = await db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId && s.StudentNumber == studentNumber && s.OptikRecordId != null)
             .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => r.Answers)
             .FirstOrDefaultAsync();
         if (answers is null || row.Booklet is null || row.Warning is not null)
-            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Warning = row.Warning ?? ScoringService.BookletWarning };
+        {
+            // Karma: optik kaydı yoksa ÇS tablosu yerine uyarı, açık uçlu tablo yine gösterilir
+            var warning = row.Warning ?? (answers is null && MixedExam.IsMixed(format) ? MixedExam.NoOptikWarning : ScoringService.BookletWarning);
+            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Warning = warning, OpenQuestions = openRows };
+        }
 
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
         var map = await LearningOutcomeService.LoadMapAsync(db, examId);
@@ -256,7 +297,8 @@ public class ExamReportService(
         {
             Status = ExamReportStatus.Ok,
             Score = row,
-            Questions = BuildStudentRows(row.Booklet, answers, keys, map)
+            Questions = BuildStudentRows(row.Booklet, answers, keys, map),
+            OpenQuestions = openRows
         };
     }
 

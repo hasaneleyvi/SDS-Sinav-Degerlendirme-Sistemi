@@ -37,6 +37,13 @@ public record ScoreRow(
     /// <summary>Proje yüklendi ama bu girenin proje notu yok (satır uyarı rengiyle gösterilir).</summary>
     public bool ProjectMissing { get; init; }
 
+    /// <summary>Karma: çoktan seçmeli bölüm puanı (optik kaydı yoksa null → 0 sayıldı).</summary>
+    public decimal? MultipleChoiceScore { get; init; }
+    /// <summary>Karma: açık uçlu bölüm puanı (soru puanları toplamı; puanı yoksa null → 0 sayıldı).</summary>
+    public decimal? OpenScore { get; init; }
+    /// <summary>Karma: eksik bölüm uyarısı ("Optik kaydı yok" / "Açık uçlu puanı yok"); yoksa null.</summary>
+    public string? PartWarning { get; init; }
+
     /// <summary>
     /// Ekranda gösterilen ve istatistik, grafik ve OBİS Excel'de kullanılan puan (tek yer):
     /// Düzeltilmiş Puan. Sınava girmeyen için null.
@@ -52,7 +59,13 @@ public class ExamScoresResult
     /// <summary>Sıra no (Kısa Sınav 2); ad için ExamName.</summary>
     public int ExamSequence { get; init; } = 1;
     public string ExamName => ExamLabels.ExamName(ExamType, ExamSequence);
+    public ExamFormat Format { get; init; }
+    public bool Mixed => MixedExam.IsMixed(Format);
     public decimal MaxScore { get; init; } = 100;
+    /// <summary>Karma: çoktan seçmeli bölüm puanı (açık uçlu bölüm = MaxScore − bu); diğerlerinde null.</summary>
+    public decimal? MultipleChoiceMaxScore { get; init; }
+    /// <summary>Karma: ilk açık uçlu soru no (ÇS soru sayısı + 1); diğerlerinde null.</summary>
+    public int? OpenFrom { get; init; }
     /// <summary>Proje notu yüklendiyse oranlar; yoksa null.</summary>
     public ProjectWeights? Project { get; init; }
     /// <summary>Sınıf listesindeki tüm öğrenciler; puanı olmayan "girmedi" sayılır.</summary>

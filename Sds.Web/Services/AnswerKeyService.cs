@@ -59,7 +59,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         return new AnswerKeyState
         {
             Status = ExamFileStatus.Ok,
-            Settings = new AnswerKeySettings(exam.MaxScore, exam.BookletCount, exam.DynamicScoring, exam.AllowMultipleCorrect),
+            // Karmada "Maksimum Puan" ayarı ÇS bölüm puanıdır (sınavın toplamı açık uçlu soru ayarında)
+            Settings = new AnswerKeySettings(MixedExam.MultipleChoiceMax(exam), exam.BookletCount, exam.DynamicScoring, exam.AllowMultipleCorrect),
             QuestionCount = questionCount,
             SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
             CancelMethod = exam.CancelMethod,
@@ -75,7 +76,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
-        if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
+        if (!MixedExam.HasMultipleChoice(access.Exam!.Format))
             return Invalid("Cevap anahtarı sadece çoktan seçmeli sınavlar içindir.");
 
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
@@ -85,7 +86,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         var saved = SplitSaved(exam.KeyBookletsSaved);
 
         // Kitapçık kaydedildikten sonra ayarlar değişirse eski anahtarlar tutarsız olur
-        var settingsChanged = exam.MaxScore != settings.MaxScore || exam.BookletCount != settings.BookletCount
+        var settingsChanged = MixedExam.MultipleChoiceMax(exam) != settings.MaxScore || exam.BookletCount != settings.BookletCount
             || exam.DynamicScoring != settings.DynamicScoring || exam.AllowMultipleCorrect != settings.AllowMultipleCorrect;
         if (saved.Count > 0 && settingsChanged)
             errors.Add("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
@@ -128,7 +129,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         }
 
         if (!saved.Contains(booklet)) saved.Add(booklet);
-        exam.MaxScore = settings.MaxScore;
+        SetMultipleChoiceMax(exam, settings.MaxScore);
         exam.BookletCount = settings.BookletCount;
         exam.DynamicScoring = settings.DynamicScoring;
         exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
@@ -158,6 +159,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         if (access.Status != CourseAccessStatus.Allowed)
             return new SaveBookletResult { Status = ExamFileService.MapStatus(access.Status) };
 
+        if (!MixedExam.HasMultipleChoice(access.Exam!.Format))
+            return Invalid("Cevap anahtarı sadece çoktan seçmeli sınavlar içindir.");
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         if (exam.Status == ExamStatus.Tamamlandi)
             return Invalid("Sınav tamamlandı; soru sayısı ve kitapçık sayısı değiştirilemez.");
@@ -166,7 +169,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         if (settings.MaxScore <= 0 || settings.BookletCount is < 1 or > MaxBooklets)
             return Invalid("Geçersiz ayar.");
 
-        exam.MaxScore = settings.MaxScore;
+        SetMultipleChoiceMax(exam, settings.MaxScore);
         exam.BookletCount = settings.BookletCount;
         exam.DynamicScoring = settings.DynamicScoring;
         exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
@@ -247,6 +250,15 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             ? $"Satır {r.LineNumber} · Cevap anahtarı ({booklet})"
             : $"Satır {r.LineNumber} · {r.StudentNoRaw} {r.Name} ({booklet})";
         return new OptikLineOption(r.LineNumber, r.IsKeyLine, label, r.Booklet, r.Answers);
+    }
+
+    // Ayardaki puan: çoktan seçmelide sınavın maksimum puanı, karmada ÇS bölüm puanı (toplam açık uçlu soru ayarında)
+    private static void SetMultipleChoiceMax(Exam exam, decimal value)
+    {
+        if (MixedExam.IsMixed(exam.Format))
+            exam.MultipleChoiceMaxScore = value;
+        else
+            exam.MaxScore = value;
     }
 
     private static SaveBookletResult Invalid(params string[] errors) =>

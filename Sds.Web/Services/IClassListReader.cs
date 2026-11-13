@@ -51,5 +51,6 @@ public interface IClassListReader
     /// Açık uçlu not şablonunu okur (OGRENCINO, ADSOYAD, S1..Sn). Sayı olmayan hücre uyarıyla
     /// boş sayılır; yinelenen numara uyarıyla atlanır.
     /// </summary>
-    QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount);
+    /// <param name="firstQuestionNo">İlk sütunun soru no'su (karmada açık uçlu sorular N+1'den başlar: S26…).</param>
+    QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount, int firstQuestionNo = 1);
 }

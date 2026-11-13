@@ -58,7 +58,7 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 ### Kabul Kriterleri (Yönerge Bölüm 8, metin aynen)
 "Teslimde aşağıdakiler gösterilmelidir (testlerde mümkün olduğunca gerçek öğrenci verisi yerine sentetik örnek veri kullanılır):"
 
-Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak; Görev 23-A sonrası güncellendi).
+Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak; Görev 23-B sonrası güncellendi).
 
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak
 | 3 | Bologna değişiklikleri eski kayıtları bozmaz. | ❌ | Bologna aktarımı yok. `LearningOutcome` ders seviyesinde ve sürümsüz: metni değişince geçmiş sınavların ÖÇ raporu da değişir. | 24 |
 | 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
 | 5 | Yapay zekânın yanlış ayrıştırdığı cevap anahtarı düzeltilebilir. | 🟡 | Cevap anahtarı elle girilip düzenlenebiliyor (`AnswerKeyService`); AI ayrıştırma ve `IAiService` henüz yok. | 26 |
-| 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir. Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
+| 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir; karma sınavda ÇS ve açık uçlu sorular aynı matriste (Görev 23-B). Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
 | 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Değerlendirme planı (varsayılan: dönemin kuralında; derse özel: dersin kendisinde, ders döneme bağlı) dönem bazında saklanır; kapalı dönemde ne varsayılan ne derse özel plan değişir; aktif dönemin varsayılan planı değişince geçmiş dönemin Dönem Değerlendirmesi aynı kalır (demo 63,20 / %82,5) — testle doğrulandı ✅ (Görev 23-A). Bonus düzeltmesi Dönem Değerlendirme'ye yansıyor (test) ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Optik ayarları ve öğrenme çıktıları sürümsüz ❌. Analiz raporu için yansıma: kontrol edilmeli. | 22, 23-A, 24, 25 |
 | 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ❌ | AI önerisi yok. | 28 |
 | 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | Sadece OBİS notlu Excel (`/sinav/{id}/excel`) var; analiz raporu sadece ekranda. PDF (QuestPDF) ve Word yok. Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
@@ -145,6 +145,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - Görev 22-C: İşlem Kayıtları'nda not değişikliği satırlarına açıklamadan ayrı, belirgin "Not Geçmişi" butonu (ikon + primary renk) → /sinav/{id}/not-gecmisi (tarayıcı testi düzeltmesi).
 - 13-11-2026: Görev 23-A: Ders değerlendirme planı. Bileşenler: Ara Sınav (enum adı `Vize`), Final, Bütünleme, Proje, Ödev, Uygulama, Kısa Sınav (`ExamType`, yeni değerler sona eklendi) + `Exam.Sequence` (Kısa Sınav 1, 2). Varsayılan plan Notlandırma Kuralları'nda (`DefaultPlanItem`, GradingRule'a bağlı; eski Vize/Final sütunları migration'da plan satırına taşındı), derse özel plan (`CoursePlanItem`), ders sayfasında "Değerlendirme Planı" bölümü (Derse özel plan oluştur / Planı Düzenle / Varsayılana dön, `AssessmentPlanDialog` + `AssessmentPlanEditor`), kartlar plana göre, Dönem Değerlendirme plana göre (her satır bir sütun). Açık uçlu soru adımında "Tek soru (toplam puan)" kısayolu. Kurallar tek yerde: `AssessmentPlans` (saf), servis: `AssessmentPlanService`. Migration: AddAssessmentPlans. Demo: Veri Bilimi derse özel plan (Ara Sınav 30, Kısa Sınav 1 10, Proje 20, Final 40), Devre Analizi Final 100. Test sayısı: 572.
 - Görev 23-D: Bölüm başkanı (ve Dekanlık) eğitmeni olmadığı derste salt okunur: `CourseService.GetCourseForEditAsync` / `ExamService.GetExamForEditAsync` dersin sorumlu/yardımcısı değilse Forbidden; `CanManageAssistantsAsync` sadece sorumlu; not geçmişinde Geri Al sadece eğitmen. Ders sayfasında "Bu dersin eğitmeni değilsiniz…" bilgisi, giriş/düzenleme/silme/yardımcı butonları gizli ("Eğitmenleri Düzenle" kalır); sihirbaz URL ile açılırsa salt okunur görünüm. /sifre-degistir: giriş yapmamış istek (GET/POST) Program.cs ara katmanında /giris'e yönlenir (önceden POST 500 veriyordu). Test projesine `Microsoft.AspNetCore.Mvc.Testing` (entegrasyon testi, ortam "Testing", geçici veritabanı). Test sayısı: 581.
+- Görev 23-B: Karma sınav türü (`ExamFormat.Karma`, Yönerge Bölüm 1 ve Bölüm 3 madde 1). Yeni Sınav Girişi'nde "Karma (Çoktan Seçmeli + Açık Uçlu)". Sihirbaz 6 adım: Dosya Yükleme → Cevap Anahtarı ve Sorular (ÇS anahtarı + Açık Uçlu Sorular) → Veri Eşleştirme → Açık Uçlu Notlar → Not Düzenleme → Öğrenme Çıktıları. Mevcut kod yeniden kullanıldı (ÇS sihirbazı, `OpenEndedExamService`, `StepGradeEntry`, şablon/Excel'den yükle, Adım 4, not geçmişi, OBİS, Dönem Değerlendirme). Kurallar tek yerde: `MixedExam`; puan hesabı tek yerde: `ScoringService.RescoreAsync`. Adım 4 ve analiz raporunda "ÇS Puanı" / "Açık Uçlu Puanı", iki soru analizi, "Bölüm Özetleri". Migration: AddMixedExam (`Exam.MultipleChoiceMaxScore`, boş bırakılabilir; mevcut veriler etkilenmez). Örnek: SampleFiles/karma-acik-uclu-ornek.xlsx (README'de beklenen değerler). Test sayısı: 600.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -176,10 +177,17 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - Dönem Değerlendirme: Ortalama = Σ(puan × ağırlık)/100, 2 ondalığa kesilir; Girmedi = 0 ("G"); kart, plandaki tüm satırların sınavı Tamamlandı olunca açılır (Final için Final veya Büt); kapalıyken eksik bileşenleri yazar.
   - Etiket: "Ara Sınav" (eski "Vize"). Kısa Sınav ve Ödev her zaman numaralı ("Kısa Sınav 1"); diğerleri sadece 2. satırdan itibaren ("Ara Sınav 2") — `ExamLabels.ExamName`. Dosya adlarında `ExamLabels.FileKey` (eski adlar Vize/Final/Butunleme aynı).
   - Ders aktarımında (Dersleri Aktar) derse özel plan kopyalanmaz; yeni dönemde ders varsayılan planla başlar.
+- **Karma sınav (Görev 23-B) — BELİRSİZ, bizim yorumumuz (danışmana soruldu):** Kurallar `MixedExam` içinde (tek yer).
+  - Her plan bileşeni için karma seçilebilir. Maksimum Puan = ÇS bölüm puanı (`Exam.MultipleChoiceMaxScore`, varsayılan 60; cevap anahtarı ayarındaki puan alanı) + açık uçlu soru puanları toplamı (sunucuda `MixedExam.ValidateParts`). ÇS soru puanları mevcut "Puanları Dinamik Dağıt"/manuel mantığıyla ÇS bölüm puanına göre dağıtılır.
+  - Numaralama: ÇS soruları optik sırasıyla 1..N (A kitapçığı); açık uçlu sorular N+1'den (`ExamQuestion.QuestionNo` = 26, 27, 28; şablon başlıkları S26…). Kitapçık eşleştirmesi sadece ÇS bölümü için. Taslakta optik yeniden yüklenip N değişirse açık uçlu sorular/puanlar/ÖÇ ilişkileri kaydırılır (`RenumberOpenQuestionsAsync`).
+  - Ham puan = ÇS puanı (tavan: ÇS bölüm puanı) + açık uçlu soru puanları (`MixedExam.RawScore`). `ExamScore.RawScore`'a yazılır; bonus/manuel/proje/not geçmişi/istatistik/OBİS/Dönem Değerlendirme değişmeden çalışır. ÇS Puanı = ham − açık uçlu (okunurken).
+  - Katılım: optik kaydı VEYA en az bir açık uçlu puanı → girdi; eksik bölüm 0 + Adım 4'te uyarı ("Optik kaydı yok" / "Açık uçlu puanı yok"); ikisi de yoksa Girmedi. Karma not girişinde "Girmedi" sütunu yok.
+  - Tamamlandı sonrası: anahtar/iptal/eşleştirme = toplu (geri alınamaz), açık uçlu soru puanı = tekil (geri alınabilir); geri alma karmada `ScoringService.RescoreAsync` ile ham puanı yeniden hesaplar.
+  - ÖÇ: matris ÇS + açık uçlu tüm sorular (`OutcomeMatrixState.OpenFrom`); başarı `LearningOutcomeService.CalculateMixedOutcomeSuccess` (ÇS: ResultForAQuestion, açık uçlu: girilen puan; optiksiz girenin ÇS soruları 0; eşik %50).
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Kalan görevler (bu sırayla)
-1. Görev 23-B: Karma sınav (çoktan seçmeli + açık uçlu aynı sınavda). Görev 23-C: Dönem Analiz Raporu + önceki dönemlerle karşılaştırma. (23-A tamamlandı.)
+1. Görev 23-C: Dönem Analiz Raporu + önceki dönemlerle karşılaştırma. (23-A, 23-B, 23-D tamamlandı.)
 2. Görev 24: Bologna aktarımı (sahte sağlayıcı) + öğrenme çıktısı sürümleme.
 3. Görev 25: Optik çift işaret + çoklu şablon.
 4. Görev 26: AI-1 cevap anahtarı ayrıştırma.
@@ -190,4 +198,10 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
+
+## Danışmana sorulacaklar (açık sorular)
+- **Karma dosya formatı:** Karma sınavda açık uçlu puanlar ayrı bir Excel'den (OGRENCINO, ADSOYAD, S26…) mi gelmeli, yoksa optik/OBİS tarafında tek bir dosya formatı var mı?
+- Karma puan bölümü: Maksimum Puan = ÇS bölümü + açık uçlu toplamı (örn. 60 + 40) yorumu doğru mu? Soru numaraları N+1'den devam etmeli mi?
+- Karma katılım: optik VEYA açık uçlu puanı olan "girdi" (eksik bölüm 0) kuralı uygun mu?
+- Derse özel değerlendirme planını yardımcı / bölüm başkanı da değiştirebilmeli mi (şu an sadece sorumlu)?
 - Yönerge tam metni Docs/Yonerge.md'de; 9 kabul kriteri ve durumları yukarıdaki "Kabul Kriterleri" tablosunda (her görev sonunda güncellenmeli).

@@ -12,6 +12,12 @@ public class OpenEndedState
     /// <summary>Sınıf listesindeki öğrenci sayısı (Adım 1 hazır: &gt; 0).</summary>
     public int StudentCount { get; init; }
     public decimal MaxScore { get; init; } = 100;
+    /// <summary>Karma sınav: açık uçlu sorular ÇS bölümünden sonra gelir.</summary>
+    public bool Mixed { get; init; }
+    /// <summary>Karma: ÇS bölüm puanı (cevap anahtarı ayarından); açık uçlu toplam = MaxScore − bu.</summary>
+    public decimal MultipleChoiceMaxScore { get; init; }
+    /// <summary>İlk açık uçlu sorudan önceki numara (karmada ÇS soru sayısı N; açık uçluda 0).</summary>
+    public int NumberOffset { get; init; }
     public List<OpenQuestionInfo> Questions { get; init; } = [];
     /// <summary>Soru ayarları kaydedilmiş mi (Adım 2 hazır).</summary>
     public bool QuestionsSaved { get; init; }
@@ -40,6 +46,8 @@ public class GradeEntryState
     public List<(string StudentNumber, string FullName)> Students { get; init; } = [];
     /// <summary>Kayıtlı notlar (öğrenci no → satır). Henüz kayıt yoksa boş.</summary>
     public Dictionary<string, GradeInput> Saved { get; init; } = [];
+    /// <summary>Karma: "Girmedi" sütunu yok; boş satır = açık uçlu puanı yok (katılım optikten de gelir).</summary>
+    public bool Mixed { get; init; }
     public bool HasScores { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }

@@ -185,17 +185,28 @@ else
         @if (UnlinkedQuestions.Count > 0)
         {
             <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
-                İlişkilendirilmemiş sorular: @string.Join(", ", UnlinkedQuestions)
+                İlişkilendirilmemiş sorular: @string.Join(", ", UnlinkedQuestions.Select(QuestionLabel))
             </MudAlert>
         }
         <MudPaper Outlined="true" Class="pa-2 mb-2" Style="overflow-x: auto;">
             <MudSimpleTable Dense="true" Bordered="true" Elevation="0">
                 <thead>
+                    @if (Mixed)
+                    {
+                        <tr>
+                            <th></th>
+                            <th colspan="@(_matrix.OpenFrom!.Value - 1)" style="text-align: center;">Çoktan Seçmeli (A kitapçığı)</th>
+                            <th colspan="@(_matrix.QuestionCount - _matrix.OpenFrom.Value + 1)"
+                                style="text-align: center; background-color: var(--mud-palette-info-hover);">Açık Uçlu</th>
+                        </tr>
+                    }
                     <tr>
                         <th style="min-width: 5rem;">Çıktı</th>
                         @for (var q = 1; q <= _matrix.QuestionCount; q++)
                         {
-                            <th style="text-align: center;">@q</th>
+                            @* Karma: açık uçlu sorular "S26" etiketi ve farklı arka planla ayrılır *@
+                            <th style="text-align: center;@(IsOpenQuestion(q) ? " background-color: var(--mud-palette-info-hover);" : null)"
+                                title="@(IsOpenQuestion(q) ? "Açık Uçlu" : null)">@QuestionLabel(q)</th>
                         }
                     </tr>
                 </thead>
@@ -269,6 +280,11 @@ else
     private bool MapComplete => _mapRows.Values.All(r => r.All(v => v is not null));
     // Kaydedilmiş eşleştirme yoksa (veya düzenleniyorsa) matris kullanılamaz
     private bool MatrixBlocked => _map!.Required && (!_map.Saved || _editingMap);
+
+    // Karma: ÇS 1..N + açık uçlu N+1.. (OpenFrom > 1). Açık uçlu sınavda OpenFrom = 1.
+    private bool Mixed => _matrix?.OpenFrom is > 1;
+    private bool IsOpenQuestion(int q) => Mixed && q >= _matrix!.OpenFrom!.Value;
+    private string QuestionLabel(int q) => Mixed ? ExamLabels.QuestionLabel(q, _matrix!.OpenFrom) : q.ToString();
 
     private List<int> UnlinkedQuestions =>
         Enumerable.Range(1, _matrix!.QuestionCount).Where(q => !_draft!.Links.Any(l => l.QuestionNo == q)).ToList();

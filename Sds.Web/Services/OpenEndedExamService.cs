@@ -46,8 +46,12 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
     /// Not girişini doğrular: numara sınıf listesinde, tekrar yok, hücre sayısı = soru sayısı,
     /// her hücre 0 ile soru puanı arasında (Girmedi satırları kontrol edilmez), en az bir giren öğrenci.
     /// </summary>
-    public static List<string> ValidateGrades(IReadOnlyList<decimal> maxPoints, IReadOnlyCollection<string> classList, IReadOnlyList<GradeInput> rows)
+    /// <param name="questionNos">Soru numaraları (mesajlarda); verilmezse 1..n. Karmada N+1..</param>
+    /// <param name="requireAttendee">Karmada false: girenler optikten de gelir, açık uçlu puanı hiç olmayabilir.</param>
+    public static List<string> ValidateGrades(IReadOnlyList<decimal> maxPoints, IReadOnlyCollection<string> classList, IReadOnlyList<GradeInput> rows,
+        IReadOnlyList<int>? questionNos = null, bool requireAttendee = true)
     {
+        int No(int index) => questionNos is null ? index + 1 : questionNos[index];
         var errors = new List<string>();
         var known = classList.ToHashSet();
         var seen = new HashSet<string>();
@@ -73,11 +77,11 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             for (var q = 0; q < maxPoints.Count; q++)
             {
                 if (!IsCellValid(row.Points[q], maxPoints[q]))
-                    errors.Add($"{row.StudentNumber} · {ClassListReader.QuestionHeader(q + 1)}: {ExamLabels.Points(row.Points[q]!.Value)} " +
+                    errors.Add($"{row.StudentNumber} · {ClassListReader.QuestionHeader(No(q))}: {ExamLabels.Points(row.Points[q]!.Value)} " +
                                $"(0 ile {ExamLabels.Points(maxPoints[q])} arasında olmalı)");
             }
         }
-        if (errors.Count == 0 && !rows.Any(r => !r.IsAbsent))
+        if (requireAttendee && errors.Count == 0 && !rows.Any(r => !r.IsAbsent))
             errors.Add("En az bir öğrencinin notu girilmelidir.");
         return errors;
     }
@@ -122,13 +126,20 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             return new OpenEndedState { Status = status };
 
         var questions = await LoadQuestionsAsync(examId);
+        var mixed = MixedExam.IsMixed(exam.Format);
         return new OpenEndedState
         {
             Status = ExamFileStatus.Ok,
             StudentCount = await db.ClassListEntries.CountAsync(c => c.ExamId == examId),
             MaxScore = exam.MaxScore,
+            Mixed = mixed,
+            MultipleChoiceMaxScore = mixed ? MixedExam.MultipleChoiceMax(exam) : 0,
+            NumberOffset = MixedExam.OpenNumberOffset(exam),
             Questions = questions,
-            QuestionsSaved = questions.Count > 0 && questions.Count == exam.QuestionCount,
+            // Karma: numaralar N+1.. ve ÇS + açık uçlu = maksimum puan (ÇS ayarı sonradan değişirse tekrar kaydedilmeli)
+            QuestionsSaved = mixed
+                ? MixedExam.OpenQuestionsValid(exam, questions)
+                : questions.Count > 0 && questions.Count == exam.QuestionCount,
             ClassListFileNames = exam.ClassListFileNames,
             HasScores = await db.ExamScores.AnyAsync(s => s.ExamId == examId)
         };
@@ -139,6 +150,9 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
             return new ExamFileUploadResult { Status = status };
+        // Karmada sınıf listesi optik dosyasıyla birlikte yüklenir (ExamFileService)
+        if (MixedExam.IsMixed(exam.Format))
+            return new ExamFileUploadResult { Status = ExamFileStatus.Invalid, Errors = ["Karma sınavda sınıf listesi optik dosyasıyla birlikte yüklenir."] };
         // Düzenleme modu: tamamlanmış sınavın sınıf listesi değiştirilemez
         if (exam.Status == ExamStatus.Tamamlandi)
             return new ExamFileUploadResult { Status = ExamFileStatus.Invalid, Errors = [ExamService.LockedMessage] };
@@ -199,35 +213,51 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
 
         var rounded = points.Select(p => Math.Round(p, 2, MidpointRounding.AwayFromZero)).ToList();
         maxScore = Math.Round(maxScore, 2, MidpointRounding.AwayFromZero);
-        var errors = ValidateQuestions(maxScore, rounded);
+        var mixed = MixedExam.IsMixed(exam.Format);
+        // Karma: ÇS bölümü (cevap anahtarı ayarı) + açık uçlu sorular = maksimum puan
+        var errors = mixed
+            ? MixedExam.ValidateParts(maxScore, MixedExam.MultipleChoiceMax(exam), rounded)
+            : ValidateQuestions(maxScore, rounded);
         if (errors.Count > 0)
             return Fail(ExamFileStatus.Invalid, [.. errors]);
 
+        // Karma: açık uçlu sorular ÇS sorularından sonra numaralanır (N+1, N+2…)
+        var offset = MixedExam.OpenNumberOffset(exam);
         var old = await LoadQuestionsAsync(examId);
         var changed = old.Count != rounded.Count
             || old.Select(q => q.MaxPoints).Zip(rounded).Any(x => x.First != x.Second)
+            || old.Select(q => q.QuestionNo).Where((no, i) => no != MixedExam.OpenQuestionNo(offset, i)).Any()
             || exam.MaxScore != maxScore;
-        if (!changed && exam.QuestionCount == rounded.Count)
+        if (!changed && (mixed || exam.QuestionCount == rounded.Count))
             return new OpenEndedResult { Status = ExamFileStatus.Ok };
         // Düzenleme modu: soru sayısı ve soru puanları kilitli (sadece öğrenci puanları değişir)
         if (exam.Status == ExamStatus.Tamamlandi)
             return Fail(ExamFileStatus.Invalid, "Sınav tamamlandı; soru sayısı ve soru puanları değiştirilemez.");
 
         var n = rounded.Count;
+        var last = MixedExam.OpenQuestionNo(offset, n - 1);
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.ExamQuestions.Where(q => q.ExamId == examId).ExecuteDeleteAsync();
         // Artık olmayan soruların puanları ve çıktı ilişkileri silinir. Kalan puanlar korunur;
-        // yeni soru puanını aşan değer varsa Adım 3'te kırmızı görünür ve düzeltilmeden kaydedilemez.
-        await db.QuestionScores.Where(s => s.ExamId == examId && s.QuestionNo > n).ExecuteDeleteAsync();
-        await db.OutcomeQuestions.Where(o => o.ExamId == examId && o.QuestionNo > n).ExecuteDeleteAsync();
-        // Ham puanlar geçersiz: notlar Adım 3'te yeniden kaydedilir
+        // yeni soru puanını aşan değer varsa not girişinde kırmızı görünür ve düzeltilmeden kaydedilemez.
+        // (Karmada ÇS sorularının ilişkileri 1..N'dedir; sadece son açık uçlu sorudan sonrakiler silinir.)
+        await db.QuestionScores.Where(s => s.ExamId == examId && s.QuestionNo > last).ExecuteDeleteAsync();
+        await db.OutcomeQuestions.Where(o => o.ExamId == examId && o.QuestionNo > last).ExecuteDeleteAsync();
+        // Ham puanlar geçersiz: notlar not girişi adımında (karmada eşleştirmeden sonra) yeniden kaydedilir
         await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
-        db.ExamQuestions.AddRange(rounded.Select((p, i) => new ExamQuestion { ExamId = examId, QuestionNo = i + 1, MaxPoints = p }));
+        db.ExamQuestions.AddRange(rounded.Select((p, i) => new ExamQuestion
+        {
+            ExamId = examId, QuestionNo = MixedExam.OpenQuestionNo(offset, i), MaxPoints = p
+        }));
 
         var tracked = await db.Exams.FirstAsync(e => e.Id == examId);
         tracked.MaxScore = maxScore;
-        tracked.QuestionCount = n;
-        tracked.BookletCount = 1;
+        if (!mixed)
+        {
+            // Karmada QuestionCount ve kitapçık sayısı ÇS bölümüne aittir (optik / cevap anahtarı)
+            tracked.QuestionCount = n;
+            tracked.BookletCount = 1;
+        }
         tracked.CurrentStep = Math.Min(tracked.CurrentStep, 3);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -255,16 +285,21 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             .ToHashSet();
         var scores = await db.QuestionScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync();
 
+        // Soru no → tablodaki sütun (karmada numaralar N+1'den başlar)
+        var index = questions.Select((q, i) => (q.QuestionNo, i)).ToDictionary(x => x.QuestionNo, x => x.i);
         var saved = new Dictionary<string, GradeInput>();
         foreach (var group in scores.GroupBy(s => s.StudentNumber))
         {
             var points = new decimal?[questions.Count];
-            foreach (var s in group.Where(s => s.QuestionNo >= 1 && s.QuestionNo <= questions.Count))
-                points[s.QuestionNo - 1] = s.Points;
+            foreach (var s in group)
+                if (index.TryGetValue(s.QuestionNo, out var i))
+                    points[i] = s.Points;
             saved[group.Key] = new GradeInput(group.Key, false, points);
         }
-        foreach (var number in absent)
-            saved[number] = new GradeInput(number, true, new decimal?[questions.Count]);
+        // Karmada "Girmedi" işareti yok (katılım optik VEYA açık uçlu puanından gelir)
+        if (!MixedExam.IsMixed(exam.Format))
+            foreach (var number in absent)
+                saved[number] = new GradeInput(number, true, new decimal?[questions.Count]);
 
         return new GradeEntryState
         {
@@ -272,6 +307,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             Questions = questions,
             Students = students,
             Saved = saved,
+            Mixed = MixedExam.IsMixed(exam.Format),
             HasScores = await db.ExamScores.AnyAsync(s => s.ExamId == examId)
         };
     }
@@ -283,14 +319,18 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             return Fail(status);
 
         var questions = await LoadQuestionsAsync(examId);
-        if (questions.Count == 0 || questions.Count != exam.QuestionCount)
+        var mixed = MixedExam.IsMixed(exam.Format);
+        if (mixed ? !MixedExam.OpenQuestionsValid(exam, questions) : questions.Count == 0 || questions.Count != exam.QuestionCount)
             return Fail(ExamFileStatus.Invalid, "Önce soru ayarlarını kaydedin.");
+        if (mixed && !await db.AnswerKeyItems.AnyAsync(k => k.ExamId == examId))
+            return Fail(ExamFileStatus.Invalid, "Önce cevap anahtarını kaydedin.");
         var classList = await db.ClassListEntries.AsNoTracking()
             .Where(c => c.ExamId == examId)
             .Select(c => c.StudentNumber)
             .ToListAsync();
 
-        var errors = ValidateGrades(questions.Select(q => q.MaxPoints).ToList(), classList, rows);
+        var errors = ValidateGrades(questions.Select(q => q.MaxPoints).ToList(), classList, rows,
+            questions.Select(q => q.QuestionNo).ToList(), requireAttendee: !mixed);
         if (errors.Count > 0)
             return Fail(ExamFileStatus.Invalid, [.. errors]);
 
@@ -315,7 +355,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
                 if (row.Points[q] is decimal p)
                     questionScores.Add(new QuestionScore
                     {
-                        ExamId = examId, StudentNumber = number, QuestionNo = q + 1,
+                        ExamId = examId, StudentNumber = number, QuestionNo = questions[q].QuestionNo,
                         Points = Math.Round(p, 2, MidpointRounding.AwayFromZero)
                     });
             }
@@ -327,13 +367,24 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         }
 
         // Tekrar kaydedilebilir: önceki notlar silinip yenisi tek işlemde yazılır
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await db.QuestionScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
-        await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
-        db.QuestionScores.AddRange(questionScores);
-        db.ExamScores.AddRange(examScores);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.QuestionScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
+            db.QuestionScores.AddRange(questionScores);
+            if (mixed)
+            {
+                // Karma: ham puan = ÇS + açık uçlu; katılım = optik VEYA açık uçlu puanı (puanlamanın tek yeri)
+                await db.SaveChangesAsync();
+                examScores = await ScoringService.RescoreAsync(db, examId);
+            }
+            else
+            {
+                await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
+                db.ExamScores.AddRange(examScores);
+                await db.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
+        }
         await _history.CompleteAsync(scope, GradeChangeKind.OpenEndedGrades, userId);
 
         return new OpenEndedResult
@@ -363,7 +414,8 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         if (buffer is null)
             return new GradeImportResult { Status = ExamFileStatus.Invalid, Errors = errors };
 
-        var list = reader.ReadQuestionScoreList(buffer, questions.Count);
+        // Karmada başlıklar S26, S27… (ilk açık uçlu soru numarasından)
+        var list = reader.ReadQuestionScoreList(buffer, questions.Count, questions.Count > 0 ? questions[0].QuestionNo : 1);
         if (list.Errors.Count > 0)
             return new GradeImportResult { Status = ExamFileStatus.Invalid, Errors = list.Errors, Warnings = list.Warnings };
 
@@ -387,7 +439,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var outOfRange = matched
             .SelectMany(e => e.Scores.Select((v, q) => (Entry: e, Value: v, Q: q)))
             .Where(x => !IsCellValid(x.Value, questions[x.Q].MaxPoints))
-            .Select(x => new OutOfRangeCell(x.Entry.RowNumber, x.Entry.StudentNumber, x.Q + 1, x.Value!.Value, questions[x.Q].MaxPoints))
+            .Select(x => new OutOfRangeCell(x.Entry.RowNumber, x.Entry.StudentNumber, questions[x.Q].QuestionNo, x.Value!.Value, questions[x.Q].MaxPoints))
             .ToList();
         var inFile = matched.Select(e => e.StudentNumber).ToHashSet();
 
@@ -408,7 +460,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var access = await examService.GetExamForUserAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new ExcelFileResult { Status = ExamFileService.MapStatus(access.Status) };
-        if (access.Exam!.Format != ExamFormat.AcikUcLu)
+        if (!MixedExam.HasOpenEnded(access.Exam!.Format))
             return new ExcelFileResult { Status = ExamFileStatus.Invalid };
 
         var questions = await LoadQuestionsAsync(examId);
@@ -438,7 +490,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var access = await (forEdit ? examService.GetExamForEditAsync(examId, userId, role) : examService.GetExamForUserAsync(examId, userId, role));
         if (access.Status != CourseAccessStatus.Allowed)
             return (ExamFileService.MapStatus(access.Status), null);
-        if (access.Exam!.Format != ExamFormat.AcikUcLu)
+        if (!MixedExam.HasOpenEnded(access.Exam!.Format))
             return (ExamFileStatus.Invalid, null);
         return (ExamFileStatus.Ok, await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId));
     }

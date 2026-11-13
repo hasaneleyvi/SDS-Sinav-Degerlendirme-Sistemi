@@ -13,42 +13,72 @@ else if (!_state.Ok)
 }
 else
 {
+    @if (Mixed)
+    {
+        @* Karma: ÇS bölüm puanı cevap anahtarı ayarından gelir; açık uçlu sorular N+1'den numaralanır *@
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Çoktan seçmeli bölüm: <b>@ExamLabels.Points(_state.MultipleChoiceMaxScore) puan</b> (@_state.NumberOffset soru, yukarıdaki ayardan).
+            Açık uçlu sorular <b>S@(_state.NumberOffset + 1)</b>'den başlar. Çoktan seçmeli + açık uçlu = sınavın maksimum puanı.
+        </MudText>
+    }
     <MudGrid Class="mb-2">
         <MudItem xs="12" sm="4">
-            <MudNumericField T="int" Value="_count" ValueChanged="OnCountChanged" Label="Soru Sayısı"
+            <MudNumericField T="int" Value="_count" ValueChanged="OnCountChanged" Label="@(Mixed ? "Açık Uçlu Soru Sayısı" : "Soru Sayısı")"
                              Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
         <MudItem xs="12" sm="4">
-            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan"
+            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged"
+                             Label="@(Mixed ? "Sınavın Maksimum Puanı (toplam)" : "Maksimum Puan")"
                              Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
         <MudItem xs="12" sm="4" Class="d-flex align-center flex-wrap gap-2">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
                        OnClick="Distribute" Disabled="Locked">Eşit Dağıt</MudButton>
-            @* Proje / Ödev / Uygulama gibi tek notlu bileşenler: 1 soru, puanı = maksimum puan *@
-            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.LooksOne"
-                       OnClick="SingleQuestion" Disabled="Locked">Tek soru (toplam puan)</MudButton>
+            @if (!Mixed)
+            {
+                @* Proje / Ödev / Uygulama gibi tek notlu bileşenler: 1 soru, puanı = maksimum puan *@
+                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.LooksOne"
+                           OnClick="SingleQuestion" Disabled="Locked">Tek soru (toplam puan)</MudButton>
+            }
         </MudItem>
     </MudGrid>
 
-    <MudText Typo="Typo.subtitle2" Class="mb-1">Soru Puanları</MudText>
+    <MudText Typo="Typo.subtitle2" Class="mb-1">@(Mixed ? "Açık Uçlu Soru Puanları" : "Soru Puanları")</MudText>
     <div class="d-flex flex-wrap gap-2 mb-2">
         @for (var i = 0; i < _points.Count; i++)
         {
             var index = i;
             <MudNumericField T="decimal" Value="_points[index]" ValueChanged="v => _points[index] = v"
-                             Label="@($"S{index + 1}")" Min="0" Format="0.##" Variant="Variant.Outlined"
+                             Label="@($"S{MixedExam.OpenQuestionNo(_state.NumberOffset, index)}")" Min="0" Format="0.##" Variant="Variant.Outlined"
                              Margin="Margin.Dense" Style="width: 7rem;" Disabled="Locked" />
         }
     </div>
 
     <MudText Typo="Typo.body2" Class="mb-3" Color="@(TotalOk ? Color.Success : Color.Error)">
-        Toplam: <b>@ExamLabels.Points(Total)</b> / @ExamLabels.Points(_maxScore)
-        @if (!TotalOk)
+        @if (Mixed)
         {
-            @: — soru puanlarının toplamı maksimum puana eşit olmalıdır.
+            @: Çoktan seçmeli <b>@ExamLabels.Points(_state.MultipleChoiceMaxScore)</b> + açık uçlu <b>@ExamLabels.Points(Total)</b>
+            @: = <b>@ExamLabels.Points(_state.MultipleChoiceMaxScore + Total)</b> / @ExamLabels.Points(_maxScore)
+            @if (!TotalOk)
+            {
+                @: — toplam sınavın maksimum puanına eşit olmalıdır (açık uçlu bölüm @ExamLabels.Points(Target) puan).
+            }
+        }
+        else
+        {
+            @: Toplam: <b>@ExamLabels.Points(Total)</b> / @ExamLabels.Points(_maxScore)
+            @if (!TotalOk)
+            {
+                @: — soru puanlarının toplamı maksimum puana eşit olmalıdır.
+            }
         }
     </MudText>
+    @if (Mixed && _state.Questions.Count > 0 && !_state.QuestionsSaved && !Locked)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+            Kayıtlı açık uçlu sorular güncel değil (çoktan seçmeli bölüm puanı veya soru sayısı değişti). Puanları kontrol edip tekrar kaydedin.
+        </MudAlert>
+    }
 
     @if (_errors.Count > 0)
     {
@@ -109,7 +139,10 @@ else
     private bool _busy;
 
     private decimal Total => _points.Sum();
-    private bool TotalOk => _points.Count > 0 && Total == _maxScore;
+    // Karma: açık uçlu bölümün olması gereken toplamı = maksimum puan − ÇS bölümü (kural: MixedExam.ValidateParts)
+    private bool Mixed => _state?.Mixed == true;
+    private decimal Target => Mixed ? _maxScore - _state!.MultipleChoiceMaxScore : _maxScore;
+    private bool TotalOk => _points.Count > 0 && Total == Target && Target > 0;
 
     // Kayıtlı ayardan farklı mı
     private bool Dirty =>
@@ -130,10 +163,15 @@ else
             _count = _state.Questions.Count;
             _points = _state.Questions.Select(q => q.MaxPoints).ToList();
         }
-        else if (SingleGrade)
+        else if (SingleGrade && !Mixed)
             SingleQuestion();
         else
+        {
+            // Karma varsayılanı: 3 açık uçlu soru (100 − 60 = 40 → 13,33 + 13,33 + 13,34)
+            if (Mixed)
+                _count = 3;
             Distribute();
+        }
     }
 
     // Kısayol: 1 soru, puanı maksimum puan (not doğrudan "toplam puan" olarak girilir)
@@ -156,7 +194,14 @@ else
     }
 
     // Varsayılan: eşit dağıtım (100 / 3 → 33,33 + 33,33 + 33,34); kullanıcı sonra düzenleyebilir
-    private void Distribute() => _points = AnswerKeyService.DistributePoints(_maxScore, _count);
+    private void Distribute() => _points = Target > 0 ? AnswerKeyService.DistributePoints(Target, _count) : [];
+
+    /// <summary>Karma: ÇS bölüm puanı (anahtar ayarı) değişince sihirbaz yeniden yükletir.</summary>
+    public async Task ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
 
     private async Task SaveAsync()
     {

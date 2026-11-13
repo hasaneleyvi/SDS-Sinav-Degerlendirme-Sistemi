@@ -43,7 +43,12 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
         if (await db.Exams.AnyAsync(e => e.CourseId == courseId && e.ExamType == examType && e.Sequence == sequence))
             return new CreateExamResult(CreateExamStatus.AlreadyExists, null);
 
-        var exam = new Exam { CourseId = courseId, ExamType = examType, Sequence = sequence, Format = format };
+        var exam = new Exam
+        {
+            CourseId = courseId, ExamType = examType, Sequence = sequence, Format = format,
+            // Karma: varsayılan ÇS bölümü 60 (açık uçlu bölüm 100 − 60 = 40); Adım 2'de değiştirilebilir
+            MultipleChoiceMaxScore = MixedExam.IsMixed(format) ? MixedExam.DefaultMultipleChoiceMax : null
+        };
         db.Exams.Add(exam);
         try
         {
@@ -92,7 +97,7 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
             return false;
 
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
-        exam.CurrentStep = Math.Clamp(step, 1, 5);
+        exam.CurrentStep = Math.Clamp(step, 1, MixedExam.StepCount(exam.Format));
         await db.SaveChangesAsync();
         return true;
     }

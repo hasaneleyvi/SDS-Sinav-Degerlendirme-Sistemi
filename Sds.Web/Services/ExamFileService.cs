@@ -19,7 +19,7 @@ public class ExamFileService(
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(MapStatus(access.Status));
-        if (access.Exam!.Format != ExamFormat.CoktanSecmeli)
+        if (!MixedExam.HasMultipleChoice(access.Exam!.Format))
             return Fail(ExamFileStatus.Invalid, "Dosya yükleme sadece çoktan seçmeli sınavlar içindir.");
         // Düzenleme modu: tamamlanmış sınavın dosyaları değiştirilemez (puanlar ve eşleşmeler silinirdi)
         if (access.Exam.Status == ExamStatus.Tamamlandi)
@@ -103,6 +103,14 @@ public class ExamFileService(
 
         // Dosyalar değişti: eski cevap anahtarı geçersiz, sihirbaz 1. adımda kalır
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        if (MixedExam.IsMixed(exam.Format))
+        {
+            // Karma: açık uçlu sorular N+1'den devam eder; ÇS soru sayısı değiştiyse numaralar kaydırılır.
+            // Listeden çıkan öğrencilerin açık uçlu puanları silinir (açık uçlu sınıf listesi kuralıyla aynı).
+            await MixedExam.RenumberOpenQuestionsAsync(db, examId, exam.QuestionCount, answerLength);
+            var numbers = listResult.Students.Select(s => s.StudentNumber).ToList();
+            await db.QuestionScores.Where(s => s.ExamId == examId && !numbers.Contains(s.StudentNumber)).ExecuteDeleteAsync();
+        }
         exam.KeyBookletsSaved = string.Empty;
         exam.QuestionCount = answerLength;
         exam.OptikFileName = optik.FileName;

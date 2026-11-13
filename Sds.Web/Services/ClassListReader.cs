@@ -47,13 +47,13 @@ public class ClassListReader : IClassListReader
         return result;
     }
 
-    public QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount)
+    public QuestionScoreListResult ReadQuestionScoreList(Stream stream, int questionCount, int firstQuestionNo = 1)
     {
         var result = new QuestionScoreListResult();
         try
         {
             using var workbook = new XLWorkbook(stream);
-            ReadQuestionScoreWorkbook(workbook, questionCount, result);
+            ReadQuestionScoreWorkbook(workbook, questionCount, firstQuestionNo, result);
         }
         catch (Exception)
         {
@@ -65,9 +65,9 @@ public class ClassListReader : IClassListReader
     /// <summary>Açık uçlu şablondaki soru sütun başlıkları: S1, S2, …</summary>
     public static string QuestionHeader(int questionNo) => $"S{questionNo}";
 
-    private static void ReadQuestionScoreWorkbook(XLWorkbook workbook, int questionCount, QuestionScoreListResult result)
+    private static void ReadQuestionScoreWorkbook(XLWorkbook workbook, int questionCount, int firstQuestionNo, QuestionScoreListResult result)
     {
-        string[] headers = [NumberHeader, NameHeader, .. Enumerable.Range(1, questionCount).Select(QuestionHeader)];
+        string[] headers = [NumberHeader, NameHeader, .. Enumerable.Range(firstQuestionNo, questionCount).Select(QuestionHeader)];
         var columns = FindHeader(workbook, headers, out var sheet, out var headerRow, out var lastRow, out var error);
         if (columns is null)
         {
@@ -99,7 +99,7 @@ public class ClassListReader : IClassListReader
             {
                 var value = ParseScore(cells[q]);
                 if (value is null && !cells[q].IsEmpty())
-                    result.Warnings.Add($"Satır {r}: {number} için {QuestionHeader(q + 1)} sayı değil; boş kabul edildi.");
+                    result.Warnings.Add($"Satır {r}: {number} için {QuestionHeader(firstQuestionNo + q)} sayı değil; boş kabul edildi.");
                 scores[q] = value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);
             }
             result.Entries.Add(new QuestionScoreListEntry(r, number, name, scores));

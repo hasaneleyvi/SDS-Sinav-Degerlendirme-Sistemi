@@ -191,6 +191,55 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         return (successful, total);
     }
 
+    /// <summary>
+    /// Karma sınavda bir çıktının başarısı (veritabanı yok). Çıktıya bağlı ÇS soruları (1..mcCount, A numarası)
+    /// ResultForAQuestion ile, açık uçlu sorular (mcCount+1..) girilen puanla değerlendirilir; öğrenci bu soruların
+    /// toplam puanının en az %50'sini aldıysa başarılıdır. Optik kaydı olmayan girenin ÇS soruları 0 sayılır
+    /// (puanı A anahtarındaki puan); kitapçığı çevrilemeyen soru ve iptal edilen soru hesaba girmez.
+    /// </summary>
+    public static (int Successful, int Total) CalculateMixedOutcomeSuccess(
+        IReadOnlyCollection<int> questions, int mcCount,
+        IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
+        IReadOnlyDictionary<string, Dictionary<int, int>> map,
+        IReadOnlyDictionary<int, decimal> openMaxPoints,
+        IEnumerable<MixedStudentResult> students)
+    {
+        var keyA = keys.TryGetValue("A", out var a) ? a.ToDictionary(q => q.QuestionNo) : [];
+        int successful = 0, total = 0;
+        foreach (var student in students)
+        {
+            decimal possible = 0, earned = 0;
+            foreach (var q in questions.Distinct())
+            {
+                if (q <= mcCount)
+                {
+                    if (student.Answers is { } answers)
+                    {
+                        if (ResultForAQuestion(answers, q, keys, map) is not { } result || result.Status == AnswerStatus.Cancelled)
+                            continue;
+                        possible += result.Question.Points;
+                        if (result.Status == AnswerStatus.Correct)
+                            earned += result.Question.Points;
+                    }
+                    else if (keyA.TryGetValue(q, out var question) && !question.IsCancelled)
+                        possible += question.Points;   // optik yok: ÇS bölümü 0
+                }
+                else if (openMaxPoints.TryGetValue(q, out var max))
+                {
+                    possible += max;
+                    earned += student.OpenScores.TryGetValue(q, out var p) ? p : 0;
+                }
+            }
+            if (possible <= 0)
+                continue;
+
+            total++;
+            if (earned >= possible * SuccessThreshold)
+                successful++;
+        }
+        return (successful, total);
+    }
+
     // ---------- Bölüm A ----------
 
     public async Task<BookletMapState> GetBookletMapAsync(int examId, int userId, UserRole role)
@@ -379,10 +428,12 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
             .ToListAsync();
 
+        var (questionCount, openFrom) = await MatrixQuestionsAsync(examId, map.QuestionCount);
         return new OutcomeMatrixState
         {
             Status = ExamFileStatus.Ok,
-            QuestionCount = map.QuestionCount,
+            QuestionCount = questionCount,
+            OpenFrom = openFrom,
             Outcomes = await LoadOutcomesAsync(access.Exam!.CourseId),
             Links = links.Select(l => (l.LearningOutcomeId, l.QuestionNo)).ToHashSet(),
             BookletMapMissing = map.Required && !map.Saved
@@ -406,7 +457,8 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var list = links.Distinct().ToList();
         if (list.Any(l => !courseOutcomes.Contains(l.OutcomeId)))
             return Fail(ExamFileStatus.Invalid, "Bu derse ait olmayan öğrenme çıktısı seçildi.");
-        if (list.Any(l => l.QuestionNo < 1 || l.QuestionNo > map.QuestionCount))
+        var (questionCount, _) = await MatrixQuestionsAsync(examId, map.QuestionCount);
+        if (list.Any(l => l.QuestionNo < 1 || l.QuestionNo > questionCount))
             return Fail(ExamFileStatus.Invalid, "Geçersiz soru numarası.");
 
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -419,6 +471,16 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         await tx.CommitAsync();
         await LogEditAsync(examId, access.Exam!.Status, userId, "öğrenme çıktısı ↔ soru ilişkileri kaydedildi");
         return Success();
+    }
+
+    // Matristeki sorular: karmada ÇS 1..N + açık uçlu N+1..N+M (openFrom = N+1); diğerlerinde sınavın soru sayısı
+    private async Task<(int QuestionCount, int? OpenFrom)> MatrixQuestionsAsync(int examId, int examQuestionCount)
+    {
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        if (!MixedExam.IsMixed(exam.Format))
+            return (examQuestionCount, exam.Format == ExamFormat.AcikUcLu ? 1 : null);
+        var openCount = await db.ExamQuestions.CountAsync(q => q.ExamId == examId);
+        return (exam.QuestionCount + openCount, exam.QuestionCount + 1);
     }
 
     public async Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role)
@@ -436,7 +498,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         var firstCompletion = exam.Status != ExamStatus.Tamamlandi;
         exam.Status = ExamStatus.Tamamlandi;
-        exam.CurrentStep = 5;
+        exam.CurrentStep = MixedExam.StepCount(exam.Format);
         await db.SaveChangesAsync();
         // Düzenleme modunda tekrar "Tamamla": değişiklikler zaten kendi kayıtlarıyla yazıldı
         if (firstCompletion)
@@ -491,6 +553,26 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
         var map = await LoadMapAsync(db, examId);
 
+        // Karma: ÇS soruları optik cevaplarıyla, açık uçlu sorular girilen puanlarla (tüm girenler)
+        if (access.Exam.Format == ExamFormat.Karma)
+        {
+            var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+            var openMax = await db.ExamQuestions.AsNoTracking()
+                .Where(q => q.ExamId == examId)
+                .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
+            var mixedStudents = await LoadMixedStudentsAsync(db, examId);
+            return (await LoadOutcomesAsync(access.Exam.CourseId))
+                .Select(o =>
+                {
+                    var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
+                    if (questions.Count == 0)
+                        return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
+                    var (successful, total) = CalculateMixedOutcomeSuccess(questions, exam.QuestionCount, keys, map, openMax, mixedStudents);
+                    return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
+                })
+                .ToList();
+        }
+
         var students = await LoadStudentAnswersAsync(db, examId);
 
         return (await LoadOutcomesAsync(access.Exam!.CourseId))
@@ -514,6 +596,29 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
             .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
             .ToListAsync();
+
+    /// <summary>
+    /// Karma: sınava giren her öğrenci — optik cevapları (eşleşmesi onaylı ve kitapçığı okunabiliyorsa; yoksa null)
+    /// ve açık uçlu soru puanları (soru no → puan).
+    /// </summary>
+    internal static async Task<List<MixedStudentResult>> LoadMixedStudentsAsync(AppDbContext db, int examId)
+    {
+        var attended = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended)
+            .Select(s => new { s.StudentNumber, s.Booklet, s.OptikRecordId })
+            .ToListAsync();
+        var answers = await db.OptikRecords.AsNoTracking()
+            .Where(r => r.ExamId == examId && !r.IsKeyLine)
+            .ToDictionaryAsync(r => r.Id, r => r.Answers);
+        var open = (await db.QuestionScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync())
+            .GroupBy(s => s.StudentNumber)
+            .ToDictionary(g => g.Key, g => g.ToDictionary(s => s.QuestionNo, s => s.Points));
+        return attended
+            .Select(s => new MixedStudentResult(
+                s.OptikRecordId is int id && s.Booklet is not null && answers.TryGetValue(id, out var a) ? new StudentAnswers(s.Booklet, a) : null,
+                open.TryGetValue(s.StudentNumber, out var scores) ? scores : new Dictionary<int, decimal>()))
+            .ToList();
+    }
 
     private static decimal? Rate(int successful, int total) =>
         total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);

@@ -45,6 +45,44 @@ Adım 2'de **5 soru × 20 puan** (Maksimum Puan 100) ayarlanmalıdır. Puanlar y
 - **233011012** öğrencisinin **S3** değeri **25** (sınır dışı, en fazla 20) → dialogda listelenir, tabloda kırmızı görünür; düzeltilmeden kaydedilemez.
 - **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, alınmaz.
 
+## karma-acik-uclu-ornek.xlsx (Karma sınav, açık uçlu bölüm)
+Karma (çoktan seçmeli + açık uçlu) sınavın **Açık Uçlu Notlar** adımında **Excel'den Yükle** örneği:
+`OGRENCINO`, `ADSOYAD`, `S26`, `S27`, `S28`. Optik bölüm `optik-ornek.txt` (25 soru) olduğu için açık uçlu sorular **S26**'dan başlar.
+- Açık uçlu sorular: **S26 15 · S27 15 · S28 10** puan (toplam 40). Çoktan seçmeli bölüm **60** puan → maksimum puan 100.
+- Elle seçilen değerler: 233011001 Ahmet Yılmaz **15/10/8**, 233011002 Ayşe Demir **12/10/5**, 233011003 Mehmet Çelik **10/10/10**.
+- **233011004 Fatma Şahin** boş: optikte var → girdi, açık uçlu bölüm 0 ("Açık uçlu puanı yok" uyarısı).
+- **233011008 Elif Özdemir** ve **233011029 İrem Özçelik** boş ve optikte de yok → **Girmedi**.
+- Diğer öğrenciler yarım puanlı rastgele (sınır içinde).
+
+### Karma sınav – tarayıcı testi
+1. Derse girin (örn. Bulut Bilişim) → bir plan bileşeni (Ara Sınav) → **Yeni Sınav Girişi → Karma (Çoktan Seçmeli + Açık Uçlu)**.
+2. **Dosya Yükleme:** `optik-ornek.txt` + `sinif-listesi-ornek.xlsx`.
+3. **Cevap Anahtarı ve Sorular:** Çoktan Seçmeli Bölüm Puanı **60**, 2 kitapçık, Puanları Dinamik Dağıt açık (25 soru → her biri **2,4**);
+   A ve B anahtarlarını optikten kaydedin. Altta **Açık Uçlu Sorular:** 3 soru, Sınavın Maksimum Puanı 100, puanlar **15 / 15 / 10** → Kaydet
+   (S26, S27, S28; "Çoktan seçmeli 60 + açık uçlu 40 = 100").
+4. **Veri Eşleştirme:** iki öneriyi kabul edin → İleri.
+5. **Açık Uçlu Notlar:** **Excel'den Yükle** → `karma-acik-uclu-ornek.xlsx` → İleri (notlar kaydedilir).
+6. **Not Düzenleme** – beklenen değerler (uygulama kodundan bağımsız olarak optik dosyadan sayıldı; `MixedExamTests` aynı değerleri bekler):
+
+| Öğrenci | ÇS doğru | ÇS Puanı | Açık Uçlu Puanı | Ham Puan | Not |
+|---|---|---|---|---|---|
+| 233011001 Ahmet Yılmaz | 18 | 18 × 2,4 = **43,2** | 15 + 10 + 8 = **33** | **76,2** | |
+| 233011002 Ayşe Demir | 13 | 13 × 2,4 = **31,2** | 12 + 10 + 5 = **27** | **58,2** | |
+| 233011003 Mehmet Çelik | 14 | 14 × 2,4 = **33,6** | 10 + 10 + 10 = **30** | **63,6** | |
+| 233011004 Fatma Şahin | 22 | 22 × 2,4 = **52,8** | 0 | **52,8** | ⚠ Açık uçlu puanı yok |
+| 233011008 Elif Özdemir | – | – | – | Girmedi | |
+| 233011029 İrem Özçelik | – | – | – | Girmedi | |
+
+   Toplam / Giren: **40 / 38**. Çoktan seçmeli soru analizi (A/B sekmeleri) ve açık uçlu soru analizi (S26–S28) birlikte görünür.
+7. İsteğe bağlı – **"Optik kaydı yok"** durumu: 4. adımda `933011033` (Pınar Taş) önerisini kabul etmek yerine **Göz ardı et**in.
+   Pınar sadece açık uçlu puanıyla girmiş sayılır (ÇS 0, ⚠ "Optik kaydı yok").
+8. **Öğrenme Çıktıları:** kitapçık eşleştirmesi B = A + 3; matriste 1–25 (Çoktan Seçmeli) ve S26–S28 (Açık Uçlu) sütunları → Kaydet ve Tamamla.
+9. **Analiz Raporu:** "Bölüm Özetleri" (ÇS 60 / Açık Uçlu 40, açık uçlu puanı olmayan giren: 1), Soru Bazlı Başarı (1–25 ve S26–S28),
+   Açık Uçlu Soru Analizi; öğrenci seçince ÇS tablosu + açık uçlu tablosu. **OBİS Excel:** Ahmet 76,2; Elif/İrem boş.
+10. **Sınavı Düzenle:** A anahtarında 2. soruyu B → A yapın (gerekçe ister) → Ahmet **78,6** (ÇS 45,6), not geçmişinde toplu satır.
+    Açık Uçlu Notlar'da Ahmet S26: 15 → 12 (gerekçe) → 3 puan düşer: tek başına yapılırsa **73,2**, anahtar değişikliğinden sonra **75,6**.
+    Bu tekil satır Not Değişiklik Geçmişi'nden **Geri Al** ile geri alınabilir (anahtar satırı toplu olduğu için geri alınamaz).
+
 ## optik-final-ornek.txt (Final)
 Demo geçmiş dönemde (2025-2026 Bahar) **Bulut Bilişim** dersinin tamamlanmış Final sınavı bu dosyayla girilir (`DemoPastTermSeeder`).
 - Düzen `optik-ornek.txt` ile aynı (Windows-1254, CRLF, 66 karakter, ilk 2 satır A/B anahtarı, B = A + 3). Anahtar ve cevaplar Vize'den farklıdır.

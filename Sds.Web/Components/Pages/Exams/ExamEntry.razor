@@ -55,7 +55,12 @@ else
 {
     var exam = _result.Exam!;
     var course = _result.Course!;
-    var steps = exam.Format == ExamFormat.CoktanSecmeli ? _multipleChoiceSteps : _openEndedSteps;
+    var steps = exam.Format switch
+    {
+        ExamFormat.CoktanSecmeli => _multipleChoiceSteps,
+        ExamFormat.Karma => _mixedSteps,
+        _ => _openEndedSteps
+    };
 
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@course.Code · @course.TermName</MudText>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
@@ -95,7 +100,15 @@ else
                 }
                 else
                 {
-                    <StepAnswerKey ExamId="ExamId" EditMode="EditMode" OnKeyReadyChanged="OnKeyReadyChanged" />
+                    <StepAnswerKey ExamId="ExamId" EditMode="EditMode" Mixed="_mixed" OnKeyReadyChanged="OnKeyReadyChanged"
+                                   OnSettingsSaved="OnAnswerKeySettingsSavedAsync" />
+                    @if (_mixed)
+                    {
+                        @* Karma: ÇS bölümünün cevap anahtarı + açık uçlu sorular aynı adımda (N+1'den numaralanır) *@
+                        <MudDivider Class="my-6" />
+                        <MudText Typo="Typo.h6" Class="mb-1">Açık Uçlu Sorular</MudText>
+                        <StepQuestions @ref="_questionsStep" ExamId="ExamId" Locked="EditMode" OnSavedChanged="OnQuestionsSavedAsync" />
+                    }
                 }
             </MudStep>
             <MudStep Title="@steps[2]" Completed="_scored" Disabled="@(ReachableIndex < 2)">
@@ -108,9 +121,16 @@ else
                     <StepMatching @ref="_matchingStep" ExamId="ExamId" EditMode="EditMode" OnReadyChanged="OnMatchingReadyChanged" />
                 }
             </MudStep>
-            @* Adım 4'ün ayrı bir "bitti" koşulu yok: puanlar varken Adım 5'e geçildiyse geçilmiş sayılır (✓) *@
-            <MudStep Title="@steps[3]" Completed="@(_scored && _reachedIndex >= 4)" Disabled="@(ReachableIndex < 3)">
-                <StepGrades ExamId="ExamId" OpenEnded="_openEnded" EditMode="EditMode" />
+            @if (_mixed)
+            {
+                @* Karma ek adım: açık uçlu soru puanları (açık uçlu sınavın not girişi; şablon + Excel'den yükle) *@
+                <MudStep Title="@steps[3]" Completed="@(_scored && _reachedIndex >= 4)" Disabled="@(ReachableIndex < 3)">
+                    <StepGradeEntry @ref="_gradeEntryStep" ExamId="ExamId" EditMode="EditMode" OnSaved="OnGradesSaved" />
+                </MudStep>
+            }
+            @* Not Düzenleme'nin ayrı bir "bitti" koşulu yok: puanlar varken sonraki adıma geçildiyse geçilmiş sayılır (✓) *@
+            <MudStep Title="@steps[GradesIndex]" Completed="@(_scored && _reachedIndex > GradesIndex)" Disabled="@(ReachableIndex < GradesIndex)">
+                <StepGrades ExamId="ExamId" OpenEnded="_openEnded" Mixed="_mixed" EditMode="EditMode" />
                 <MudDivider Class="my-6" />
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                     <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever"
@@ -118,7 +138,7 @@ else
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">Sınav ve tüm verileri kalıcı olarak silinir (şifre gerekir).</MudText>
                 </MudStack>
             </MudStep>
-            <MudStep Title="@steps[4]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < 4)">
+            <MudStep Title="@steps[LastIndex]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < LastIndex)">
                 <StepOutcomes ExamId="ExamId" CourseId="course.Id" />
             </MudStep>
         </ChildContent>
@@ -150,10 +170,24 @@ else
     private static readonly string[] _openEndedSteps =
         ["Sınıf Listesi", "Soru Ayarları", "Not Girişi", "Not Düzenleme", "Öğrenme Çıktıları"];
 
+    // Karma: çoktan seçmeli adımlar + "Açık Uçlu Notlar" (6 adım; MixedExam.StepCount)
+    private static readonly string[] _mixedSteps =
+        ["Dosya Yükleme", "Cevap Anahtarı ve Sorular", "Veri Eşleştirme", "Açık Uçlu Notlar", "Not Düzenleme", "Öğrenme Çıktıları"];
+
     // Açık uçlu sınav: Adım 1 sınıf listesi, Adım 2 soru ayarları, Adım 3 not girişi.
     // Hazırlık bayrakları ortak: _filesReady = liste var, _keyReady = sorular kayıtlı, _scored = notlar kayıtlı.
     private bool _openEnded;
     private StepGradeEntry? _gradeEntryStep;
+
+    // Karma: Adım 2 hazır = ÇS anahtarı tamam VE açık uçlu sorular kayıtlı (ÇS + açık uçlu = maksimum puan)
+    private bool _mixed;
+    private bool _mcKeyReady;
+    private bool _openQuestionsReady;
+    private StepQuestions? _questionsStep;
+
+    // Adım indeksleri (0 tabanlı): karmada "Açık Uçlu Notlar" araya girer
+    private int GradesIndex => _mixed ? 4 : 3;
+    private int LastIndex => GradesIndex + 1;
 
     private ExamAccessResult? _result;
 
@@ -172,8 +206,9 @@ else
     private bool _scored;
     private StepMatching? _matchingStep;
 
-    // Koşulları sağlanan en ileri adım: puanlar hesaplandıysa Adım 4 ve 5 açıktır
-    private int MaxAllowedIndex => !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : 4;
+    // Koşulları sağlanan en ileri adım: puanlar hesaplandıysa sonraki adımlar açıktır
+    // (karmada "Açık Uçlu Notlar"ın ötesine ancak İleri ile — notlar kaydedilerek — geçilir: _reachedIndex)
+    private int MaxAllowedIndex => !_filesReady ? 0 : !_keyReady ? 1 : !_scored ? 2 : LastIndex;
 
     // Başlığına tıklanabilecek en ileri adım
     private int ReachableIndex => Math.Min(_reachedIndex, MaxAllowedIndex);
@@ -184,8 +219,10 @@ else
         1 => _keyReady,
         // Açık uçluda İleri notları kaydeder; kaydedilemezse hata gösterilir
         2 => _openEnded || _matchingReady,
-        3 => _scored,
-        _ => false   // Adım 5'te bitiş "Kaydet ve Tamamla" butonuyla
+        // Karma "Açık Uçlu Notlar": İleri notları kaydeder
+        3 when _mixed => _scored,
+        _ when _activeIndex == GradesIndex => _scored,
+        _ => false   // Son adımda bitiş "Kaydet ve Tamamla" butonuyla
     };
 
     protected override async Task OnParametersSetAsync()
@@ -201,15 +238,18 @@ else
             return;
         }
 
-        if (result.Exam is { Format: ExamFormat.CoktanSecmeli } exam)
+        if (result.Exam is { Format: ExamFormat.CoktanSecmeli or ExamFormat.Karma } exam)
         {
+            _mixed = exam.Format == ExamFormat.Karma;
             var summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
             var key = await AnswerKeys.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
             _filesReady = summary.HasFiles;
-            _keyReady = IsKeyComplete(key);
+            _mcKeyReady = IsKeyComplete(key);
+            _openQuestionsReady = _mixed && (await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole())).QuestionsSaved;
+            _keyReady = _mcKeyReady && (!_mixed || _openQuestionsReady);
             _scored = await Scoring.HasScoresAsync(ExamId, user.GetUserId(), user.GetRole());
             // Kaldığı adımdan devam et; ama koşulları sağlanmamış adıma atlama
-            _reachedIndex = Math.Clamp(exam.CurrentStep - 1, 0, 4);
+            _reachedIndex = Math.Clamp(exam.CurrentStep - 1, 0, LastIndex);
             _activeIndex = ReachableIndex;
         }
         else if (result.Exam is { Format: ExamFormat.AcikUcLu } openExam)
@@ -223,9 +263,9 @@ else
             _activeIndex = ReachableIndex;
         }
 
-        // "Sınavı Düzenle": tamamlanmış sınav Adım 4'ten (Not Düzenleme) açılır; stepper'dan diğer adımlara gidilebilir
-        if (EditRequested == 1 && result.Exam?.Status == ExamStatus.Tamamlandi && ReachableIndex >= 3)
-            _activeIndex = 3;
+        // "Sınavı Düzenle": tamamlanmış sınav Not Düzenleme adımından açılır; stepper'dan diğer adımlara gidilebilir
+        if (EditRequested == 1 && result.Exam?.Status == ExamStatus.Tamamlandi && ReachableIndex >= GradesIndex)
+            _activeIndex = GradesIndex;
 
         // Sihirbaz, tüm veriler hazır olunca ilk kez çizilsin (aksi halde önce Adım 1 ile çizilir)
         _result = result;
@@ -266,15 +306,15 @@ else
 
     private async Task NextAsync()
     {
-        // Adım 3: İleri basılınca eşleşmeler onaylanır ve puanlar hesaplanır
+        // Adım 3: İleri basılınca eşleşmeler onaylanır ve puanlar hesaplanır (karmada açık uçlu puanlarla birlikte)
         if (_activeIndex == 2 && !_openEnded)
         {
             if (_matchingStep is null || !await _matchingStep.CompleteAsync())
                 return;
             _scored = true;
         }
-        // Açık uçlu Adım 3: İleri basılınca ekrandaki notlar kaydedilir
-        if (_activeIndex == 2 && _openEnded)
+        // Açık uçlu Adım 3 / karma Adım 4: İleri basılınca ekrandaki notlar kaydedilir
+        if ((_activeIndex == 2 && _openEnded) || (_activeIndex == 3 && _mixed))
         {
             if (_gradeEntryStep is null || !await _gradeEntryStep.SaveAsync())
                 return;
@@ -298,13 +338,15 @@ else
         // Dosyalar değişince cevap anahtarı ve puanlar sunucuda sıfırlanır; CurrentStep de sunucuda 1 olur
         _filesReady = true;
         _keyReady = false;
+        _mcKeyReady = false;
         _scored = false;
         _reachedIndex = 0;
     }
 
     private async Task OnKeyReadyChanged(bool ready)
     {
-        _keyReady = ready;
+        _mcKeyReady = ready;
+        _keyReady = ready && (!_mixed || _openQuestionsReady);
         // Anahtar kaydedilince/sıfırlanınca eski puanlar sunucuda silinir; ulaşılan adım da geri çekilir
         var user = (await AuthState).User;
         _scored = await Scoring.HasScoresAsync(ExamId, user.GetUserId(), user.GetRole());
@@ -326,13 +368,26 @@ else
 
     private async Task OnQuestionsSavedAsync(bool saved)
     {
-        _keyReady = saved;
+        _openQuestionsReady = saved;
+        _keyReady = _mixed ? _mcKeyReady && saved : saved;
         // Soru ayarı değiştiyse notlar sunucuda silinmiştir; ulaşılan adım da geri çekilir
         var user = (await AuthState).User;
         var state = await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
         _scored = state.HasScores;
         if (_reachedIndex > MaxAllowedIndex)
             await SaveReachedAsync(MaxAllowedIndex);
+    }
+
+    // Karma: ÇS bölüm puanı (anahtar ayarı) değişince açık uçlu toplam kontrolü yeniden yapılır
+    private async Task OnAnswerKeySettingsSavedAsync()
+    {
+        if (!_mixed || _questionsStep is null)
+            return;
+        await _questionsStep.ReloadAsync();
+        var user = (await AuthState).User;
+        var state = await OpenEnded.GetStateAsync(ExamId, user.GetUserId(), user.GetRole());
+        _openQuestionsReady = state.QuestionsSaved;
+        _keyReady = _mcKeyReady && _openQuestionsReady;
     }
 
     private void OnGradesSaved() => _scored = true;

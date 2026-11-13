@@ -420,6 +420,9 @@ namespace Sds.Web.Migrations
                     b.Property<decimal>("MaxScore")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("MultipleChoiceMaxScore")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("OptikFileName")
                         .HasMaxLength(260)
                         .HasColumnType("TEXT");

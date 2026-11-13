@@ -20,7 +20,9 @@ public enum ExamType
 public enum ExamFormat
 {
     CoktanSecmeli,
-    AcikUcLu
+    AcikUcLu,
+    /// <summary>Karma (Görev 23-B): çoktan seçmeli (optik) bölüm + açık uçlu bölüm aynı sınavda. Kurallar: MixedExam.</summary>
+    Karma
 }
 
 public enum ExamStatus
@@ -50,6 +52,11 @@ public class Exam
     public ExamStatus Status { get; set; } = ExamStatus.Taslak;
     public int CurrentStep { get; set; } = 1;
     public decimal MaxScore { get; set; } = 100;
+    /// <summary>
+    /// Karma sınavda çoktan seçmeli bölümün puanı (örn. 60); açık uçlu bölüm = MaxScore − bu değer.
+    /// Diğer sınav türlerinde null. Kural: MixedExam.
+    /// </summary>
+    public decimal? MultipleChoiceMaxScore { get; set; }
     public int BookletCount { get; set; } = 1;
     public int QuestionCount { get; set; }
     public bool DynamicScoring { get; set; } = true;

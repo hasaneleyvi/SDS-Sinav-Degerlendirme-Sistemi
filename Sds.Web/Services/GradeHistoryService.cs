@@ -442,8 +442,14 @@ public class GradeHistoryService(AppDbContext db, IExamService examService, IAud
                     cell.Points = log.OldValue.Value;
                 await db.SaveChangesAsync();
 
-                // Ham puan = soru puanları toplamı (OpenEndedExamService.RawScore ile aynı kural)
                 var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == log.ExamId);
+                // Karma: ham puan = ÇS + açık uçlu, katılım = optik VEYA açık uçlu (puanlamanın tek yeri)
+                if (MixedExam.IsMixed(exam.Format))
+                {
+                    await ScoringService.RescoreAsync(db, log.ExamId);
+                    break;
+                }
+                // Ham puan = soru puanları toplamı (OpenEndedExamService.RawScore ile aynı kural)
                 var points = await db.QuestionScores.Where(s => s.ExamId == log.ExamId && s.StudentNumber == log.StudentNumber)
                     .Select(s => (decimal?)s.Points).ToListAsync();
                 var score = await db.ExamScores.FirstAsync(s => s.ExamId == log.ExamId && s.StudentNumber == log.StudentNumber);

@@ -17,6 +17,8 @@ public enum ExamReportStatus
 /// </summary>
 public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, char? MostChosenWrong)
 {
+    /// <summary>Açık uçlu soru (karmada ÇS sorularından sonra; başarı = ortalama / soru puanı).</summary>
+    public bool IsOpen { get; init; }
     /// <summary>Doğru yapan öğrenci sayısı (çoktan seçmeli).</summary>
     public int CorrectCount { get; init; }
 }
@@ -51,7 +53,9 @@ public class StudentReport
     public ExamReportStatus Status { get; init; }
     public ScoreRow? Score { get; init; }
     public List<StudentQuestionRow> Questions { get; init; } = [];
-    /// <summary>Çoktan seçmelide kitapçığı okunamadıysa soru tablosu yoktur.</summary>
+    /// <summary>Karma: açık uçlu soruların tablosu (Questions = ÇS soruları).</summary>
+    public List<StudentQuestionRow> OpenQuestions { get; init; } = [];
+    /// <summary>Çoktan seçmelide kitapçığı okunamadıysa (karmada optik kaydı yoksa) ÇS soru tablosu yoktur.</summary>
     public string? Warning { get; init; }
     public bool Ok => Status == ExamReportStatus.Ok;
 }
@@ -94,7 +98,15 @@ public class ExamReport
     public List<ReportStudent> Students { get; init; } = [];
     public List<OutcomeReportRow> Outcomes { get; init; } = [];
 
-    public bool IsMultipleChoice => Format == ExamFormat.CoktanSecmeli;
+    /// <summary>Optik / ÇS bölümü var mı (çoktan seçmeli ve karma): kitapçık, şık dağılımı, D/Y/B gösterilir.</summary>
+    public bool IsMultipleChoice => MixedExam.HasMultipleChoice(Format);
+    public bool IsMixed => MixedExam.IsMixed(Format);
+    /// <summary>İlk açık uçlu soru no (karmada N+1, açık uçluda 1; çoktan seçmelide null).</summary>
+    public int? OpenFrom { get; init; }
+    /// <summary>Açık uçlu soru analizi (açık uçlu ve karma).</summary>
+    public List<OpenQuestionStat> OpenQuestions { get; init; } = [];
+    /// <summary>Karma: ÇS ve açık uçlu bölüm özetleri; diğerlerinde null.</summary>
+    public MixedPartSummary? Parts { get; init; }
     public bool Ok => Status == ExamReportStatus.Ok;
 }
 
@@ -109,3 +121,12 @@ public interface IExamReportService
     /// <summary>Seçilen öğrencinin soru soru sonucu (sınava girmeyen için NotFound).</summary>
     Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role);
 }
+
+/// <summary>
+/// Karma sınavda bölüm özeti (girenler; eksik bölüm 0): bölüm puanı, ortalama, başarı (ortalama / bölüm puanı, %),
+/// optik kaydı olmayan ve açık uçlu puanı olmayan giren sayısı.
+/// </summary>
+public record MixedPartSummary(
+    decimal MultipleChoiceMax, decimal MultipleChoiceMean, decimal MultipleChoiceRate,
+    decimal OpenMax, decimal OpenMean, decimal OpenRate,
+    int MissingOptikCount, int MissingOpenCount);

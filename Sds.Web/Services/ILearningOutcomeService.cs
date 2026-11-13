@@ -45,7 +45,10 @@ public class OutcomeListResult
 public class OutcomeMatrixState
 {
     public ExamFileStatus Status { get; init; }
+    /// <summary>Matristeki soru sayısı (karmada ÇS + açık uçlu).</summary>
     public int QuestionCount { get; init; }
+    /// <summary>İlk açık uçlu soru no (karmada N+1, açık uçluda 1); çoktan seçmelide null. Etiket: ExamLabels.QuestionLabel.</summary>
+    public int? OpenFrom { get; init; }
     public List<OutcomeItem> Outcomes { get; init; } = [];
     public HashSet<(int OutcomeId, int QuestionNo)> Links { get; init; } = [];
     /// <summary>Kitapçık eşleştirmesi gerekli ama kaydedilmemişse matris kullanılamaz.</summary>
@@ -58,6 +61,9 @@ public record OutcomeSuccess(int OutcomeId, int Number, List<int> QuestionNos, i
 
 /// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
 public record StudentAnswers(string Booklet, string Answers);
+
+/// <summary>Karma sınavda giren öğrenci: optik cevapları (yoksa null → ÇS bölümü 0) ve açık uçlu soru puanları.</summary>
+public record MixedStudentResult(StudentAnswers? Answers, IReadOnlyDictionary<int, decimal> OpenScores);
 
 /// <summary>Öğrencinin bir A sorusundaki sonucu: kendi kitapçığındaki soru, işaretlediği şık ve durumu.</summary>
 public record AQuestionResult(AnswerKeyQuestion Question, char? Mark, AnswerStatus Status);

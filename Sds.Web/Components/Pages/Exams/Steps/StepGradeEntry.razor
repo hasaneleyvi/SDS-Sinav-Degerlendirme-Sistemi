@@ -13,9 +13,20 @@ else if (!_state.Ok)
 }
 else
 {
-    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-        Her sorunun puanını girin (ondalık olabilir). Boş hücre 0 sayılır; tüm hücreleri boş satır "Girmedi" kabul edilir.
-    </MudText>
+    @if (_state.Mixed)
+    {
+        @* Karma: katılım optikten de gelir (MixedExam.Attended); boş satır = açık uçlu puanı yok *@
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Açık uçlu soruların puanını girin (ondalık olabilir). Boş hücre 0 sayılır. Tüm hücreleri boş satır "açık uçlu puanı yok"
+            demektir: öğrencinin optik kaydı varsa girmiş sayılır (açık uçlu bölüm 0), optik kaydı da yoksa "Girmedi" olur.
+        </MudText>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Her sorunun puanını girin (ondalık olabilir). Boş hücre 0 sayılır; tüm hücreleri boş satır "Girmedi" kabul edilir.
+        </MudText>
+    }
 
     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
         <MudTextField T="string" @bind-Value="_search" Placeholder="Numara veya ad ara" Immediate="true"
@@ -66,7 +77,10 @@ else
                 <tr>
                     <th>Öğrenci No</th>
                     <th>Ad Soyad</th>
-                    <th style="text-align: center;">Girmedi</th>
+                    @if (!_state.Mixed)
+                    {
+                        <th style="text-align: center;">Girmedi</th>
+                    }
                     @foreach (var question in _state.Questions)
                     {
                         <th style="text-align: center;">S@(question.QuestionNo) <span class="mud-text-secondary">(@ExamLabels.Points(question.MaxPoints))</span></th>
@@ -80,9 +94,12 @@ else
                     <tr @key="row.StudentNumber" style="@(row.Absent ? "color: var(--mud-palette-text-disabled);" : null)">
                         <td>@row.StudentNumber</td>
                         <td style="white-space: nowrap;">@row.FullName</td>
-                        <td style="text-align: center;">
-                            <MudCheckBox T="bool" Value="row.Absent" ValueChanged="v => SetAbsent(row, v)" Size="Size.Small" Dense="true" />
-                        </td>
+                        @if (!_state.Mixed)
+                        {
+                            <td style="text-align: center;">
+                                <MudCheckBox T="bool" Value="row.Absent" ValueChanged="v => SetAbsent(row, v)" Size="Size.Small" Dense="true" />
+                            </td>
+                        }
                         @for (var q = 0; q < _state.Questions.Count; q++)
                         {
                             var index = q;
@@ -247,17 +264,18 @@ else
         {
             var saved = _state.Saved.GetValueOrDefault(row.StudentNumber) ?? new GradeInput(row.StudentNumber, true, new decimal?[n]);
             var name = names.GetValueOrDefault(row.StudentNumber) ?? string.Empty;
-            if (saved.IsAbsent != row.IsAbsent)
+            // Karmada "Girmedi" yok: sadece hücre değişiklikleri listelenir (katılım optikten de gelir)
+            if (!_state.Mixed && saved.IsAbsent != row.IsAbsent)
             {
                 lines.Add(new(row.StudentNumber, name, "Durum", saved.IsAbsent ? "Girmedi" : "Girdi", row.IsAbsent ? "Girmedi" : "Girdi"));
                 continue;
             }
-            if (row.IsAbsent)
+            if (row.IsAbsent && !_state.Mixed)
                 continue;
             for (var q = 0; q < n; q++)
             {
                 if (saved.Points[q] != row.Points[q])
-                    lines.Add(new(row.StudentNumber, name, $"Soru {q + 1}", Cell(saved.Points[q]), Cell(row.Points[q])));
+                    lines.Add(new(row.StudentNumber, name, $"Soru {_state.Questions[q].QuestionNo}", Cell(saved.Points[q]), Cell(row.Points[q])));
             }
         }
         return lines;
