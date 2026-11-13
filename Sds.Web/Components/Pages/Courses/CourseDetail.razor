@@ -30,6 +30,16 @@ else
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">
         @course.ClassLevel. sınıf · @course.TermName
+        @if (_catalog is { HasCatalog: true })
+        {
+            <span> · Yarıyıl @Dash(_catalog.Semester) · Kredi @Dash(_catalog.Credit) · AKTS @Dash(_catalog.Ects)</span>
+        }
+        @if (_catalog?.OutcomeSourceLabel is { } source)
+        {
+            @* ÖÇ kaynağı: Bologna aktarımı veya elle (Görev 24) *@
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-2 my-0"
+                     Color="@(source == "Manuel" ? Color.Default : Color.Info)">ÖÇ kaynağı: @source</MudChip>
+        }
     </MudText>
     @* Eğitmenler: herkes görür (Sorumlu / Yardımcı). Sorumluları bölüm başkanı değiştirir; yardımcıyı sorumlu veya
        bölüm başkanı ekler/kaldırır. Kapalı dönemde değişiklik yok. Tüm kurallar sunucuda da kontrol edilir. *@
@@ -384,6 +394,10 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private CourseAccessResult? _result;
+    // Bologna bilgileri (yarıyıl, kredi, AKTS) ve ÖÇ kaynağı
+    private CourseCatalogInfo? _catalog;
+
+    private static string Dash(int? value) => value?.ToString() ?? "—";
     private List<CourseInstructorInfo> _instructors = [];
     private UserRole _role;
 
@@ -456,6 +470,7 @@ else
             _plan = await Plans.GetCoursePlanAsync(Id, user.GetUserId(), _role);
             _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
             _canManageAssistants = await CourseService.CanManageAssistantsAsync(Id, user.GetUserId(), _role);
+            _catalog = await CourseService.GetCatalogInfoAsync(Id, user.GetUserId(), _role);
         }
     }
 

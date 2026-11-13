@@ -82,6 +82,12 @@ public class CourseAddResult
 
 public record TermOption(int Id, string Name, bool IsActive);
 
+/// <summary>Ders üst bilgisi (Görev 24): Bologna'dan gelen yarıyıl/kredi/AKTS (boş olabilir) ve ÖÇ kaynağı etiketi.</summary>
+public record CourseCatalogInfo(int? Semester, int? Credit, int? Ects, string? OutcomeSourceLabel)
+{
+    public bool HasCatalog => Semester is not null || Credit is not null || Ects is not null;
+}
+
 public record InstructorOption(int Id, string FullName);
 
 public class CourseService(AppDbContext db, IAuditService? audit = null)
@@ -281,6 +287,27 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     /// başkasının dersini sadece İZLER). Dersin eğitmeni değilse <see cref="CourseAccessStatus.Forbidden"/>,
     /// kapalı dönemde <see cref="CourseAccessStatus.TermClosed"/> döner.
     /// </summary>
+    /// <summary>
+    /// Ders üst bilgisi: yarıyıl, kredi, AKTS ve güncel ÖÇ'lerin kaynağı ("Bologna", "Manuel", karışıksa "Bologna + Manuel";
+    /// ÖÇ yoksa null). Görüntüleme yetkisi yoksa null.
+    /// </summary>
+    public async Task<CourseCatalogInfo?> GetCatalogInfoAsync(int courseId, int userId, UserRole role)
+    {
+        if ((await GetCourseForUserAsync(courseId, userId, role)).Status != CourseAccessStatus.Allowed)
+            return null;
+        var course = await db.Courses.AsNoTracking().Where(c => c.Id == courseId)
+            .Select(c => new { c.CurriculumSemester, c.Credit, c.Ects }).FirstAsync();
+        var sources = await OutcomeStore.Current(db.LearningOutcomes.AsNoTracking()).Where(o => o.CourseId == courseId)
+            .Select(o => o.Source).Distinct().ToListAsync();
+        return new CourseCatalogInfo(course.CurriculumSemester, course.Credit, course.Ects, OutcomeSourceLabel(sources));
+    }
+
+    public static string? OutcomeSourceLabel(IReadOnlyCollection<OutcomeSource> sources) =>
+        sources.Count == 0 ? null
+        : sources.All(s => s == OutcomeSource.Bologna) ? "Bologna"
+        : sources.All(s => s == OutcomeSource.Manuel) ? "Manuel"
+        : "Bologna + Manuel";
+
     public async Task<CourseAccessResult> GetCourseForEditAsync(int courseId, int userId, UserRole role)
     {
         var access = await GetCourseForUserAsync(courseId, userId, role);

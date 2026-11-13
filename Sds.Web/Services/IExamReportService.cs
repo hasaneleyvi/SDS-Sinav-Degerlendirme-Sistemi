@@ -27,7 +27,7 @@ public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, c
 public record OptionDistributionRow(int QuestionNo, string CorrectAnswers, List<OptionShare> Options, decimal BlankPercent, bool IsCancelled);
 
 /// <summary>Raporda bir öğrenme çıktısı: metni, ilişkili A soruları ve başarı oranı (sorusu yoksa null).</summary>
-public record OutcomeReportRow(int Number, string Text, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
+public record OutcomeReportRow(string Label, string Text, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
 
 /// <summary>Öğrenci seçme kutusundaki öğrenci (sadece sınava girenler).</summary>
 public record ReportStudent(string StudentNumber, string FullName);

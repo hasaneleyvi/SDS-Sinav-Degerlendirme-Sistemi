@@ -64,6 +64,7 @@ public static class AuditLabels
         AuditAction.GradeChangeReverted => "Not değişikliğini geri alma",
         AuditAction.AssessmentPlanChanged => "Değerlendirme planı değişikliği",
         AuditAction.TermAnalysisExcelDownloaded => "Dönem Analiz Excel indirme",
+        AuditAction.BolognaImported => "Bologna aktarımı",
         _ => action.ToString()
     };
 

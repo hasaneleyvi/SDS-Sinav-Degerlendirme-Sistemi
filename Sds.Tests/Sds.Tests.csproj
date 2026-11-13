@@ -22,6 +22,7 @@
   <ItemGroup>
     <!-- Örnek dosyalar test çıktısına kopyalanır -->
     <None Include="..\Sds.Web\SampleFiles\*" Link="SampleFiles\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Sds.Web\SampleFiles\Bologna\*" Link="SampleFiles\Bologna\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

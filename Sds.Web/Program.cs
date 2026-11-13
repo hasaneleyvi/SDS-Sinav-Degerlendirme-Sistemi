@@ -103,6 +103,16 @@ builder.Services.AddScoped<TermEvaluationService>();
 builder.Services.AddScoped<AssessmentPlanService>();
 builder.Services.AddScoped<TermAnalysisService>();
 
+// Bologna (Görev 24): sağlayıcı appsettings "Bologna:Saglayici" ile seçilir. Şimdilik sadece "Demo" (SampleFiles/Bologna JSON).
+// Gerçek API gelince: IBolognaService uygulayan yeni sınıf + burada yeni bir dal + ayar.
+var bolognaSettings = BolognaSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddSingleton<IBolognaService>(bolognaSettings.Provider switch
+{
+    BolognaSettings.DemoProvider => new DemoBolognaService(bolognaSettings.DemoDirectory, bolognaSettings.DemoDefaultFile),
+    _ => throw new InvalidOperationException($"Bilinmeyen Bologna sağlayıcısı: {bolognaSettings.Provider}")
+});
+builder.Services.AddScoped<BolognaImportService>();
+
 var app = builder.Build();
 
 // Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir.

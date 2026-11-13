@@ -200,7 +200,16 @@ namespace Sds.Web.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Credit")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CurriculumSemester")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("DepartmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Ects")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("EducationType")
@@ -634,11 +643,23 @@ namespace Sds.Web.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CourseId")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("OrderNo")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Manuel");
 
                     b.Property<string>("Text")
                         .IsRequired()
@@ -647,7 +668,7 @@ namespace Sds.Web.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CourseId");
+                    b.HasIndex("CourseId", "Code");
 
                     b.ToTable("LearningOutcomes");
                 });

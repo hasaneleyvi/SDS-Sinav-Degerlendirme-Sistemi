@@ -9,7 +9,7 @@ public class OutcomeMatrixDraftTests
     {
         Status = ExamFileStatus.Ok,
         QuestionCount = questionCount,
-        Outcomes = outcomeIds.Select((id, i) => new OutcomeItem(id, i + 1, $"Çıktı {id}")).ToList(),
+        Outcomes = outcomeIds.Select((id, i) => new OutcomeItem(id, $"ÖÇ{i + 1}", $"Çıktı {id}")).ToList(),
         Links = [.. links]
     };
 

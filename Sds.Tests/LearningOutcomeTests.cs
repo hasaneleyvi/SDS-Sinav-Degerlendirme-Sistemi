@@ -179,13 +179,13 @@ public sealed class LearningOutcomeTests : IDisposable
         Assert.True((await _service.UpdateOutcomeAsync(second, "  Model kurar ve değerlendirir ", _ownerId, Role)).Ok);
 
         var list = (await _service.GetOutcomesAsync(_courseId, _ownerId, Role)).Outcomes;
-        Assert.Equal([1, 2], list.Select(o => o.Number));
+        Assert.Equal(["ÖÇ1", "ÖÇ2"], list.Select(o => o.Code));
         Assert.Equal("Model kurar ve değerlendirir", list[1].Text);
 
         Assert.True((await _service.DeleteOutcomeAsync(first, _ownerId, Role)).Ok);
         var remaining = Assert.Single((await _service.GetOutcomesAsync(_courseId, _ownerId, Role)).Outcomes);
         Assert.Equal(second, remaining.Id);
-        Assert.Equal(1, remaining.Number); // ÖÇ numarası sıraya göre yeniden verilir
+        Assert.Equal("ÖÇ2", remaining.Code); // Görev 24: kod kalıcıdır, silinen çıktı diğerlerini yeniden numaralamaz
     }
 
     [Fact]

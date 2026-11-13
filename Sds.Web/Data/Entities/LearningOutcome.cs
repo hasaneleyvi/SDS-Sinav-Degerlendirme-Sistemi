@@ -1,12 +1,25 @@
 namespace Sds.Web.Data.Entities;
 
+/// <summary>Öğrenme çıktısının nereden geldiği (Görev 24): Bologna aktarımı veya elle ekleme.</summary>
+public enum OutcomeSource
+{
+    Manuel,
+    Bologna
+}
+
 /// <summary>Dersin öğrenme çıktısı (ÖÇ). Ders seviyesinde saklanır; dersin tüm sınavlarında kullanılır.</summary>
 public class LearningOutcome
 {
     public int Id { get; set; }
     public int CourseId { get; set; }
     public Course Course { get; set; } = null!;
-    /// <summary>Sıralama için; ekranda ÖÇ1, ÖÇ2… sıradaki yerine göre gösterilir.</summary>
+    /// <summary>Sıralama için (Bologna'daki sıra veya ekleme sırası).</summary>
     public int OrderNo { get; set; }
+    /// <summary>
+    /// Kalıcı çıktı kodu ("ÖÇ1", "ÖÇ2"…). Bologna aktarımında ve dönemler arası karşılaştırmada eşleştirme koduyla yapılır;
+    /// bir çıktı silinince diğerlerinin kodu DEĞİŞMEZ (Görev 24).
+    /// </summary>
+    public string Code { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
+    public OutcomeSource Source { get; set; } = OutcomeSource.Manuel;
 }

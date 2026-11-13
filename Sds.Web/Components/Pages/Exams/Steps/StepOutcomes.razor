@@ -128,7 +128,7 @@ else
         @foreach (var outcome in _matrix.Outcomes)
         {
             <div class="d-flex align-center gap-2 py-1">
-                <MudChip T="string" Color="Color.Primary" Size="Size.Small" Class="ml-0">ÖÇ@(outcome.Number)</MudChip>
+                <MudChip T="string" Color="Color.Primary" Size="Size.Small" Class="ml-0">@outcome.Label</MudChip>
                 @if (_editingOutcomeId == outcome.Id)
                 {
                     @* Immediate: buton yazarken güncellenir; Enter = Kaydet *@
@@ -216,7 +216,7 @@ else
                         @* @key: çıktı eklenip silinince satırlar yer değiştirse de her satır kendi çıktısına bağlı kalır *@
                         <tr @key="outcome.Id">
                             <td>
-                                <MudTooltip Text="@outcome.Text"><b>ÖÇ@(outcome.Number)</b></MudTooltip>
+                                <MudTooltip Text="@outcome.Text"><b>@outcome.Label</b></MudTooltip>
                             </td>
                             @for (var q = 1; q <= _matrix.QuestionCount; q++)
                             {
@@ -392,9 +392,9 @@ else
         // Başka sınavda kullanılıyorsa ayrıca uyar
         var usages = await Outcomes.GetOtherExamUsagesAsync(outcome.Id, ExamId, _userId, _role);
         var message = usages.Count > 0
-            ? $"ÖÇ{outcome.Number} şu sınavlarda da soru ile ilişkilendirilmiş: {string.Join(", ", usages)}. " +
+            ? $"{outcome.Label} şu sınavlarda da soru ile ilişkilendirilmiş: {string.Join(", ", usages)}. " +
               "Silinirse bu ilişkiler de silinecek. Emin misiniz?"
-            : $"ÖÇ{outcome.Number} silinecek. Emin misiniz?";
+            : $"{outcome.Label} silinecek. Emin misiniz?";
         var confirmed = await Dialogs.ShowMessageBoxAsync("Öğrenme çıktısını sil", message, yesText: "Sil", cancelText: "Vazgeç");
         if (confirmed != true)
             return;

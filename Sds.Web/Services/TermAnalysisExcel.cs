@@ -63,7 +63,7 @@ public static class TermAnalysisExcel
         Table(sheet, ["ÖÇ", "Metin", "Ölçüldüğü sınavlar", "Başarılı", "Ölçülen", "Başarı (%)"],
             analysis.Outcomes.Select(o => new object?[]
             {
-                $"ÖÇ{o.Number}", o.Text, o.Measured ? string.Join(", ", o.MeasuredIn) : null,
+                o.Label, o.Text, o.Measured ? string.Join(", ", o.MeasuredIn) : null,
                 o.Measured ? o.Successful : null, o.Measured ? o.Total : null,
                 o.Measured ? o.Rate : "Ölçülmedi"
             }));
@@ -107,7 +107,7 @@ public static class TermAnalysisExcel
             {
                 next++;
                 sheet.Cell(next, 1).Value = change.KindName;
-                sheet.Cell(next, 2).Value = $"ÖÇ{change.Number}";
+                sheet.Cell(next, 2).Value = change.Code;
                 Set(sheet.Cell(next, 3), change.OldText);
                 Set(sheet.Cell(next, 4), change.NewText);
             }

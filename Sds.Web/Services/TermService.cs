@@ -166,7 +166,7 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
             .ToListAsync();
         var sourceIds = sources.Select(c => c.Id).ToList();
-        var outcomes = (await db.LearningOutcomes.AsNoTracking()
+        var outcomes = (await OutcomeStore.Current(db.LearningOutcomes.AsNoTracking())
                 .Where(o => sourceIds.Contains(o.CourseId))
                 .ToListAsync())
             .GroupBy(o => o.CourseId)
@@ -197,7 +197,10 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
                 AcademicTermId = targetTermId,
                 EducationType = source.EducationType,
                 ClassLevel = source.ClassLevel,
-                DepartmentId = source.DepartmentId
+                DepartmentId = source.DepartmentId,
+                CurriculumSemester = source.CurriculumSemester,
+                Credit = source.Credit,
+                Ects = source.Ects
             };
             // Sadece sorumlu eğitmenler aktarılır; yardımcılık o ders ve dönem için geçerlidir
             foreach (var instructor in source.CourseInstructors.Where(ci => ci.Role == InstructorRole.Sorumlu))
@@ -211,7 +214,10 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
         foreach (var (course, items) in newOutcomes)
         {
             foreach (var outcome in items)
-                db.LearningOutcomes.Add(new LearningOutcome { Course = course, OrderNo = outcome.OrderNo, Text = outcome.Text });
+                db.LearningOutcomes.Add(new LearningOutcome
+                {
+                    Course = course, OrderNo = outcome.OrderNo, Code = outcome.Code, Text = outcome.Text, Source = outcome.Source
+                });
         }
 
         // Tek SaveChanges: dersler, eğitmenler ve çıktılar ya hep birlikte kaydedilir ya hiç

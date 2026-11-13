@@ -227,7 +227,7 @@ public sealed class TermAnalysisTests : IDisposable
         Assert.Null(unmeasured.Rate);
         Assert.Empty(unmeasured.MeasuredIn);
         // Eklenen çıktı "değişen çıktı tanımları" içinde de görünür
-        Assert.Contains(report.OutcomeChanges, c => c.Kind == OutcomeChangeKind.Added && c.Number == 4);
+        Assert.Contains(report.OutcomeChanges, c => c.Kind == OutcomeChangeKind.Added && c.Code == "ÖÇ4");
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class TermAnalysisTests : IDisposable
         var total = 0;
         foreach (var examId in examIds)
         {
-            var one = (await outcomes.GetOutcomeSuccessAsync(examId, _ownerId, Role))!.Single(o => o.Number == 1);
+            var one = (await outcomes.GetOutcomeSuccessAsync(examId, _ownerId, Role))!.Single(o => o.Label == "ÖÇ1");
             successful += one.SuccessfulCount;
             total += one.StudentCount;
         }
@@ -316,7 +316,7 @@ public sealed class TermAnalysisTests : IDisposable
         Assert.Equal("2024-2025 Güz", report.OutcomeBaselineTerm);
         var change = Assert.Single(report.OutcomeChanges);
         Assert.Equal(OutcomeChangeKind.TextChanged, change.Kind);
-        Assert.Equal(3, change.Number);
+        Assert.Equal("ÖÇ3", change.Code);
         Assert.Equal(DemoPastTermSeeder.OlderOutcomeTexts[2], change.OldText);
         Assert.Equal(DemoPastTermSeeder.OutcomeTexts[2], change.NewText);
     }
@@ -328,7 +328,7 @@ public sealed class TermAnalysisTests : IDisposable
 
         var changes = TermAnalysisService.CompareOutcomes(["Bir", "İki", "Üç"], ["Bir", "İki değişti"]);
         Assert.Equal([OutcomeChangeKind.TextChanged, OutcomeChangeKind.Removed], changes.Select(c => c.Kind));
-        Assert.Equal([2, 3], changes.Select(c => c.Number));
+        Assert.Equal(["ÖÇ2", "ÖÇ3"], changes.Select(c => c.Code));
 
         var added = Assert.Single(TermAnalysisService.CompareOutcomes(["Bir"], ["Bir", "Yeni"]));
         Assert.Equal(OutcomeChangeKind.Added, added.Kind);
@@ -440,7 +440,7 @@ public sealed class TermAnalysisTests : IDisposable
         var outcomes = workbook.Worksheet(TermAnalysisExcel.OutcomesSheet);
         for (var i = 0; i < report.Outcomes.Count; i++)
         {
-            Assert.Equal($"ÖÇ{report.Outcomes[i].Number}", outcomes.Cell(top + 1 + i, 1).GetString());
+            Assert.Equal(report.Outcomes[i].Label, outcomes.Cell(top + 1 + i, 1).GetString());
             Assert.Equal(report.Outcomes[i].Rate, (decimal)outcomes.Cell(top + 1 + i, 6).GetDouble());
         }
 

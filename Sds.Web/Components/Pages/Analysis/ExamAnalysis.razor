@@ -385,7 +385,7 @@ else
                     @foreach (var o in r.Outcomes)
                     {
                         <tr>
-                            <td>ÖÇ@(o.Number)</td>
+                            <td>@o.Label</td>
                             <td>@o.Text</td>
                             <td>@string.Join(", ", o.QuestionNos.Select(QuestionLabel))</td>
                             <td>@o.SuccessfulCount / @o.StudentCount</td>

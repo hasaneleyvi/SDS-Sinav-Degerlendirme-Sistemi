@@ -25,7 +25,7 @@ public record ComponentSummary(
     string Label, int? Weight, ExamFormat? Format, int Listed, int Attended, decimal? Mean, decimal? PassRate);
 
 /// <param name="Rate">Başarı (%); hiç bağlı soru yoksa null → "Ölçülmedi".</param>
-public record TermOutcomeRow(int Number, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate)
+public record TermOutcomeRow(string Label, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate)
 {
     public bool Measured => Rate is not null;
 }
@@ -42,7 +42,7 @@ public record TermComparisonRow(
 
 public enum OutcomeChangeKind { Added, Removed, TextChanged }
 
-public record OutcomeChange(OutcomeChangeKind Kind, int Number, string? OldText, string? NewText)
+public record OutcomeChange(OutcomeChangeKind Kind, string Code, string? OldText, string? NewText)
 {
     public string KindName => Kind switch
     {
@@ -119,11 +119,11 @@ public class TermAnalysisService(
         for (var i = 0; i < Math.Max(previous.Count, current.Count); i++)
         {
             if (i >= previous.Count)
-                changes.Add(new OutcomeChange(OutcomeChangeKind.Added, i + 1, null, current[i]));
+                changes.Add(new OutcomeChange(OutcomeChangeKind.Added, $"ÖÇ{i + 1}", null, current[i]));
             else if (i >= current.Count)
-                changes.Add(new OutcomeChange(OutcomeChangeKind.Removed, i + 1, previous[i], null));
+                changes.Add(new OutcomeChange(OutcomeChangeKind.Removed, $"ÖÇ{i + 1}", previous[i], null));
             else if (Norm(previous[i]) != Norm(current[i]))
-                changes.Add(new OutcomeChange(OutcomeChangeKind.TextChanged, i + 1, previous[i], current[i]));
+                changes.Add(new OutcomeChange(OutcomeChangeKind.TextChanged, $"ÖÇ{i + 1}", previous[i], current[i]));
         }
         return changes;
     }
@@ -136,14 +136,14 @@ public class TermAnalysisService(
     }
 
     /// <summary>Çıktı başarısı: sınavlardaki (başarılı, toplam) değerleri toplanır; hiç ölçüm yoksa Rate null ("Ölçülmedi").</summary>
-    public static TermOutcomeRow CombineOutcome(int number, string text, IEnumerable<(string Exam, int Successful, int Total)> perExam)
+    public static TermOutcomeRow CombineOutcome(string label, string text, IEnumerable<(string Exam, int Successful, int Total)> perExam)
     {
         var measured = perExam.Where(p => p.Total > 0).ToList();
         if (measured.Count == 0)
-            return new TermOutcomeRow(number, text, [], 0, 0, null);
+            return new TermOutcomeRow(label, text, [], 0, 0, null);
         var successful = measured.Sum(p => p.Successful);
         var total = measured.Sum(p => p.Total);
-        return new TermOutcomeRow(number, text, measured.Select(p => p.Exam).ToList(), successful, total,
+        return new TermOutcomeRow(label, text, measured.Select(p => p.Exam).ToList(), successful, total,
             Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero));
     }
 
@@ -240,7 +240,7 @@ public class TermAnalysisService(
         foreach (var exam in examList)
             perExam.Add((exam, await outcomes.GetOutcomeSuccessAsync(exam.Id, userId, role) ?? []));
 
-        return items.Select(o => CombineOutcome(o.Number, o.Text,
+        return items.Select(o => CombineOutcome(o.Label, o.Text,
             perExam.Select(p => (p.Exam.Name, p.Success.FirstOrDefault(s => s.OutcomeId == o.Id)))
                    .Where(p => p.Item2 is not null)
                    .Select(p => (p.Name, p.Item2!.SuccessfulCount, p.Item2.StudentCount)))).ToList();

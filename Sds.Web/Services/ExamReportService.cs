@@ -242,12 +242,11 @@ public class ExamReportService(
 
     private async Task<List<OutcomeReportRow>> LoadOutcomesAsync(int examId, int courseId, int userId, UserRole role)
     {
-        var texts = (await outcomes.GetOutcomesAsync(courseId, userId, role)).Outcomes.ToDictionary(o => o.Id, o => o.Text);
         var success = await outcomes.GetOutcomeSuccessAsync(examId, userId, role) ?? [];
         // Sadece bu sınavda en az bir soruyla ilişkilendirilmiş çıktılar
         return success
             .Where(o => o.QuestionNos.Count > 0)
-            .Select(o => new OutcomeReportRow(o.Number, texts.GetValueOrDefault(o.OutcomeId, string.Empty),
+            .Select(o => new OutcomeReportRow(o.Label, o.Text,
                 o.QuestionNos, o.SuccessfulCount, o.StudentCount, o.Rate))
             .ToList();
     }

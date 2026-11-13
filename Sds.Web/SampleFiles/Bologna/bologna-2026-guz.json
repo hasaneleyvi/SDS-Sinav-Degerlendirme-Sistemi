@@ -1,0 +1,64 @@
+{
+  "kaynak": "Bologna Bilgi Sistemi (sentetik deneme verisi)",
+  "tarih": "2026-09-01",
+  "bolumler": [
+    {
+      "bolumKodu": "BM",
+      "dersler": [
+        {
+          "kod": "3301767",
+          "ad": "Bulut Bilişim",
+          "yariyil": 7,
+          "kredi": 3,
+          "akts": 5,
+          "ogrenmeCiktilari": [
+            { "kod": "ÖÇ1", "metin": "Bulut bilişim kavramlarını ve hizmet modellerini (IaaS, PaaS, SaaS) açıklar." },
+            { "kod": "ÖÇ2", "metin": "Sanallaştırma ve konteyner teknolojilerini karşılaştırır." },
+            { "kod": "ÖÇ3", "metin": "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar." }
+          ]
+        },
+        {
+          "kod": "3301753",
+          "ad": "Veri Bilimi",
+          "yariyil": 7,
+          "kredi": 3,
+          "akts": 5,
+          "ogrenmeCiktilari": [
+            { "kod": "ÖÇ1", "metin": "Veri bilimi sürecinin aşamalarını açıklar." },
+            { "kod": "ÖÇ2", "metin": "Veriyi temizler, dönüştürür ve keşifsel analiz yapar." },
+            { "kod": "ÖÇ3", "metin": "Temel makine öğrenmesi modellerini uygular ve değerlendirir." },
+            { "kod": "ÖÇ4", "metin": "Analiz sonuçlarını görselleştirerek raporlar." }
+          ]
+        },
+        {
+          "kod": "3301778",
+          "ad": "Büyük Veri Analitiği",
+          "yariyil": 7,
+          "kredi": 3,
+          "akts": 5,
+          "ogrenmeCiktilari": [
+            { "kod": "ÖÇ1", "metin": "Büyük veri kavramını ve özelliklerini açıklar." },
+            { "kod": "ÖÇ2", "metin": "Dağıtık veri işleme araçlarını (Hadoop, Spark) kullanır." },
+            { "kod": "ÖÇ3", "metin": "Büyük veri üzerinde analiz uygulaması geliştirir." }
+          ]
+        }
+      ]
+    },
+    {
+      "bolumKodu": "EEM",
+      "dersler": [
+        {
+          "kod": "3302101",
+          "ad": "Devre Analizi",
+          "yariyil": 3,
+          "kredi": 4,
+          "akts": 6,
+          "ogrenmeCiktilari": [
+            { "kod": "ÖÇ1", "metin": "Temel devre yasalarını uygular." },
+            { "kod": "ÖÇ2", "metin": "Doğru ve alternatif akım devrelerini analiz eder." }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,13 @@ public class Course
     public int DepartmentId { get; set; }
     public Department Department { get; set; } = null!;
 
+    /// <summary>Müfredattaki yarıyıl (1–8). Bologna'dan gelir; eski derslerde boş olabilir (Görev 24).</summary>
+    public int? CurriculumSemester { get; set; }
+    /// <summary>Ulusal kredi. Bologna'dan gelir; boş olabilir.</summary>
+    public int? Credit { get; set; }
+    /// <summary>AKTS. Bologna'dan gelir; boş olabilir.</summary>
+    public int? Ects { get; set; }
+
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
 
     /// <summary>Derse özel değerlendirme planı. Boşsa dönemin varsayılan planı kullanılır.</summary>

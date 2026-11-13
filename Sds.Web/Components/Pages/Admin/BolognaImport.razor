@@ -1,0 +1,309 @@
+@page "/yonetim/bologna"
+@attribute [Authorize(Roles = RoleNames.Managers)]
+@inject BolognaImportService Import
+@inject IBolognaService Bologna
+@inject DepartmentService Departments
+@inject IWebHostEnvironment Env
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>Bologna'dan Dersleri Getir - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Bologna'dan Dersleri Getir</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Bölümün aktif dönem dersleri ve öğrenme çıktıları Bologna bilgileriyle karşılaştırılır. Getirme işlemi hiçbir şeyi kaydetmez;
+    sadece seçtiğiniz değişiklikler onayınızla uygulanır.
+    @if (!_canApply)
+    {
+        <span>Dekanlık karşılaştırmayı görüntüler; değişiklikleri bölüm başkanı uygular.</span>
+    }
+</MudText>
+
+@if (!_allowed)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            @if (_role == UserRole.Admin)
+            {
+                <MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 260px;">
+                    @foreach (var d in _departments)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)d.Id)">@d.Name (@d.Code)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            @* Kaynak seçimi SADECE Development'ta (iki deneme dosyası). Üretimde ayardaki kaynak kullanılır. *@
+            @if (Env.IsDevelopment() && _sources.Count > 1)
+            {
+                <MudSelect T="string" @bind-Value="_sourceKey" Label="Kaynak (geliştirme)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 300px;">
+                    @foreach (var s in _sources)
+                    {
+                        <MudSelectItem T="string" Value="@s.Key">@s.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CloudDownload"
+                       Disabled="@(_busy || (_role == UserRole.Admin && _departmentId is null))" OnClick="FetchAsync">Bologna'dan Dersleri Getir</MudButton>
+        </MudStack>
+    </MudPaper>
+
+    @if (_busy)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-4" />
+    }
+
+    @if (_applied is not null)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-4">
+            Uygulandı: @_applied.CoursesCreated yeni ders, @_applied.CoursesUpdated ders bilgisi güncellendi;
+            ÖÇ: @_applied.OutcomesAdded eklendi, @_applied.OutcomesChanged metni değişti, @_applied.OutcomesRemoved çıkarıldı,
+            @_applied.OutcomesLinked Bologna'ya bağlandı.
+            @if (_applied.CoursesCreated > 0)
+            {
+                <br /><span>Yeni dersler öğretim elemanı olmadan oluşturuldu; Dönemler sayfasından eğitmen atayın.</span>
+            }
+            @foreach (var note in _applied.Notes)
+            {
+                <br /><span>@note</span>
+            }
+        </MudAlert>
+    }
+
+    @if (_comparison is { Ok: false })
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">@_comparison.Message</MudAlert>
+    }
+    else if (_comparison is { Ok: true } c)
+    {
+        <MudText Typo="Typo.body2" Class="mb-2">
+            <b>@c.DepartmentName</b> · @c.TermName · Kaynak: @c.SourceName
+        </MudText>
+        <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mb-4">
+            <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Yeni ders: @c.NewCourses.Count()</MudChip>
+            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Değişen ders: @c.ChangedCourses.Count()</MudChip>
+            <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">ÖÇ değişikliği: @c.OutcomeChanges.Count()</MudChip>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Değişmeyen: @c.UnchangedCourses ders, @c.UnchangedOutcomes ÖÇ</MudChip>
+        </MudStack>
+
+        @foreach (var warning in c.Warnings)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@warning</MudAlert>
+        }
+
+        @if (c.Changes.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-4">Bologna ile bölümün aktif dönem dersleri aynı; uygulanacak değişiklik yok.</MudAlert>
+        }
+        else
+        {
+            @if (c.CanApply)
+            {
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-3">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="SelectAll">Tümünü Seç</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _selected.Clear()">Seçimi Temizle</MudButton>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.DoneAll"
+                               Disabled="@(_busy || _selected.Count == 0)" OnClick="ApplyAsync">Seçilenleri Uygula (@_selected.Count)</MudButton>
+                </MudStack>
+            }
+
+            @if (c.NewCourses.Any())
+            {
+                <MudText Typo="Typo.h6" Class="mb-1">Yeni Dersler</MudText>
+                <MudPaper Outlined="true" Class="pa-2 mb-4" Style="overflow-x: auto;">
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr>@if (c.CanApply) { <th style="width: 3rem;"></th> }<th>Kod</th><th>Ad</th><th>Yarıyıl</th><th>Kredi</th><th>AKTS</th><th>Öğrenme Çıktıları</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in c.NewCourses)
+                            {
+                                <tr>
+                                    @if (c.CanApply) { <td>@Check(row)</td> }
+                                    <td>@row.CourseCode</td>
+                                    <td>@row.CourseName</td>
+                                    <td>@(row.NewCourse!.Semester?.ToString() ?? "—")</td>
+                                    <td>@(row.NewCourse.Credit?.ToString() ?? "—")</td>
+                                    <td>@(row.NewCourse.Ects?.ToString() ?? "—")</td>
+                                    <td>
+                                        @foreach (var o in row.NewCourse.Outcomes)
+                                        {
+                                            <div><b>@o.Code</b> @o.Text</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            }
+
+            @if (c.ChangedCourses.Any())
+            {
+                <MudText Typo="Typo.h6" Class="mb-1">Değişen Ders Bilgileri</MudText>
+                <MudPaper Outlined="true" Class="pa-2 mb-4" Style="overflow-x: auto;">
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr>@if (c.CanApply) { <th style="width: 3rem;"></th> }<th>Ders</th><th>Alan</th><th>Eski</th><th></th><th>Yeni</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in c.ChangedCourses)
+                            {
+                                var first = true;
+                                foreach (var field in row.Fields)
+                                {
+                                    <tr>
+                                        @if (c.CanApply) { <td>@(first ? Check(row) : null)</td> }
+                                        <td>@(first ? $"{row.CourseCode} {row.CourseName}" : "")</td>
+                                        <td>@field.Field</td>
+                                        <td class="mud-text-secondary">@(field.Old ?? "—")</td>
+                                        <td>→</td>
+                                        <td><b>@field.New</b></td>
+                                    </tr>
+                                    first = false;
+                                }
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            }
+
+            @if (c.OutcomeChanges.Any())
+            {
+                <MudText Typo="Typo.h6" Class="mb-1">Öğrenme Çıktısı Değişiklikleri</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    Çıktılar koduyla eşleşir (ÖÇ1 ↔ ÖÇ1). Tamamlanmış sınavların analizleri eski tanımla kalır.
+                </MudText>
+                <MudPaper Outlined="true" Class="pa-2 mb-4" Style="overflow-x: auto;">
+                    <MudSimpleTable Dense="true" Elevation="0">
+                        <thead><tr>@if (c.CanApply) { <th style="width: 3rem;"></th> }<th>Ders</th><th>ÖÇ</th><th>Değişiklik</th><th>Eski</th><th>Yeni</th></tr></thead>
+                        <tbody>
+                            @foreach (var row in c.OutcomeChanges)
+                            {
+                                <tr>
+                                    @if (c.CanApply) { <td>@Check(row)</td> }
+                                    <td>@row.CourseCode @row.CourseName</td>
+                                    <td>@row.OutcomeCode</td>
+                                    <td>@row.KindName</td>
+                                    <td class="mud-text-secondary">@(row.OldText ?? "—")</td>
+                                    <td>@(row.NewText ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            }
+        }
+
+        @if (c.NotInBologna.Count > 0)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                Bologna listesinde olmayan dersler (değiştirilmez): @string.Join(", ", c.NotInBologna)
+            </MudText>
+        }
+    }
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Bologna'dan Dersleri Getir", null, disabled: true)
+    ];
+
+    private int _userId;
+    private UserRole _role;
+    private bool _allowed;
+    private bool _canApply;
+    private bool _busy;
+    private List<DepartmentOption> _departments = [];
+    private int? _departmentId;
+    private IReadOnlyList<BolognaSourceOption> _sources = [];
+    private string? _sourceKey;
+    private BolognaComparison? _comparison;
+    private BolognaApplyResult? _applied;
+    private readonly HashSet<string> _selected = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _allowed = BolognaImportService.CanView(_role);
+        _canApply = BolognaImportService.CanApply(_role);
+        if (_role == UserRole.Admin)
+            _departments = await Departments.GetOptionsAsync();
+        _sources = Bologna.GetSources();
+        _sourceKey = _sources.FirstOrDefault()?.Key;
+    }
+
+    // Üretimde kaynak seçilmez (null → ayardaki varsayılan)
+    private string? SourceKey => Env.IsDevelopment() ? _sourceKey : null;
+
+    private RenderFragment Check(BolognaChange row) => @<MudCheckBox T="bool" Size="Size.Small" Dense="true" Disabled="_busy"
+                                                                    Value="@_selected.Contains(row.Key)"
+                                                                    ValueChanged="@(v => Toggle(row.Key, v))" />;
+
+    private void Toggle(string key, bool value)
+    {
+        if (value)
+            _selected.Add(key);
+        else
+            _selected.Remove(key);
+    }
+
+    private void SelectAll()
+    {
+        foreach (var change in _comparison?.Changes ?? [])
+            _selected.Add(change.Key);
+    }
+
+    private async Task FetchAsync()
+    {
+        _busy = true;
+        _applied = null;
+        await LoadComparisonAsync();
+        _busy = false;
+    }
+
+    private async Task LoadComparisonAsync()
+    {
+        _comparison = await Import.CompareAsync(_departmentId, SourceKey, _userId, _role);
+        _selected.Clear();
+        // Varsayılan: hepsi seçili (kullanıcı istemediklerini kaldırır; onay penceresinde özet gösterilir)
+        if (_comparison.CanApply)
+            SelectAll();
+    }
+
+    private async Task ApplyAsync()
+    {
+        var chosen = _comparison!.Changes.Where(ch => _selected.Contains(ch.Key)).ToList();
+        int Count(BolognaChangeKind kind) => chosen.Count(ch => ch.Kind == kind);
+        var summary = $"{Count(BolognaChangeKind.NewCourse)} yeni ders oluşturulacak (öğretim elemanı olmadan), " +
+                      $"{Count(BolognaChangeKind.CourseChanged)} dersin bilgisi güncellenecek. " +
+                      $"ÖÇ: {Count(BolognaChangeKind.OutcomeAdded)} eklenecek, {Count(BolognaChangeKind.OutcomeTextChanged)} metni değişecek, " +
+                      $"{Count(BolognaChangeKind.OutcomeRemoved)} çıkarılacak, {Count(BolognaChangeKind.OutcomeLinked)} Bologna'ya bağlanacak. " +
+                      "Seçilmeyen değişiklikler uygulanmaz. Devam edilsin mi?";
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Bologna değişikliklerini uygula", summary, yesText: "Uygula", cancelText: "Vazgeç");
+        if (confirmed != true)
+            return;
+
+        _busy = true;
+        var result = await Import.ApplyAsync(SourceKey, _selected.ToList(), _userId, _role);
+        if (result.Ok)
+        {
+            Snackbar.Add("Bologna değişiklikleri uygulandı.", Severity.Success);
+            await LoadComparisonAsync();
+            _applied = result;
+        }
+        else
+        {
+            Snackbar.Add(result.Message ?? "Uygulanamadı.", Severity.Warning);
+        }
+        _busy = false;
+    }
+}

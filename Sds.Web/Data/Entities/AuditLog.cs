@@ -38,7 +38,8 @@ public enum AuditAction
     GradeChanged,
     GradeChangeReverted,
     AssessmentPlanChanged,
-    TermAnalysisExcelDownloaded
+    TermAnalysisExcelDownloaded,
+    BolognaImported
 }
 
 /// <summary>

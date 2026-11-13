@@ -339,7 +339,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return Fail(ExamFileStatus.Invalid, error);
 
         var maxOrder = await db.LearningOutcomes.Where(o => o.CourseId == courseId).MaxAsync(o => (int?)o.OrderNo) ?? 0;
-        db.LearningOutcomes.Add(new LearningOutcome { CourseId = courseId, OrderNo = maxOrder + 1, Text = text.Trim() });
+        var codes = await db.LearningOutcomes.Where(o => o.CourseId == courseId).Select(o => o.Code).ToListAsync();
+        db.LearningOutcomes.Add(new LearningOutcome
+        {
+            CourseId = courseId, OrderNo = maxOrder + 1, Code = OutcomeCodes.Next(codes), Text = text.Trim(), Source = OutcomeSource.Manuel
+        });
         await db.SaveChangesAsync();
         return Success();
     }
@@ -352,9 +356,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (ValidateText(text) is { } error)
             return Fail(ExamFileStatus.Invalid, error);
 
-        outcome.Text = text.Trim();
-        await db.SaveChangesAsync();
-        return Success();
+        // Kural tek yerde: OutcomeStore (Bologna aktarımı ile aynı). Metin aynıysa (boşluk farkı) değişiklik yok.
+        if (OutcomeCodes.SameText(outcome.Text, text))
+            return Success();
+        var (current, notes) = await OutcomeStore.ChangeTextAsync(db, outcome, text, OutcomeSource.Manuel);
+        return new OutcomeOperationResult { Status = ExamFileStatus.Ok, NewOutcomeId = current.Id, Notes = notes };
     }
 
     public async Task<List<string>> GetOtherExamUsagesAsync(int outcomeId, int exceptExamId, int userId, UserRole role)
@@ -377,10 +383,8 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (outcome is null)
             return Fail(status);
 
-        // İlişkiler veritabanında cascade ile silinir
-        db.LearningOutcomes.Remove(outcome);
-        await db.SaveChangesAsync();
-        return Success();
+        var notes = await OutcomeStore.RemoveAsync(db, outcome);
+        return new OutcomeOperationResult { Status = ExamFileStatus.Ok, Notes = notes };
     }
 
     private async Task<(ExamFileStatus Status, LearningOutcome? Outcome)> FindOutcomeAsync(int outcomeId, int userId, UserRole role, bool forEdit = true)
@@ -401,8 +405,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             .Where(o => o.CourseId == courseId)
             .OrderBy(o => o.OrderNo).ThenBy(o => o.Id)
             .ToListAsync())
-        .Select((o, i) => new OutcomeItem(o.Id, i + 1, o.Text))
+        .Select(o => new OutcomeItem(o.Id, o.Code, o.Text, o.Source))
         .ToList();
+
+    /// <summary>Bir sınavın matrisinde ve başarı hesabında kullanılan çıktılar.</summary>
+    private Task<List<OutcomeItem>> OutcomesForExamAsync(int courseId, int examId) => LoadOutcomesAsync(courseId);
 
     private static string? ValidateText(string? text)
     {
@@ -530,24 +537,27 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             .Where(q => q.ExamId == examId)
             .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
             .ToListAsync();
+        var items = await OutcomesForExamAsync(access.Exam!.CourseId, examId);
+
+        // Her çıktı: bağlı soruları varsa verilen hesapla (başarılı, toplam); yoksa ölçülmedi
+        List<OutcomeSuccess> Build(Func<List<int>, (int Successful, int Total)> calculate) =>
+            items.Select(o =>
+            {
+                var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
+                if (questions.Count == 0)
+                    return new OutcomeSuccess(o.Id, o.Label, questions, 0, 0, null, o.Text);
+                var (successful, total) = calculate(questions);
+                return new OutcomeSuccess(o.Id, o.Label, questions, successful, total, Rate(successful, total), o.Text);
+            }).ToList();
 
         // Açık uçlu sınav: öğretim üyesinin girdiği soru puanlarıyla hesaplanır
-        if (access.Exam!.Format == ExamFormat.AcikUcLu)
+        if (access.Exam.Format == ExamFormat.AcikUcLu)
         {
             var maxPoints = await db.ExamQuestions.AsNoTracking()
                 .Where(q => q.ExamId == examId)
                 .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
             var scores = await QuestionAnalysisService.LoadOpenEndedScoresAsync(db, examId);
-            return (await LoadOutcomesAsync(access.Exam.CourseId))
-                .Select(o =>
-                {
-                    var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
-                    if (questions.Count == 0)
-                        return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
-                    var (successful, total) = CalculateOpenEndedOutcomeSuccess(questions, maxPoints, scores);
-                    return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
-                })
-                .ToList();
+            return Build(questions => CalculateOpenEndedOutcomeSuccess(questions, maxPoints, scores));
         }
 
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
@@ -561,30 +571,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
                 .Where(q => q.ExamId == examId)
                 .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
             var mixedStudents = await LoadMixedStudentsAsync(db, examId);
-            return (await LoadOutcomesAsync(access.Exam.CourseId))
-                .Select(o =>
-                {
-                    var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
-                    if (questions.Count == 0)
-                        return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
-                    var (successful, total) = CalculateMixedOutcomeSuccess(questions, exam.QuestionCount, keys, map, openMax, mixedStudents);
-                    return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
-                })
-                .ToList();
+            return Build(questions => CalculateMixedOutcomeSuccess(questions, exam.QuestionCount, keys, map, openMax, mixedStudents));
         }
 
         var students = await LoadStudentAnswersAsync(db, examId);
-
-        return (await LoadOutcomesAsync(access.Exam!.CourseId))
-            .Select(o =>
-            {
-                var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
-                if (questions.Count == 0)
-                    return new OutcomeSuccess(o.Id, o.Number, questions, 0, 0, null);
-                var (successful, total) = CalculateOutcomeSuccess(questions, keys, map, students);
-                return new OutcomeSuccess(o.Id, o.Number, questions, successful, total, Rate(successful, total));
-            })
-            .ToList();
+        return Build(questions => CalculateOutcomeSuccess(questions, keys, map, students));
     }
 
     /// <summary>

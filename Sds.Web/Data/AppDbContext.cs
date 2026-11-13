@@ -166,8 +166,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<LearningOutcome>(e =>
         {
-            e.HasIndex(x => x.CourseId);
+            e.HasIndex(x => new { x.CourseId, x.Code });
             e.Property(x => x.Text).HasMaxLength(500);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutcomeSource.Manuel);
             e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
 

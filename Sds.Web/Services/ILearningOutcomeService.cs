@@ -7,6 +7,10 @@ public class OutcomeOperationResult
 {
     public ExamFileStatus Status { get; init; }
     public List<string> Errors { get; init; } = [];
+    /// <summary>Çıktı düzenlemesinde yürürlükteki kaydın Id'si (yeni sürüm oluştuysa değişir).</summary>
+    public int? NewOutcomeId { get; init; }
+    /// <summary>Kullanıcıya bildirilecek notlar (örn. taslak sınavdan kaldırılan bağlantılar).</summary>
+    public List<string> Notes { get; init; } = [];
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
@@ -31,8 +35,12 @@ public class BookletMapState
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
-/// <summary>Ekrandaki öğrenme çıktısı: Number = sıradaki yeri (ÖÇ1, ÖÇ2…).</summary>
-public record OutcomeItem(int Id, int Number, string Text);
+/// <summary>Ekrandaki öğrenme çıktısı. Code kalıcı koddur (ÖÇ1, ÖÇ2…; silinen çıktı numarasını diğerlerine vermez).</summary>
+public record OutcomeItem(int Id, string Code, string Text, OutcomeSource Source = OutcomeSource.Manuel)
+{
+    /// <summary>Ekrandaki etiket.</summary>
+    public string Label => Code;
+}
 
 public class OutcomeListResult
 {
@@ -56,8 +64,8 @@ public class OutcomeMatrixState
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
-/// <summary>Bir çıktının başarı oranı (yüzde, 1 ondalık). Sorusu yoksa Rate null.</summary>
-public record OutcomeSuccess(int OutcomeId, int Number, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
+/// <summary>Bir çıktının başarı oranı (yüzde, 1 ondalık). Sorusu yoksa Rate null. Label: ekrandaki etiket (ÖÇ1…), Text: çıktı metni.</summary>
+public record OutcomeSuccess(int OutcomeId, string Label, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate, string Text = "");
 
 /// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
 public record StudentAnswers(string Booklet, string Answers);
