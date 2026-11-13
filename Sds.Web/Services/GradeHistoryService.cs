@@ -295,7 +295,8 @@ public class GradeHistoryService(AppDbContext db, IExamService examService, IAud
             var access = await examService.GetExamForUserAsync(examId, userId, role);
             if (access.Status != CourseAccessStatus.Allowed)
                 return new GradeHistoryResult { Status = ExamFileService.MapStatus(access.Status) };
-            canEdit = !access.Course!.IsReadOnly;
+            // Geri Al sadece dersin eğitmenine ve açık dönemde (bölüm başkanı başkasının dersinde sadece görür)
+            canEdit = CourseService.CanEdit(access.Course!);
         }
 
         var query = db.GradeChangeLogs.AsNoTracking().Where(l => l.ExamId == examId);

@@ -136,7 +136,7 @@ public sealed class AssistantInstructorTests : IDisposable
         await _db.SaveChangesAsync();
 
         var add = await _courses.AddAssistantAsync(_closedCourse.Id, _assistant.Id, _owner.Id, Instructor);
-        var remove = await _courses.RemoveAssistantAsync(_closedCourse.Id, _colleague.Id, _head.Id, UserRole.BolumBaskani);
+        var remove = await _courses.RemoveAssistantAsync(_closedCourse.Id, _colleague.Id, _owner.Id, Instructor);
 
         Assert.Equal(InstructorUpdateStatus.TermClosed, add.Status);
         Assert.Equal(InstructorUpdateStatus.TermClosed, remove.Status);
@@ -146,12 +146,14 @@ public sealed class AssistantInstructorTests : IDisposable
     // ---------- Kim atayabilir, kim atanabilir ----------
 
     [Fact]
-    public async Task Department_head_can_assign_but_other_department_head_cannot()
+    public async Task Only_responsible_can_assign_department_heads_cannot()
     {
+        // Görev 23-D (Yönerge Bölüm 2): yardımcıyı dersin öğretim elemanı atar; bölüm başkanı (kendi bölümü dahil) ve Dekanlık atayamaz
         Assert.Equal(InstructorUpdateStatus.Forbidden, (await _courses.AddAssistantAsync(_course.Id, _assistant.Id, _foreignHead.Id, UserRole.BolumBaskani)).Status);
+        Assert.Equal(InstructorUpdateStatus.Forbidden, (await _courses.AddAssistantAsync(_course.Id, _assistant.Id, _head.Id, UserRole.BolumBaskani)).Status);
         Assert.Equal(InstructorUpdateStatus.Forbidden, (await _courses.AddAssistantAsync(_course.Id, _assistant.Id, 0, UserRole.Admin)).Status);
 
-        var result = await _courses.AddAssistantAsync(_course.Id, _assistant.Id, _head.Id, UserRole.BolumBaskani);
+        var result = await _courses.AddAssistantAsync(_course.Id, _assistant.Id, _owner.Id, Instructor);
         Assert.True(result.Ok, result.Error);
         Assert.Equal(InstructorRole.Yardimci, (await _db.CourseInstructors.SingleAsync(ci => ci.UserId == _assistant.Id)).Role);
     }
@@ -173,7 +175,7 @@ public sealed class AssistantInstructorTests : IDisposable
     [Fact]
     public async Task Responsible_cannot_be_removed_as_assistant()
     {
-        var result = await _courses.RemoveAssistantAsync(_course.Id, _owner.Id, _head.Id, UserRole.BolumBaskani);
+        var result = await _courses.RemoveAssistantAsync(_course.Id, _owner.Id, _owner.Id, Instructor);
 
         Assert.Equal(InstructorUpdateStatus.NotFound, result.Status);
         Assert.True(await _db.CourseInstructors.AnyAsync(ci => ci.UserId == _owner.Id && ci.CourseId == _course.Id));

@@ -44,7 +44,7 @@ else
         {
             var label = $"{instructor.FullName} · {(instructor.IsAssistant ? "Yardımcı" : "Sorumlu")}{(instructor.IsActive ? "" : " (pasif)")}";
             @* Yardımcı çipindeki × = "Kaldır" (sadece sorumlu / bölüm başkanı, açık dönemde) *@
-            @if (instructor.IsAssistant && _canManageAssistants && !Closed)
+            @if (instructor.IsAssistant && _canManageAssistants && !Closed && !ViewOnly)
             {
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0" Color="Color.Info"
                          OnClose="@(_ => RemoveAssistantAsync(instructor))">@label</MudChip>
@@ -55,7 +55,7 @@ else
                          Color="@(instructor.IsAssistant ? Color.Info : Color.Primary)">@label</MudChip>
             }
         }
-        @if (_canManageAssistants && !Closed)
+        @if (_canManageAssistants && !Closed && !ViewOnly)
         {
             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd"
                        OnClick="OpenAssistantDialogAsync">Yardımcı Ekle</MudButton>
@@ -70,6 +70,11 @@ else
     @if (course.IsReadOnly)
     {
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+    }
+    else if (ViewOnly)
+    {
+        @* Bölüm başkanı başkasının dersini sadece izler (Yönerge Bölüm 2); değişiklikler sunucuda da reddedilir *@
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Outlined.Visibility">@ViewOnlyText.Message</MudAlert>
     }
 
     @if (_errorMessage is not null)
@@ -113,7 +118,7 @@ else
                 @(AssessmentPlans.HasFinal(plan.Plan)
                     ? "Bütünleme, Final'in yerine aynı ağırlıkla geçer."
                     : "Planda Final yok: Bütünleme sınavı girilmez.")
-                @if (!plan.CanEdit && !Closed)
+                @if (!plan.CanEdit && !Closed && !ViewOnly)
                 {
                     @(" Planı sadece dersin sorumlu öğretim elemanı değiştirebilir.")
                 }
@@ -148,17 +153,21 @@ else
                                     var completed = exam.Status == ExamStatus.Tamamlandi;
                                     @* Kapalı dönemde giriş, düzenleme ve silme pasif; analiz ve Excel açık (sunucuda da kontrol edilir) *@
                                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Sınav menüsü">
-                                        @if (exam.Status == ExamStatus.Taslak)
+                                        @* Giriş, düzenleme ve silme sadece dersin eğitmenine görünür (bölüm başkanı başkasının dersinde sadece izler) *@
+                                        @if (!ViewOnly)
                                         {
-                                            <MudMenuItem Disabled="Closed" Href="@(Closed ? null : $"/sinav/{exam.Id}/giris")">Girişe Devam Et</MudMenuItem>
+                                            @if (exam.Status == ExamStatus.Taslak)
+                                            {
+                                                <MudMenuItem Disabled="Closed" Href="@(Closed ? null : $"/sinav/{exam.Id}/giris")">Girişe Devam Et</MudMenuItem>
+                                            }
+                                            else
+                                            {
+                                                <MudMenuItem Disabled="true">Yeni Sınav Girişi</MudMenuItem>
+                                            }
+                                            @* Düzenleme sadece tamamlanmış sınavda; sihirbaz Adım 4'ten açılır *@
+                                            <MudMenuItem Disabled="@(!completed || Closed)"
+                                                         Href="@(completed && !Closed ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
                                         }
-                                        else
-                                        {
-                                            <MudMenuItem Disabled="true">Yeni Sınav Girişi</MudMenuItem>
-                                        }
-                                        @* Düzenleme sadece tamamlanmış sınavda; sihirbaz Adım 4'ten açılır *@
-                                        <MudMenuItem Disabled="@(!completed || Closed)"
-                                                     Href="@(completed && !Closed ? $"/sinav/{exam.Id}/giris?duzenle=1" : null)">Sınavı Düzenle</MudMenuItem>
                                         @* Analiz raporu sadece tamamlanmış sınavda (sunucuda da kontrol edilir) *@
                                         <MudMenuItem Disabled="@(!completed)"
                                                      Href="@(completed ? $"/sinav/{exam.Id}/analiz" : null)">Analiz</MudMenuItem>
@@ -166,10 +175,13 @@ else
                                         @* Tamamlandıktan sonraki not değişiklikleri; kapalı dönemde sadece görüntüleme (Geri Al pasif) *@
                                         <MudMenuItem Disabled="@(!completed)"
                                                      Href="@(completed ? $"/sinav/{exam.Id}/not-gecmisi" : null)">Not Değişiklik Geçmişi</MudMenuItem>
-                                        <MudDivider />
-                                        <MudMenuItem Disabled="Closed" OnClick="@(() => DeleteExamAsync(exam))">
-                                            <MudText Color="@(Closed ? Color.Default : Color.Error)" Typo="Typo.body2">Sınavı Sil</MudText>
-                                        </MudMenuItem>
+                                        @if (!ViewOnly)
+                                        {
+                                            <MudDivider />
+                                            <MudMenuItem Disabled="Closed" OnClick="@(() => DeleteExamAsync(exam))">
+                                                <MudText Color="@(Closed ? Color.Default : Color.Error)" Typo="Typo.body2">Sınavı Sil</MudText>
+                                            </MudMenuItem>
+                                        }
                                     </MudMenu>
                                 }
                             </CardHeaderActions>
@@ -190,7 +202,17 @@ else
                         </MudCardContent>
                         @* Her kartta altta aynı stilde tek buton *@
                         <MudCardActions Class="px-4 pb-4">
-                            @if (exam is null)
+                            @if (ViewOnly)
+                            {
+                                @* Sadece görüntüleme: tamamlanmış sınavın analiz raporu; taslak ve girilmemiş sınavda buton yok *@
+                                @if (exam is { Status: ExamStatus.Tamamlandi })
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                               StartIcon="@Icons.Material.Outlined.Visibility"
+                                               Href="@($"/sinav/{exam.Id}/analiz")">Görüntüle</MudButton>
+                                }
+                            }
+                            else if (exam is null)
                             {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                            StartIcon="@Icons.Material.Filled.Add" Disabled="@(Closed || card.OutOfPlan)"
@@ -364,6 +386,9 @@ else
 
     // Ders kapalı dönemde: sınav girişi/düzenleme/silme pasif
     private bool Closed => _result?.Course?.IsReadOnly == true;
+
+    // Kullanıcı dersin eğitmeni (sorumlu/yardımcı) değil: bölüm başkanı başkasının dersini sadece izler
+    private bool ViewOnly => _result?.Course?.IsOwnCourse == false;
     private List<ExamInfo> _exams = [];
     private string? _errorMessage;
 

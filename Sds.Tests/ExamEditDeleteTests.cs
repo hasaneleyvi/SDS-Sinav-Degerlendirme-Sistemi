@@ -156,9 +156,11 @@ public sealed class ExamEditDeleteTests : IDisposable
     }
 
     [Fact]
-    public async Task Department_head_can_delete_and_exam_type_can_be_created_again()
+    public async Task Department_head_cannot_delete_others_exam_owner_can_and_type_is_free_again()
     {
-        Assert.Equal(DeleteExamStatus.Deleted, await _exams.DeleteExamAsync(_examId, OwnerPassword, _headId, UserRole.BolumBaskani));
+        // Görev 23-D: bölüm başkanı dersin eğitmeni değilse sadece görüntüler (şifreye bakılmadan reddedilir)
+        Assert.Equal(DeleteExamStatus.Forbidden, await _exams.DeleteExamAsync(_examId, OwnerPassword, _headId, UserRole.BolumBaskani));
+        Assert.Equal(DeleteExamStatus.Deleted, await _exams.DeleteExamAsync(_examId, OwnerPassword, _ownerId, Role));
 
         // Kart boşaldı: aynı türde (Vize) yeni sınav girilebilir
         var created = await _exams.CreateExamAsync(_courseId, ExamType.Vize, ExamFormat.CoktanSecmeli, _ownerId, Role);
@@ -201,7 +203,10 @@ public sealed class ExamEditDeleteTests : IDisposable
     [Fact]
     public async Task Delete_checks_logged_in_users_password_not_course_instructors()
     {
-        // Bölüm başkanı dersin eğitmeni değil: kendi şifresi geçerli, eğitmenin şifresi değil
+        // Bölüm başkanı derste yardımcı (sorumlu değil): kendi şifresi geçerli, sorumlu eğitmenin şifresi değil.
+        // (Görev 23-D: dersin eğitmeni olmayan başkan zaten silemez; bu yüzden derse yardımcı olarak eklenir.)
+        _db.CourseInstructors.Add(new CourseInstructor { CourseId = _courseId, UserId = _headId, Role = InstructorRole.Yardimci });
+        await _db.SaveChangesAsync();
         var auth = new AuthService(_db);
         var head = await SignInAsync(auth, "c@test", OwnerPassword);
         await _db.Users.Where(u => u.Id == _headId)

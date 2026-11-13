@@ -77,6 +77,9 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
     public async Task<ExamAccessResult> GetExamForEditAsync(int examId, int userId, UserRole role)
     {
         var access = await GetExamForUserAsync(examId, userId, role);
+        // Bölüm başkanı başkasının dersinde sadece görüntüler (Yönerge Bölüm 2); kural CourseService.EditAccess'te
+        if (access is { Status: CourseAccessStatus.Allowed, Course.IsOwnCourse: false })
+            return new ExamAccessResult(CourseAccessStatus.Forbidden, null, null);
         if (access is { Status: CourseAccessStatus.Allowed, Course.IsReadOnly: true })
             return new ExamAccessResult(CourseAccessStatus.TermClosed, null, access.Course);
         return access;

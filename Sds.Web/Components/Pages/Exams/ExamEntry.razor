@@ -26,9 +26,9 @@ else if (_result.Status == CourseAccessStatus.Forbidden)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">Bu sınava erişim yetkiniz yok.</MudAlert>
 }
-else if (_result.Course!.IsReadOnly)
+else if (_result.Course!.IsReadOnly || !_result.Course.IsOwnCourse)
 {
-    @* Kapalı dönem: sihirbaz açılmaz (değişiklikler sunucuda da reddedilir); sonuçlar analiz raporunda ve Excel'de *@
+    @* Kapalı dönem veya dersin eğitmeni değil (bölüm başkanı): sihirbaz açılmaz (değişiklikler sunucuda da reddedilir); sonuçlar analiz raporunda ve Excel'de *@
     var closedExam = _result.Exam!;
     var closedCourse = _result.Course!;
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@closedCourse.Code · @closedCourse.TermName</MudText>
@@ -36,7 +36,7 @@ else if (_result.Course!.IsReadOnly)
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
         @closedExam.Name · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)
     </MudText>
-    <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
+    <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@(closedCourse.IsReadOnly ? TermClosedText.Message : ViewOnlyText.Message)</MudAlert>
     @if (closedExam.Status == ExamStatus.Tamamlandi)
     {
         <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
@@ -48,7 +48,7 @@ else if (_result.Course!.IsReadOnly)
     }
     else
     {
-        <MudText Typo="Typo.body2">Bu sınav dönem kapanmadan tamamlanmamış; sonuç bulunmuyor.</MudText>
+        <MudText Typo="Typo.body2">@(closedCourse.IsReadOnly ? "Bu sınav dönem kapanmadan tamamlanmamış; sonuç bulunmuyor." : "Bu sınav henüz tamamlanmadı (taslak); sonuçlar tamamlandıktan sonra görüntülenebilir.")</MudText>
     }
 }
 else
@@ -194,8 +194,8 @@ else
         var user = (await AuthState).User;
         var result = await Exams.GetExamForUserAsync(ExamId, user.GetUserId(), user.GetRole());
 
-        // Kapalı dönem: sihirbaz verileri yüklenmez, sadece bilgi ve bağlantılar gösterilir
-        if (result.Course?.IsReadOnly == true)
+        // Kapalı dönem veya dersin eğitmeni değil: sihirbaz verileri yüklenmez, sadece bilgi ve bağlantılar gösterilir
+        if (result.Course is { } c && !CourseService.CanEdit(c))
         {
             _result = result;
             return;

@@ -24,6 +24,12 @@ public static class TermClosedText
     public const string Message = "Bu dönem kapalı; veriler sadece görüntülenebilir.";
 }
 
+/// <summary>Bölüm başkanı başkasının dersinde: sadece görüntüleme (ekranda aynı metin).</summary>
+public static class ViewOnlyText
+{
+    public const string Message = "Bu dersin eğitmeni değilsiniz; dersi sadece görüntüleyebilirsiniz (sınav girişi, düzenleme ve yardımcı ataması dersin öğretim elemanına aittir).";
+}
+
 public record CourseInstructorInfo(int UserId, string FullName, bool IsActive, InstructorRole Role = InstructorRole.Sorumlu)
 {
     public bool IsAssistant => Role == InstructorRole.Yardimci;
@@ -270,16 +276,30 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     }
 
     /// <summary>
-    /// Değişiklik (sınav oluşturma, öğrenme çıktısı ekleme...) için yetki: görüntüleme yetkisine ek olarak
-    /// ders aktif dönemde olmalıdır. Kapalı dönemde <see cref="CourseAccessStatus.TermClosed"/> döner.
+    /// Değişiklik (sınav oluşturma, puanlama, eşleştirme, öğrenme çıktısı...) için yetki: kullanıcı dersin
+    /// SORUMLU veya YARDIMCI öğretim elemanı olmalı ve ders aktif dönemde olmalıdır (Yönerge Bölüm 2: bölüm başkanı
+    /// başkasının dersini sadece İZLER). Dersin eğitmeni değilse <see cref="CourseAccessStatus.Forbidden"/>,
+    /// kapalı dönemde <see cref="CourseAccessStatus.TermClosed"/> döner.
     /// </summary>
     public async Task<CourseAccessResult> GetCourseForEditAsync(int courseId, int userId, UserRole role)
     {
         var access = await GetCourseForUserAsync(courseId, userId, role);
-        if (access is { Status: CourseAccessStatus.Allowed, Course.IsReadOnly: true })
-            return new CourseAccessResult(CourseAccessStatus.TermClosed, access.Course);
-        return access;
+        return EditAccess(access);
     }
+
+    /// <summary>Görüntüleme yetkisinden düzenleme yetkisi: dersin eğitmeni değilse Forbidden, kapalı dönemde TermClosed.</summary>
+    public static CourseAccessResult EditAccess(CourseAccessResult access) => access switch
+    {
+        { Status: CourseAccessStatus.Allowed, Course.IsOwnCourse: false } => new CourseAccessResult(CourseAccessStatus.Forbidden, null),
+        { Status: CourseAccessStatus.Allowed, Course.IsReadOnly: true } => new CourseAccessResult(CourseAccessStatus.TermClosed, access.Course),
+        _ => access
+    };
+
+    /// <summary>
+    /// Ders sayfası ve sihirbaz için: kullanıcı bu derste değişiklik yapabilir mi (dersin eğitmeni + açık dönem).
+    /// Bölüm başkanı başkasının dersinde false (sadece görüntüler).
+    /// </summary>
+    public static bool CanEdit(CourseSummary course) => course.IsOwnCourse && !course.IsReadOnly;
 
     // ---------- Dersin eğitmenleri ----------
 
@@ -418,23 +438,16 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     // ---------- Yardımcı öğretim elemanı (ders bazında) ----------
 
     /// <summary>
-    /// Yardımcı ekleyip kaldırabilir mi? Dersin SORUMLU öğretim elemanı veya dersin bölümünün başkanı.
-    /// Yardımcı başka yardımcı atayamaz; Admin ders sayfalarını kullanmaz. Kapalı dönem ayrıca kontrol edilir.
+    /// Yardımcı ekleyip kaldırabilir mi? Sadece dersin SORUMLU öğretim elemanı (Yönerge Bölüm 2: öğretim elemanı
+    /// "dersine yardımcı atar"). Bölüm başkanı başkasının dersinde atayamaz (sorumlu ise kendi dersinde atar);
+    /// yardımcı başka yardımcı atayamaz; Admin ders sayfalarını kullanmaz. Kapalı dönem ayrıca kontrol edilir.
     /// </summary>
     public async Task<bool> CanManageAssistantsAsync(int courseId, int userId, UserRole role)
     {
-        var course = await db.Courses.AsNoTracking()
-            .Where(c => c.Id == courseId)
-            .Select(c => new
-            {
-                c.DepartmentId,
-                IsResponsible = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Sorumlu)
-            })
-            .FirstOrDefaultAsync();
-        if (course is null || role == UserRole.Admin)
+        if (role == UserRole.Admin)
             return false;
-        return course.IsResponsible ||
-            await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == course.DepartmentId;
+        return await db.CourseInstructors.AnyAsync(ci =>
+            ci.CourseId == courseId && ci.UserId == userId && ci.Role == InstructorRole.Sorumlu);
     }
 
     /// <summary>Yetki + ders var mı + dönem açık mı; sorun yoksa dersi (eğitmenleriyle) döner.</summary>
@@ -465,7 +478,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     }
 
     /// <summary>
-    /// Derse yardımcı öğretim elemanı ekler. Kim: dersin sorumlusu veya bölüm başkanı. Yardımcı: aynı bölümde,
+    /// Derse yardımcı öğretim elemanı ekler. Kim: sadece dersin sorumlusu. Yardımcı: aynı bölümde,
     /// aktif, Admin olmayan ve derste henüz bulunmayan bir kullanıcı. Kapalı dönemde reddedilir.
     /// </summary>
     public async Task<InstructorUpdateResult> AddAssistantAsync(int courseId, int assistantUserId, int actorUserId, UserRole role)

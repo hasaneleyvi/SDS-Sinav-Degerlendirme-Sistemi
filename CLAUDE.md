@@ -62,7 +62,7 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak
 
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
-| 1 | Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümlere erişemez. | ✅ | Sunucuda `CourseService.GetCourseForUserAsync` + `DepartmentScope.HeadedDepartmentAsync`; başka bölümün kullanıcısı/şifre talebi de kapalı. | 21-A |
+| 1 | Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümlere erişemez. | ✅ | Sunucuda `CourseService.GetCourseForUserAsync` + `DepartmentScope.HeadedDepartmentAsync`; başka bölümün kullanıcısı/şifre talebi de kapalı. Görev 23-D: bölüm başkanı kendi bölümünde de eğitmeni olmadığı derste sadece görüntüler (`GetCourseForEditAsync` / `GetExamForEditAsync` dersin eğitmeni değilse Forbidden; yardımcıyı sadece sorumlu atar); testle doğrulandı. | 21-A, 23-D |
 | 2 | Yardımcı öğretim elemanı atanabilir ve yetkisi kaldırılabilir. | ✅ | `CourseInstructor.Role` (Sorumlu/Yardimci), Yardımcı Ekle/Kaldır; yardımcı başka yardımcı atayamaz; kapalı dönemde atama yok. Atama/kaldırma işlem kaydına yazılıyor (`AuditAction.AssistantAssigned/AssistantRemoved`, Yönerge 6) ✅. Yardımcının not değişikliği kendi adıyla not geçmişine yazılıyor ✅. | 21-B, 22 |
 | 3 | Bologna değişiklikleri eski kayıtları bozmaz. | ❌ | Bologna aktarımı yok. `LearningOutcome` ders seviyesinde ve sürümsüz: metni değişince geçmiş sınavların ÖÇ raporu da değişir. | 24 |
 | 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
@@ -84,20 +84,23 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak
 ## Teknoloji notu
 Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
 
-## Yetkiler (Görev 21 sonrası)
+## Yetkiler (Görev 21 ve 23-D sonrası)
+Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derste SADECE GÖRÜNTÜLER (Yönerge Bölüm 2: başkan "izler"). Başkan kendi dersinde (sorumlu) öğretim elemanı gibi her şeyi yapar. Dekanlık ders sayfalarını kullanmaz; not geçmişini İşlem Kayıtları'ndan salt okunur görür.
+
 | İşlem | Dekanlık (Admin) | Bölüm Başkanı | Öğretim Elemanı | Yardımcı (ders bazında) |
 |---|---|---|---|---|
 | Bölümler, başkan atama | ✔ | — | — | — |
 | Dönem ekleme / Aktif Yap | ✔ | — | — | — |
 | Dönem listesi, Dersleri Aktar | tüm bölümler | kendi bölümü | — | — |
 | Optik ayarları, Notlandırma Kuralları (varsayılan değerlendirme planı dahil) | düzenler | sadece görür (kilitli) | — | — |
-| Derse özel değerlendirme planı (BELİRSİZ, bizim yorumumuz) | — | görür (sorumlusu olduğu derste değiştirir) | dersin SORUMLUSU ise değiştirir | sadece görür |
+| Derse özel değerlendirme planı (BELİRSİZ, bizim yorumumuz) | — | görür (kendi dersinde değiştirir) | dersin SORUMLUSU ise değiştirir | sadece görür |
 | Kullanıcılar, şifre talepleri | tüm bölümler | kendi bölümü (Dekanlık ve başkan hariç) | — | — |
 | Derse sorumlu eğitmen atama | tüm dersler | kendi bölümü | — | — |
-| Yardımcı ekle / kaldır | — | kendi bölümü | dersin sorumlusu ise | ✘ |
-| Sınav, puanlama, eşleştirme, analiz, rapor | — | kendi bölümü | kendi dersleri | o ders + dönem |
+| Yardımcı ekle / kaldır | — | — (kendi dersinde: evet) | dersin sorumlusu ise | ✘ |
+| Sınav oluşturma, puanlama, eşleştirme, düzenleme, silme | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
+| Sınav görüntüleme: kartlar, analiz raporu, OBİS Excel, Dönem Değerlendirme, plan | — | kendi bölümü (salt okunur) | kendi dersleri | o ders + dönem |
 | Not Değişiklik Geçmişi (görme) | tüm sınavlar (salt okunur) | kendi bölümü | kendi dersleri | o ders + dönem |
-| Not değişikliğini geri alma | — | kendi bölümü | kendi dersleri | o ders + dönem |
+| Not değişikliğini geri alma | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
 | İşlem Kayıtları, Hata Kayıtları | ✔ | — | — | — |
 
 ## Demo Hesapları
@@ -141,6 +144,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - Görev 22-B (69c4968): Not değişikliği geçmişi (GradeChangeLog, `IGradeHistoryService` tek yer: BeginAsync → işlem → CompleteAsync), zorunlu gerekçe (sunucuda), "Değişiklik Gerekçesi" penceresi (`ChangeReasonDialog`), Adım 4'te geçmiş ikonu + Not Geçmişi penceresi, /sinav/{id}/not-gecmisi (ders kartı ⋮ → Not Değişiklik Geçmişi, Geri Al), İşlem Kayıtları'ndan Geçmiş bağlantısı. Migration: AddGradeChangeLogs. Test sayısı: 549.
 - Görev 22-C: İşlem Kayıtları'nda not değişikliği satırlarına açıklamadan ayrı, belirgin "Not Geçmişi" butonu (ikon + primary renk) → /sinav/{id}/not-gecmisi (tarayıcı testi düzeltmesi).
 - 13-11-2026: Görev 23-A: Ders değerlendirme planı. Bileşenler: Ara Sınav (enum adı `Vize`), Final, Bütünleme, Proje, Ödev, Uygulama, Kısa Sınav (`ExamType`, yeni değerler sona eklendi) + `Exam.Sequence` (Kısa Sınav 1, 2). Varsayılan plan Notlandırma Kuralları'nda (`DefaultPlanItem`, GradingRule'a bağlı; eski Vize/Final sütunları migration'da plan satırına taşındı), derse özel plan (`CoursePlanItem`), ders sayfasında "Değerlendirme Planı" bölümü (Derse özel plan oluştur / Planı Düzenle / Varsayılana dön, `AssessmentPlanDialog` + `AssessmentPlanEditor`), kartlar plana göre, Dönem Değerlendirme plana göre (her satır bir sütun). Açık uçlu soru adımında "Tek soru (toplam puan)" kısayolu. Kurallar tek yerde: `AssessmentPlans` (saf), servis: `AssessmentPlanService`. Migration: AddAssessmentPlans. Demo: Veri Bilimi derse özel plan (Ara Sınav 30, Kısa Sınav 1 10, Proje 20, Final 40), Devre Analizi Final 100. Test sayısı: 572.
+- Görev 23-D: Bölüm başkanı (ve Dekanlık) eğitmeni olmadığı derste salt okunur: `CourseService.GetCourseForEditAsync` / `ExamService.GetExamForEditAsync` dersin sorumlu/yardımcısı değilse Forbidden; `CanManageAssistantsAsync` sadece sorumlu; not geçmişinde Geri Al sadece eğitmen. Ders sayfasında "Bu dersin eğitmeni değilsiniz…" bilgisi, giriş/düzenleme/silme/yardımcı butonları gizli ("Eğitmenleri Düzenle" kalır); sihirbaz URL ile açılırsa salt okunur görünüm. /sifre-degistir: giriş yapmamış istek (GET/POST) Program.cs ara katmanında /giris'e yönlenir (önceden POST 500 veriyordu). Test projesine `Microsoft.AspNetCore.Mvc.Testing` (entegrasyon testi, ortam "Testing", geçici veritabanı). Test sayısı: 581.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -148,6 +152,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - Şifre doğrulaması tek yerde: `AuthService.IsPasswordCorrect`.
 - Sınavı/dersi değiştiren her işlem `GetExamForEditAsync` / `GetCourseForEditAsync` kontrolünden geçer (yetki + kapalı dönem). Tüm ders/sınav yetkisi `CourseService.GetCourseForUserAsync` içinde.
 - Bölüm başkanlığı cookie'deki rolden değil, veritabanından okunur: `DepartmentScope.HeadedDepartmentAsync` (`Department.HeadUserId`). Başkan değişince eski başkan hemen yetkisini kaybeder (menü bir sonraki girişte güncellenir).
+- **Görüntüleme ≠ düzenleme (Görev 23-D):** `GetCourseForUserAsync` / `GetExamForUserAsync` = görüntüleme (eğitmen + bölüm başkanı kendi bölümü). `GetCourseForEditAsync` / `GetExamForEditAsync` = değişiklik: SADECE dersin sorumlu veya yardımcı eğitmeni + açık dönem (kural tek yerde: `CourseService.EditAccess`, arayüzde `CourseService.CanEdit`). Değişiklik yapan her servis ForEdit kullanır; yeni servis yazarken görüntüleme kontrolüyle değişiklik YAPILMAZ.
 - Bölüm Başkanı rolü sadece /yonetim/bolumler'den verilir (kullanıcı formundan verilemez); bölüm başkanı pasifleştirilemez, rolü/bölümü formdan değişmez. Bir bölümün tek başkanı olur.
 - Yardımcılık ders + dönem bazındadır; ders aktarımında yardımcılar kopyalanmaz. Kapalı dönemde yardımcı eklenemez/kaldırılamaz.
 - Varsayılan şifre YOK: yeni kullanıcı, Şifreyi Sıfırla ve Şifremi Unuttum onayı `TemporaryPasswordGenerator` ile rastgele geçici şifre üretir (en az 12 karakter, karışan 0/O/1/l/I yok), sadece bir kez gösterilir, veritabanında sadece hash. Şifre loglara/konsola yazılmaz.
@@ -162,7 +167,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - Değişiklik yoksa satır yazılmaz. Her değişiklik ayrıca işlem kaydına özet yazılır ("Vize: 3 öğrencinin notu değişti"). Kapalı dönemde değişiklik ve geri alma engelli.
   - Tamamlanmış sınavda Adım 3 "İleri" yeniden puanlama yapmaz (puanlar her eşleştirme değişikliğinde gerekçeyle zaten yeniden hesaplanır).
 - **Geri alma kuralı (Görev 22-B):** Not Değişiklik Geçmişi'nde sadece TEKİL satırlar (bonus, manuel puan, soru puanı) geri alınabilir; gerekçe zorunlu; alan eski değere döner, puan ve istatistikler okunurken yeniden hesaplanır; geri alma yeni bir satırdır (`RevertedLogId` dolu) + işlem kaydı. Alan hâlâ o kaydın YeniDeger'ine eşit değilse geri alınamaz ("Bu değer sonradan tekrar değişti"). Toplu yeniden puanlama satırları (cevap anahtarı, iptal, eşleştirme, proje dosyası) geri alınamaz — Sınavı Düzenle ile tekrar değiştirilir. Geri alma satırı ve zaten geri alınmış satır tekrar geri alınamaz.
-- Not geçmişini görme: sınavın sorumlu ve yardımcı eğitmeni, bölüm başkanı (kendi bölümü) ve Dekanlık (tüm sınavlar, sadece görüntüleme; İşlem Kayıtları'ndaki "Geçmiş" bağlantısı). Geri alma: sınavı düzenleyebilen kullanıcı (`GetExamForEditAsync`). Not geçmişi sınav silinince silinir; silme işleminin kendisi işlem kaydında kalır.
+- Not geçmişini görme: sınavın sorumlu ve yardımcı eğitmeni, bölüm başkanı (kendi bölümü, salt okunur) ve Dekanlık (tüm sınavlar, sadece görüntüleme; İşlem Kayıtları'ndaki "Geçmiş" bağlantısı). Geri alma: sınavı düzenleyebilen kullanıcı (`GetExamForEditAsync` = dersin sorumlu/yardımcı eğitmeni, açık dönem). Not geçmişi sınav silinince silinir; silme işleminin kendisi işlem kaydında kalır.
 - **Değerlendirme planı (Görev 23-A):** Kurallar `AssessmentPlans` içinde (arayüz ve sunucu aynı `Validate`). Plan = bileşen + sıra no + ağırlık; toplam %100, ağırlık 1–100, aynı bileşen + sıra no bir kez, en fazla bir Final, Bütünleme plana EKLENEMEZ. Plan Final içeriyorsa Bütünleme kartı vardır ve Final'in yerine aynı ağırlıkla geçer (puanı varsa düşük olsa bile); Final yoksa Bütünleme kartı ve sınavı yok.
   - Dersin planı = derse özel satırlar varsa onlar, yoksa dersin döneminin varsayılan planı (`AssessmentPlanService.GetEffectivePlanAsync`). Plan dönem bazında saklanır (ders döneme bağlı; varsayılan plan dönemin kuralında) → arşiv etkilenmez.
   - Sınav sadece plandaki bir yere (bileşen + sıra no) girilir; sunucuda `CreateExamAsync` → `NotInPlan`. Sınavı olan satırı silen plan değişikliği (derse özel kaydet, Varsayılana dön, Dekanlık'ın varsayılan plan değişikliği) reddedilir: "Bu bileşenin sınavı var; önce sınavı silin."

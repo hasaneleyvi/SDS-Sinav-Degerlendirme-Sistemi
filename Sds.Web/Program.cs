@@ -129,6 +129,19 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
+// /sifre-degistir [AllowAnonymous]: şifre değişimi bekleyen kullanıcı varsayılan politikaya takıldığı için sayfa anonim açılır.
+// Giriş yapmamış istek (GET veya doğrudan form POST) sayfaya ulaşmadan giriş sayfasına yönlenir. Bileşen içindeki
+// NavigateTo, POST'ta form işleyicisini durdurmadığı için 500 hatasına yol açıyordu (Görev 23-D).
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.Equals("/sifre-degistir", StringComparison.OrdinalIgnoreCase)
+        && context.User.Identity?.IsAuthenticated != true)
+    {
+        context.Response.Redirect("/giris");
+        return;
+    }
+    await next();
+});
 app.UseAuthorization();
 app.UseAntiforgery();
 
@@ -190,3 +203,6 @@ app.MapGet("/sinav/{examId:int}/not-sablonu", async (int examId, HttpContext con
 }).RequireAuthorization();
 
 app.Run();
+
+// Entegrasyon testleri (WebApplicationFactory<Program>) için Program sınıfı test projesinden görünür olmalı
+public partial class Program;
