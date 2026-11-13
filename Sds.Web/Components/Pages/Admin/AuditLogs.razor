@@ -76,11 +76,15 @@ else
                 </MudChip>
             </MudTd>
             <MudTd>
-                @context.Description
-                @* Not değişikliği: sınavın Not Değişiklik Geçmişi (Dekanlık sadece görüntüler) *@
+                <div>@context.Description</div>
+                @* Not değişikliği: sınavın Not Değişiklik Geçmişi (Dekanlık sadece görüntüler). Açıklamadan ayrı, belirgin buton. *@
                 @if (context is { Action: AuditAction.GradeChanged or AuditAction.GradeChangeReverted, TargetType: AuditTargets.Exam, TargetId: int examId })
                 {
-                    <MudLink Href="@($"/sinav/{examId}/not-gecmisi")" Typo="Typo.body2" Class="ml-1">Geçmiş</MudLink>
+                    <MudButton Href="@($"/sinav/{examId}/not-gecmisi")" Variant="Variant.Outlined" Color="Color.Primary"
+                               Size="Size.Small" StartIcon="@Icons.Material.Filled.History" Class="mt-1"
+                               Style="text-transform: none;">
+                        Not Geçmişi
+                    </MudButton>
                 }
             </MudTd>
             <MudTd>@(context.DepartmentName ?? "-")</MudTd>
