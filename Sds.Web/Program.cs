@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Sds.Web.Data;
+using Sds.Web.Data.Entities;
 using Sds.Web.Components;
 using Sds.Web.Services;
 
@@ -18,8 +19,18 @@ builder.Services.AddMudServices();
 // MudBlazor hazır metinleri ("Required", sihirbaz butonları...) Türkçe
 builder.Services.AddTransient<MudBlazor.MudLocalizer, Sds.Web.Components.Layout.TurkishMudLocalizer>();
 
+// optionsLifetime Singleton: hata kaydı servisi (singleton) kendi bağlantısını aynı ayarlarla açabilsin
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")),
+    contextLifetime: ServiceLifetime.Scoped, optionsLifetime: ServiceLifetime.Singleton);
+
+// İşlem (denetim) kaydı ve hata kaydı (Görev 22-A)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ClientInfo>();
+builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddSingleton<IErrorLogService, ErrorLogService>();
+// HTTP isteğindeki yakalanmayan hata: önce ErrorLog'a yazılır, sonra genel Türkçe hata sayfası
+builder.Services.AddExceptionHandler<ErrorLogExceptionHandler>();
 
 // Cookie ile kimlik doğrulama (ASP.NET Identity kullanılmıyor)
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -104,9 +115,11 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DemoVer
 await SeedData.InitializeAsync(app.Services);
 
 // Configure the HTTP request pipeline.
+// Yakalanmayan hata (her ortamda): ErrorLogExceptionHandler ayrıntıyı ErrorLog'a yazar, kullanıcı sadece
+// genel Türkçe mesajı (/Error) görür. Ayrıntılar Yönetim > Hata Kayıtları'nda (sadece Dekanlık).
+app.UseExceptionHandler("/Error", createScopeForErrors: true);
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
@@ -123,21 +136,33 @@ app.MapRazorComponents<App>()
 
 // Çıkış: interaktif bileşen cookie silemediği için normal form post ile bu endpoint çağrılır
 // Antiforgery token'ı başka sitelerin kullanıcıyı habersizce çıkış yaptırmasını engeller
-app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery) =>
+app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery, IAuditService audit, AppDbContext db) =>
 {
     if (!await antiforgery.IsRequestValidAsync(context))
         return Results.BadRequest();
 
+    if (context.User.Identity?.IsAuthenticated == true)
+    {
+        var userId = context.User.GetUserId();
+        await audit.LogAsync(AuditAction.Logout, userId, "Çıkış yapıldı.",
+            AuditTargets.User, userId, await DepartmentScope.UserDepartmentAsync(db, userId));
+    }
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect("/giris");
 });
 
 // OBİS Excel indirme: interaktif bileşen dosya indiremediği için (JavaScript yerine) normal GET isteği.
 // Giriş zorunlu; derse yetki kontrolünü servis yapar (sayfalarla aynı kontrol).
-app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, IExcelExportService excel) =>
+app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, IExcelExportService excel, IAuditService audit) =>
 {
     var user = context.User;
     var result = await excel.ExportObisAsync(examId, user.GetUserId(), user.GetRole());
+    if (result.Status == ExamFileStatus.Ok)
+    {
+        var (label, department) = await audit.DescribeExamAsync(examId);
+        await audit.LogAsync(AuditAction.ObisExcelDownloaded, user.GetUserId(), $"OBİS Excel indirildi: {label} ({result.FileName}).",
+            AuditTargets.Exam, examId, department);
+    }
     return result.Status switch
     {
         ExamFileStatus.Ok => Results.File(result.Content,

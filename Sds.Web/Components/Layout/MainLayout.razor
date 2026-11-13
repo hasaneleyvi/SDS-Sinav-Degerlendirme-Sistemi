@@ -4,8 +4,12 @@
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 <MudPopoverProvider />
-<MudDialogProvider />
 <MudSnackbarProvider />
+
+@* Yakalanmayan hata: ayrıntı ErrorLog'a yazılır, kullanıcı genel Türkçe mesajı görür (diyaloglar dahil) *@
+<SdsErrorBoundary @ref="_errorBoundary">
+    <ChildContent>
+<MudDialogProvider />
 
 <MudLayout>
     <MudAppBar Elevation="1" Color="Color.Primary">
@@ -53,6 +57,11 @@
                 <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Form Ayarları</MudNavLink>
                 <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
             </AuthorizeView>
+            @* İşlem ve hata kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
+            <AuthorizeView Roles="@RoleNames.Admin">
+                <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
+                <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
+            </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
                 <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
                             Class="@(IsCoursePage ? "sds-nav-active" : null)">Derslerim</MudNavLink>
@@ -66,6 +75,27 @@
         </MudContainer>
     </MudMainContent>
 </MudLayout>
+    </ChildContent>
+    <ErrorContent>
+        <MudContainer MaxWidth="MaxWidth.Small" Class="py-10">
+            <MudPaper Outlined="true" Class="pa-6">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Size="Size.Large" />
+                    <MudText Typo="Typo.h5">Beklenmeyen bir hata oluştu</MudText>
+                </MudStack>
+                <MudText Typo="Typo.body1" Class="mb-4">
+                    İşlem tamamlanamadı. Hata kaydedildi ve sistem yöneticisi tarafından incelenecek.
+                    Kaydedilmemiş değişiklikleriniz varsa tekrar kontrol edin.
+                </MudText>
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="Recover">Tekrar Dene</MudButton>
+                    <MudButton Variant="Variant.Outlined" Href="/" StartIcon="@Icons.Material.Filled.Home">Ana Sayfa</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudContainer>
+    </ErrorContent>
+</SdsErrorBoundary>
 
 <div id="blazor-error-ui" data-nosnippet>
     Beklenmeyen bir hata oluştu.
@@ -88,8 +118,17 @@
 
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
 
-    // Sayfa değişince menüdeki aktif öğe yeniden hesaplansın
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+    private SdsErrorBoundary? _errorBoundary;
+
+    // Hata ekranından "Tekrar Dene": sayfa yeniden çizilir
+    private void Recover() => _errorBoundary?.Recover();
+
+    // Sayfa değişince menüdeki aktif öğe yeniden hesaplansın; hata ekranı varsa kapanır
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(() =>
+    {
+        _errorBoundary?.Recover();
+        StateHasChanged();
+    });
 
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 

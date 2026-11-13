@@ -1,0 +1,156 @@
+@page "/yonetim/islem-kayitlari"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@inject IAuditService Audit
+@inject DepartmentService Departments
+
+@* Sadece Dekanlık. [Authorize] sayfayı korur; servis de rolü ayrıca kontrol eder (URL ile girişe karşı iki kat). *@
+
+<PageTitle>İşlem Kayıtları - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">İşlem Kayıtları</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Kim, ne zaman, ne yaptı. Kayıtlar silinmez ve değiştirilmez; şifreler kayda yazılmaz. En yeni kayıt en üsttedir.
+</MudText>
+
+@if (_users is null && _loaded)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-4">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6" md="3">
+                <MudDateRangePicker @bind-DateRange="_range" Label="Tarih aralığı" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                    Clearable="true" DateFormat="dd.MM.yyyy" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="int?" @bind-Value="_userId" Label="Kullanıcı" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var user in _users ?? [])
+                    {
+                        <MudSelectItem T="int?" Value="@user.Id">@user.FullName</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="AuditAction?" @bind-Value="_action" Label="İşlem türü" Variant="Variant.Outlined" Margin="Margin.Dense"
+                           Clearable="true" ToStringFunc="@(a => a is AuditAction x ? AuditLabels.ActionName(x) : string.Empty)">
+                    @foreach (var action in AuditLabels.AllActions)
+                    {
+                        <MudSelectItem T="AuditAction?" Value="@action">@AuditLabels.ActionName(action)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var department in _departments)
+                    {
+                        <MudSelectItem T="int?" Value="@department.Id">@department.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" Spacing="2" Class="mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="ApplyAsync">Filtrele</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="ClearAsync">Temizle</MudButton>
+        </MudStack>
+    </MudPaper>
+
+    <MudTable @ref="_table" T="AuditLogRow" ServerData="LoadAsync" Dense="true" Hover="true" Striped="true" Elevation="0"
+              RowsPerPage="25" HorizontalScrollbar="true">
+        <HeaderContent>
+            <MudTh Style="white-space: nowrap;">Zaman</MudTh>
+            <MudTh>Kullanıcı</MudTh>
+            <MudTh>İşlem</MudTh>
+            <MudTh>Açıklama</MudTh>
+            <MudTh>Bölüm</MudTh>
+            <MudTh>IP</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd Style="white-space: nowrap;">@context.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</MudTd>
+            <MudTd>@(string.IsNullOrEmpty(context.UserName) ? "-" : context.UserName)</MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ActionColor(context.Action)">
+                    @AuditLabels.ActionName(context.Action)
+                </MudChip>
+            </MudTd>
+            <MudTd>@context.Description</MudTd>
+            <MudTd>@(context.DepartmentName ?? "-")</MudTd>
+            <MudTd><MudText Typo="Typo.caption">@(context.IpAddress ?? "-")</MudText></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kayıt bulunamadı.</MudText>
+        </NoRecordsContent>
+        <PagerContent>
+            <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" RowsPerPageString="Sayfa başına:"
+                           InfoFormat="{first_item}-{last_item} / {all_items}" />
+        </PagerContent>
+    </MudTable>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("İşlem Kayıtları", null, disabled: true)
+    ];
+
+    private MudTable<AuditLogRow>? _table;
+    private UserRole _role;
+    private bool _loaded;
+    private List<AuditUserOption>? _users;
+    private List<DepartmentOption> _departments = [];
+
+    // Filtre (Filtrele'ye basınca uygulanır)
+    private DateRange? _range;
+    private int? _userId;
+    private AuditAction? _action;
+    private int? _departmentId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _role = (await AuthState).User.GetRole();
+        _users = await Audit.GetUserOptionsAsync(_role);
+        if (_users is not null)
+            _departments = await Departments.GetOptionsAsync();
+        _loaded = true;
+    }
+
+    private async Task<TableData<AuditLogRow>> LoadAsync(TableState state, CancellationToken token)
+    {
+        var page = await Audit.SearchAsync(
+            new AuditLogFilter(_range?.Start, _range?.End, _userId, _action, _departmentId, state.Page, state.PageSize), _role);
+        return page is null
+            ? new TableData<AuditLogRow> { Items = [], TotalItems = 0 }
+            : new TableData<AuditLogRow> { Items = page.Rows, TotalItems = page.TotalCount };
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_table is not null)
+            await _table.ReloadServerData();
+    }
+
+    private async Task ClearAsync()
+    {
+        _range = null;
+        _userId = null;
+        _action = null;
+        _departmentId = null;
+        await ApplyAsync();
+    }
+
+    // Güvenlik açısından dikkat çeken işlemler renklidir
+    private static Color ActionColor(AuditAction action) => action switch
+    {
+        AuditAction.LoginFailed or AuditAction.ExamDeleted or AuditAction.UserDeactivated => Color.Error,
+        AuditAction.PasswordReset or AuditAction.PasswordRequestApproved or AuditAction.UserRoleChanged
+            or AuditAction.DepartmentHeadAssigned => Color.Warning,
+        AuditAction.LoginSucceeded or AuditAction.Logout => Color.Default,
+        _ => Color.Primary
+    };
+}

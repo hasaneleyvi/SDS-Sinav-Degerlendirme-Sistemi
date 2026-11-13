@@ -133,6 +133,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - 12-11-2026: Görev 21-A (4b92305): Fakülte/Bölüm yapısı (Faculty, Department; Course.DepartmentId zorunlu, User.DepartmentId Admin için boş), /yonetim/bolumler (bölüm ekle/düzenle, başkan ata), bölüm bazlı yetkiler, dönem/optik/notlandırma düzenleme Dekanlığa taşındı, Kullanıcılar'a Bölüm sütunu + filtre. Migration: AddFacultiesAndDepartments (mevcut veriler BM'ye).
 - Görev 21-B (195bc60): Yardımcı öğretim elemanı (CourseInstructor.Role: Sorumlu/Yardimci; Yardımcı Ekle/Kaldır), rastgele geçici şifre (TemporaryPasswordGenerator, bir kez gösterim + Kopyala), AccountSettings / Hesap:VarsayilanSifre kaldırıldı, Demo:Sifre sadece Development. Migration: AddCourseInstructorRole.
 - Görev 21-C (17f6641): Dönemler'de Ders Sayısı başkan için bölüm bazlı; geçici şifre e-postası (IEmailService: Development'ta App_Data/GidenEpostalar'a .eml, SMTP sadece Production + "Eposta" ayarı dolu). Test sayısı: 499.
+- 13-11-2026: Görev 22-A: İşlem kaydı (AuditLog, `IAuditService` tek yer; giriş/çıkış, şifre, kullanıcı, bölüm, dönem, ders eğitmeni, yardımcı, notlandırma, optik, sınav oluştur/tamamla/düzenle/sil, OBİS Excel) + hata kaydı (ErrorLog; HTTP: `ErrorLogExceptionHandler` + /Error, Blazor: `SdsErrorBoundary` MainLayout'ta). /yonetim/islem-kayitlari ve /yonetim/hata-kayitlari (sadece Dekanlık). Migration: AddAuditAndErrorLogs.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -146,6 +147,8 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - Gerçek e-posta sadece Production + SMTP ayarı doluyken gider; Development'ta asla (demo adresleri gerçek alan adında).
 - Örnek dosyada doğru kitapçık eşleştirmesi: B = A + 3 (A23→1, A24→2, A25→3).
 - Kullanıcılar silinmez, pasifleştirilir; dönemler ve bölümler silinmez.
+- İşlem kaydı tek yerden yazılır: `IAuditService.LogAsync` (servislerde, işlem başarıyla kaydedildikten SONRA). Şifre, geçici şifre ve hash ASLA kayda yazılmaz. Kayıtlar silinmez/değiştirilmez; kullanıcı adı kayıt anında kopyalanır. İşlem ve hata kayıtlarını sadece Dekanlık görür (sayfada `[Authorize(Roles=Admin)]` + serviste `AuditService.CanView`).
+- Hata kaydı kendi veritabanı bağlantısıyla yazılır (`ErrorLogService`, singleton) ve asla exception fırlatmaz; kullanıcı sadece genel Türkçe mesajı görür.
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Kalan görevler (bu sırayla)

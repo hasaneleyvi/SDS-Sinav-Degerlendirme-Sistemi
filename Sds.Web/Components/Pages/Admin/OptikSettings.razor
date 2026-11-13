@@ -214,6 +214,7 @@ else
     ];
 
     private UserRole _role;
+    private int _userId;
     // Kaydetme sadece Dekanlık (sunucuda da kontrol edilir); bölüm başkanı görüntüler ve önizler
     private bool _canEdit;
     private OptikSettingsForm? _form;
@@ -229,6 +230,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _role = (await AuthState).User.GetRole();
+        _userId = (await AuthState).User.GetUserId();
         _canEdit = OptikSettingsService.CanManage(_role);
         _form = await Settings.GetAsync(_role);
         _loading = false;
@@ -281,7 +283,7 @@ else
             return;
 
         _busy = true;
-        var result = await Settings.SaveAsync(_form, _role);
+        var result = await Settings.SaveAsync(_form, _role, _userId);
         _busy = false;
 
         if (result.Ok)

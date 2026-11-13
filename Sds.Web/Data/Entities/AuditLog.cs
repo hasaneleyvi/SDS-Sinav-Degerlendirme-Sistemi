@@ -1,0 +1,62 @@
+namespace Sds.Web.Data.Entities;
+
+/// <summary>
+/// Denetim kaydına yazılan işlem türleri (Yönerge Bölüm 6). Veritabanında adıyla (string) saklanır,
+/// böylece yeni tür eklemek migration gerektirmez. Türkçe adları <c>AuditLabels.ActionName</c> verir.
+/// </summary>
+public enum AuditAction
+{
+    LoginSucceeded,
+    LoginFailed,
+    Logout,
+    PasswordChanged,
+    PasswordReset,
+    PasswordRequestApproved,
+    PasswordRequestRejected,
+    UserCreated,
+    UserUpdated,
+    UserDeactivated,
+    UserActivated,
+    UserRoleChanged,
+    DepartmentCreated,
+    DepartmentUpdated,
+    DepartmentHeadAssigned,
+    CourseInstructorAssigned,
+    CourseInstructorRemoved,
+    AssistantAssigned,
+    AssistantRemoved,
+    TermCreated,
+    TermActivated,
+    CoursesTransferred,
+    GradingRuleChanged,
+    OptikSettingsChanged,
+    ExamCreated,
+    ExamCompleted,
+    ExamEdited,
+    ExamDeleted,
+    ObisExcelDownloaded
+}
+
+/// <summary>
+/// İşlem (denetim) kaydı: kim, ne zaman, ne yaptı. Kayıtlar silinmez ve değiştirilmez.
+/// Şifre, geçici şifre veya hash ASLA yazılmaz.
+/// </summary>
+public class AuditLog
+{
+    public int Id { get; set; }
+    /// <summary>İşlem zamanı (UTC); ekranda yerel saate çevrilir.</summary>
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>İşlemi yapan kullanıcı. Başarısız girişte (kullanıcı bilinmiyorsa) null.</summary>
+    public int? UserId { get; set; }
+    /// <summary>İşlem anındaki ad (kopyalanır: kullanıcının adı sonradan değişse de kayıt aynı kalır).</summary>
+    public string UserName { get; set; } = string.Empty;
+    public AuditAction Action { get; set; }
+    /// <summary>İşlemin hedefi, örn. "Kullanici", "Sinav" (<c>AuditTargets</c>).</summary>
+    public string? TargetType { get; set; }
+    public int? TargetId { get; set; }
+    /// <summary>İşlemin ilgili olduğu bölüm (filtre için). Fakülte geneli işlemlerde null.</summary>
+    public int? DepartmentId { get; set; }
+    /// <summary>Okunur Türkçe açıklama, örn. "Kullanıcı eklendi: Dr. Elif Karataş (ekaratas@selcuk.edu.tr)".</summary>
+    public string Description { get; set; } = string.Empty;
+    public string? IpAddress { get; set; }
+}

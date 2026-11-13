@@ -1,0 +1,229 @@
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+/// <summary>
+/// İsteği yapan istemcinin IP adresi (her kullanıcı oturumu için ayrı; scoped).
+/// Normal HTTP isteğinde (giriş, çıkış, Excel) HttpContext'ten, Blazor ekranlarında Routes bileşeninden doldurulur.
+/// </summary>
+public class ClientInfo
+{
+    public string? IpAddress { get; set; }
+}
+
+/// <summary>İşlem kaydındaki hedef türleri (AuditLog.TargetType).</summary>
+public static class AuditTargets
+{
+    public const string User = "Kullanici";
+    public const string Department = "Bolum";
+    public const string Course = "Ders";
+    public const string Exam = "Sinav";
+    public const string Term = "Donem";
+    public const string PasswordRequest = "SifreTalebi";
+    public const string OptikSettings = "OptikAyar";
+    public const string GradingRule = "NotlandirmaKurali";
+}
+
+/// <summary>İşlem türlerinin ekranda görünen Türkçe adları.</summary>
+public static class AuditLabels
+{
+    public static string ActionName(AuditAction action) => action switch
+    {
+        AuditAction.LoginSucceeded => "Giriş",
+        AuditAction.LoginFailed => "Başarısız giriş",
+        AuditAction.Logout => "Çıkış",
+        AuditAction.PasswordChanged => "Şifre değiştirme",
+        AuditAction.PasswordReset => "Şifre sıfırlama",
+        AuditAction.PasswordRequestApproved => "Şifre talebi onayı",
+        AuditAction.PasswordRequestRejected => "Şifre talebi reddi",
+        AuditAction.UserCreated => "Kullanıcı ekleme",
+        AuditAction.UserUpdated => "Kullanıcı düzenleme",
+        AuditAction.UserDeactivated => "Kullanıcı pasifleştirme",
+        AuditAction.UserActivated => "Kullanıcı aktifleştirme",
+        AuditAction.UserRoleChanged => "Rol değişikliği",
+        AuditAction.DepartmentCreated => "Bölüm ekleme",
+        AuditAction.DepartmentUpdated => "Bölüm düzenleme",
+        AuditAction.DepartmentHeadAssigned => "Bölüm başkanı atama",
+        AuditAction.CourseInstructorAssigned => "Derse eğitmen atama",
+        AuditAction.CourseInstructorRemoved => "Dersten eğitmen kaldırma",
+        AuditAction.AssistantAssigned => "Yardımcı atama",
+        AuditAction.AssistantRemoved => "Yardımcı kaldırma",
+        AuditAction.TermCreated => "Dönem ekleme",
+        AuditAction.TermActivated => "Dönemi aktif yapma",
+        AuditAction.CoursesTransferred => "Dersleri aktarma",
+        AuditAction.GradingRuleChanged => "Notlandırma kuralı değişikliği",
+        AuditAction.OptikSettingsChanged => "Optik ayar değişikliği",
+        AuditAction.ExamCreated => "Sınav oluşturma",
+        AuditAction.ExamCompleted => "Sınav tamamlama",
+        AuditAction.ExamEdited => "Sınav düzenleme",
+        AuditAction.ExamDeleted => "Sınav silme",
+        AuditAction.ObisExcelDownloaded => "OBİS Excel indirme",
+        _ => action.ToString()
+    };
+
+    /// <summary>Filtre listesi için tüm işlem türleri (Türkçe ada göre sıralı).</summary>
+    public static IReadOnlyList<AuditAction> AllActions { get; } =
+        Enum.GetValues<AuditAction>().OrderBy(ActionName, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), false)).ToList();
+}
+
+/// <summary>İşlem Kayıtları filtresi. Tarihler yerel gün olarak verilir (bitiş günü dahil).</summary>
+public record AuditLogFilter(
+    DateTime? From = null, DateTime? To = null, int? UserId = null, AuditAction? Action = null, int? DepartmentId = null,
+    int Page = 0, int PageSize = 25);
+
+public record AuditLogRow(
+    int Id, DateTime CreatedAt, int? UserId, string UserName, AuditAction Action, string Description,
+    int? DepartmentId, string? DepartmentName, string? IpAddress);
+
+public class AuditLogPage
+{
+    public List<AuditLogRow> Rows { get; init; } = [];
+    public int TotalCount { get; init; }
+}
+
+public record AuditUserOption(int Id, string FullName);
+
+/// <summary>
+/// İşlem (denetim) kaydı — TEK yer (Yönerge Bölüm 2 ve 6: Dekanlık işlem kayıtlarını izler; kritik işlemler,
+/// not değişiklikleri ve yardımcı atamaları kayda yazılır). Kayıtlar sadece eklenir; silinmez, değiştirilmez.
+/// ŞİFRE, geçici şifre veya hash ASLA açıklamaya yazılmaz.
+/// </summary>
+public interface IAuditService
+{
+    /// <summary>
+    /// Kayıt ekler. userName verilmezse kullanıcının o anki adı veritabanından kopyalanır.
+    /// Kayıt yazılamazsa asıl işlem bozulmasın diye hata yutulur (log'a uyarı yazılır).
+    /// </summary>
+    Task LogAsync(AuditAction action, int? userId, string description,
+        string? targetType = null, int? targetId = null, int? departmentId = null, string? userName = null);
+
+    /// <summary>"3301767 Bulut Bilişim (2026-2027 Güz)" ve dersin bölümü. Ders yoksa ("#5", null).</summary>
+    Task<(string Label, int? DepartmentId)> DescribeCourseAsync(int courseId);
+
+    /// <summary>"3301767 Bulut Bilişim (2026-2027 Güz) · Vize" ve dersin bölümü.</summary>
+    Task<(string Label, int? DepartmentId)> DescribeExamAsync(int examId);
+
+    /// <summary>Kayıtları filtreler (yeni kayıt en üstte). Sadece Dekanlık (Admin); diğer rollere null.</summary>
+    Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role);
+
+    /// <summary>Filtredeki kullanıcı listesi. Sadece Dekanlık; diğer rollere null.</summary>
+    Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role);
+}
+
+public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpContextAccessor? http = null,
+    ILogger<AuditService>? logger = null) : IAuditService
+{
+    public const int MaxDescriptionLength = 2000;
+
+    /// <summary>İşlem ve hata kayıtlarını sadece Dekanlık görür.</summary>
+    public static bool CanView(UserRole role) => role == UserRole.Admin;
+
+    public async Task LogAsync(AuditAction action, int? userId, string description,
+        string? targetType = null, int? targetId = null, int? departmentId = null, string? userName = null)
+    {
+        var entry = new AuditLog
+        {
+            CreatedAt = DateTime.UtcNow,
+            UserId = userId,
+            Action = action,
+            TargetType = targetType,
+            TargetId = targetId,
+            DepartmentId = departmentId,
+            Description = Truncate(description, MaxDescriptionLength) ?? string.Empty,
+            IpAddress = Truncate(client?.IpAddress ?? http?.HttpContext?.Connection.RemoteIpAddress?.ToString(), 64)
+        };
+        try
+        {
+            entry.UserName = Truncate(userName ?? (userId is int id
+                ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.FullName).FirstOrDefaultAsync()
+                : null) ?? string.Empty, 200)!;
+            db.AuditLogs.Add(entry);
+            await db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            // Asıl işlem zaten kaydedildi; kayıt yazılamadı diye kullanıcıya hata gösterilmez
+            db.Entry(entry).State = EntityState.Detached;
+            logger?.LogWarning(ex, "İşlem kaydı yazılamadı: {Action}", action);
+        }
+    }
+
+    public async Task<(string Label, int? DepartmentId)> DescribeCourseAsync(int courseId)
+    {
+        var course = await db.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId)
+            .Select(c => new { c.Code, c.Name, c.DepartmentId, c.AcademicTerm.Year, c.AcademicTerm.Semester })
+            .FirstOrDefaultAsync();
+        return course is null
+            ? ($"#{courseId}", null)
+            : ($"{course.Code} {course.Name} ({TermLabels.Format(course.Year, course.Semester)})", course.DepartmentId);
+    }
+
+    public async Task<(string Label, int? DepartmentId)> DescribeExamAsync(int examId)
+    {
+        var exam = await db.Exams.AsNoTracking()
+            .Where(e => e.Id == examId)
+            .Select(e => new { e.CourseId, e.ExamType })
+            .FirstOrDefaultAsync();
+        if (exam is null)
+            return ($"Sınav #{examId}", null);
+        var (course, department) = await DescribeCourseAsync(exam.CourseId);
+        return ($"{course} · {ExamLabels.ExamTypeName(exam.ExamType)}", department);
+    }
+
+    public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role)
+    {
+        if (!CanView(role))
+            return null;
+
+        var query = db.AuditLogs.AsNoTracking();
+        if (filter.From is DateTime from)
+            query = query.Where(a => a.CreatedAt >= LocalDayStartUtc(from));
+        if (filter.To is DateTime to)
+        {
+            var end = LocalDayStartUtc(to.AddDays(1));
+            query = query.Where(a => a.CreatedAt < end);
+        }
+        if (filter.UserId is int userId)
+            query = query.Where(a => a.UserId == userId);
+        if (filter.Action is AuditAction action)
+            query = query.Where(a => a.Action == action);
+        if (filter.DepartmentId is int departmentId)
+            query = query.Where(a => a.DepartmentId == departmentId);
+
+        var total = await query.CountAsync();
+        var pageSize = Math.Clamp(filter.PageSize, 1, 200);
+        var logs = await query
+            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Skip(Math.Max(filter.Page, 0) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        var departments = await db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name);
+
+        return new AuditLogPage
+        {
+            TotalCount = total,
+            Rows = logs.Select(a => new AuditLogRow(a.Id, a.CreatedAt, a.UserId, a.UserName, a.Action, a.Description,
+                a.DepartmentId, a.DepartmentId is int d ? departments.GetValueOrDefault(d) : null, a.IpAddress)).ToList()
+        };
+    }
+
+    public async Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role)
+    {
+        if (!CanView(role))
+            return null;
+        return await db.Users.AsNoTracking()
+            .OrderBy(u => u.FullName)
+            .Select(u => new AuditUserOption(u.Id, u.FullName))
+            .ToListAsync();
+    }
+
+    // Filtredeki gün yerel saattir (Türkiye); kayıtlar UTC saklanır
+    private static DateTime LocalDayStartUtc(DateTime day) =>
+        DateTime.SpecifyKind(day.Date, DateTimeKind.Local).ToUniversalTime();
+
+    private static string? Truncate(string? value, int max) =>
+        value is null || value.Length <= max ? value : value[..max];
+}

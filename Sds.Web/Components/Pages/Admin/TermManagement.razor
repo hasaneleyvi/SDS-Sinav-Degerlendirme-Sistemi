@@ -250,7 +250,7 @@ else
     private async Task AddTermAsync()
     {
         _busy = true;
-        var result = await Terms.AddTermAsync(_newYear ?? string.Empty, _newSemester, _role);
+        var result = await Terms.AddTermAsync(_newYear ?? string.Empty, _newSemester, _role, _userId);
         _busy = false;
         if (result.Ok)
         {
@@ -273,7 +273,7 @@ else
         if (confirmed != true) return;
 
         _busy = true;
-        var result = await Terms.SetActiveAsync(term.Id, _role);
+        var result = await Terms.SetActiveAsync(term.Id, _role, _userId);
         _busy = false;
         if (result.Ok)
             Snackbar.Add($"{term.Name} aktif dönem yapıldı.", Severity.Success);

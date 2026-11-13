@@ -58,7 +58,7 @@ public interface IOptikSettingsService
 
     OptikSettingsForm GetDefaults();
 
-    Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role);
+    Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null);
 
     /// <summary>Kaydetmeden, verilen ayarla dosyanın ilk satırlarını ayrıştırır.</summary>
     OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role);

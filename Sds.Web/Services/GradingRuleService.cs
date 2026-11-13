@@ -51,8 +51,11 @@ public class GradingRuleSaveResult
 /// Kapalı dönemin kuralı değiştirilemez; böylece geçmiş dönemlerin harf notları sonradan değişmez.
 /// Hesaplama kuralları <see cref="GradeRules"/> içindedir.
 /// </summary>
-public class GradingRuleService(AppDbContext db)
+public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     /// <summary>Sayfayı görüntüleme: Dekanlık ve bölüm başkanı.</summary>
     public static bool CanViewRules(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
 
@@ -100,7 +103,7 @@ public class GradingRuleService(AppDbContext db)
     /// <summary>
     /// Kuralı kaydeder. Sırayla: yetki (Dekanlık) → dönem var mı → dönem aktif mi → doğrulama.
     /// </summary>
-    public async Task<GradingRuleSaveResult> SaveRuleAsync(int termId, GradingRuleData data, UserRole role)
+    public async Task<GradingRuleSaveResult> SaveRuleAsync(int termId, GradingRuleData data, UserRole role, int? actorUserId = null)
     {
         if (!CanManageRules(role))
             return new GradingRuleSaveResult { Status = GradingRuleStatus.Forbidden };
@@ -123,6 +126,9 @@ public class GradingRuleService(AppDbContext db)
         }
         Apply(rule, data);
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.GradingRuleChanged, actorUserId,
+            $"Notlandırma kuralı kaydedildi ({TermLabels.Format(term.Year, term.Semester)}): Vize %{data.MidtermPercent}, Final %{data.FinalPercent}.",
+            AuditTargets.GradingRule, rule.Id);
         return new GradingRuleSaveResult { Status = GradingRuleStatus.Ok };
     }
 

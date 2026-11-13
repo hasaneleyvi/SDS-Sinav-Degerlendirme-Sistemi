@@ -9,8 +9,11 @@ namespace Sds.Web.Services;
 /// Görüntüleme ve önizleme: Dekanlık ve bölüm başkanı. Kaydetme: sadece Dekanlık (Admin).
 /// Yetki her işlemde sunucuda kontrol edilir.
 /// </summary>
-public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHostEnvironment environment) : IOptikSettingsService
+public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHostEnvironment environment, IAuditService? audit = null) : IOptikSettingsService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     public const int MaxColumn = 1000;
     public const int PreviewRowCount = 8;
     public const string SampleFileName = "optik-ornek.txt";
@@ -45,7 +48,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         AnswersStart = 42, QuestionCount = 25
     };
 
-    public async Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role)
+    public async Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null)
     {
         if (!CanManage(role))
             return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
@@ -74,6 +77,9 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
             setting.BookletInFirstChar = values.BookletInFirstChar;
         }
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.OptikSettingsChanged, actorUserId,
+            $"Optik form ayarları kaydedildi: öğrenci no {values.StudentNoStart}/{values.StudentNoLength}, ad {values.NameStart}/{values.NameLength}, cevaplar {values.AnswersStart}/{values.AnswersLength} (başlangıç/uzunluk).",
+            AuditTargets.OptikSettings, setting?.Id ?? values.Id);
         return new OptikSettingsResult { Status = OptikSettingsStatus.Ok };
     }
 

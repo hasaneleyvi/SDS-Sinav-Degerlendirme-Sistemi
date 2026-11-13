@@ -44,8 +44,11 @@ public class CourseTransferResult : TermActionResult
 /// bölümünün derslerini aktarır); dönem ekleme ve "Aktif Yap" sadece Dekanlığındır (Admin).
 /// Dönem silinmez (geçmiş veriler korunur). Aynı anda tek aktif dönem vardır; aktif olmayan dönemler salt okunurdur.
 /// </summary>
-public partial class TermService(AppDbContext db)
+public partial class TermService(AppDbContext db, IAuditService? audit = null)
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     /// <summary>Dönem listesi ve ders aktarımı.</summary>
     public static bool CanManageTerms(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
 
@@ -88,7 +91,7 @@ public partial class TermService(AppDbContext db)
     }
 
     /// <summary>Yeni dönem (aktif değil); aktif dönemin notlandırma kuralları kopyalanır. Öğretim yılı "2026-2027" biçiminde, ardışık iki yıl olmalı.</summary>
-    public async Task<TermActionResult> AddTermAsync(string year, Semester semester, UserRole role)
+    public async Task<TermActionResult> AddTermAsync(string year, Semester semester, UserRole role, int? actorUserId = null)
     {
         if (!CanEditTerms(role))
             return new TermActionResult { Status = TermActionStatus.Forbidden };
@@ -113,11 +116,13 @@ public partial class TermService(AppDbContext db)
         {
             return Invalid($"{TermLabels.Format(year, semester)} dönemi zaten kayıtlı.");
         }
+        await _audit.LogAsync(AuditAction.TermCreated, actorUserId, $"Dönem eklendi: {TermLabels.Format(year, semester)}.",
+            AuditTargets.Term, term.Id);
         return new TermActionResult { Status = TermActionStatus.Ok, TermId = term.Id };
     }
 
     /// <summary>Dönemi aktif yapar; diğer tüm dönemler aynı işlemde pasif olur (tek aktif dönem).</summary>
-    public async Task<TermActionResult> SetActiveAsync(int termId, UserRole role)
+    public async Task<TermActionResult> SetActiveAsync(int termId, UserRole role, int? actorUserId = null)
     {
         if (!CanEditTerms(role))
             return new TermActionResult { Status = TermActionStatus.Forbidden };
@@ -129,6 +134,9 @@ public partial class TermService(AppDbContext db)
         foreach (var term in terms)
             term.IsActive = term.Id == termId;
         await db.SaveChangesAsync();
+        var active = terms.First(t => t.Id == termId);
+        await _audit.LogAsync(AuditAction.TermActivated, actorUserId,
+            $"Aktif dönem: {TermLabels.Format(active.Year, active.Semester)}.", AuditTargets.Term, termId);
         return new TermActionResult { Status = TermActionStatus.Ok, TermId = termId };
     }
 
@@ -208,6 +216,12 @@ public partial class TermService(AppDbContext db)
 
         // Tek SaveChanges: dersler, eğitmenler ve çıktılar ya hep birlikte kaydedilir ya hiç
         await db.SaveChangesAsync();
+
+        var termNames = (await db.AcademicTerms.AsNoTracking().Where(t => termIds.Contains(t.Id)).ToListAsync())
+            .ToDictionary(t => t.Id, t => TermLabels.Format(t.Year, t.Semester));
+        await _audit.LogAsync(AuditAction.CoursesTransferred, actorUserId,
+            $"Dersler aktarıldı: {termNames[sourceTermId]} → {termNames[targetTermId]}; {copied.Count} ders kopyalandı, {skipped.Count} ders atlandı.",
+            AuditTargets.Term, targetTermId, headDepartment);
         return new CourseTransferResult { Status = TermActionStatus.Ok, TermId = targetTermId, Copied = copied, Skipped = skipped };
     }
 

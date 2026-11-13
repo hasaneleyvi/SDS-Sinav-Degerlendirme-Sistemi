@@ -4,8 +4,11 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class ExamService(AppDbContext db, CourseService courseService) : IExamService
+public class ExamService(AppDbContext db, CourseService courseService, IAuditService? audit = null) : IExamService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     // Dersin sınavları; ders yetkisi yoksa boş liste döner
     public async Task<List<ExamInfo>> GetExamsAsync(int courseId, int userId, UserRole role)
     {
@@ -47,6 +50,9 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
             return new CreateExamResult(CreateExamStatus.AlreadyExists, null);
         }
 
+        var (label, department) = await _audit.DescribeExamAsync(exam.Id);
+        await _audit.LogAsync(AuditAction.ExamCreated, userId, $"Sınav oluşturuldu: {label} ({ExamLabels.FormatName(format)}).",
+            AuditTargets.Exam, exam.Id, department);
         return new CreateExamResult(CreateExamStatus.Created, ToInfo(exam));
     }
 
@@ -100,6 +106,9 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         if (user is null || !AuthService.IsPasswordCorrect(user, password))
             return DeleteExamStatus.WrongPassword;
 
+        // Açıklama silmeden önce alınır (sonra sınav yok); işlem kaydı silinmez
+        var (label, department) = await _audit.DescribeExamAsync(examId);
+
         // 3) Bağlı kayıtlar tek işlemde silinir (hepsi ya da hiçbiri). LearningOutcome ders seviyesinde
         //    olduğu için kalır; sadece bu sınavın OutcomeQuestion ilişkileri silinir.
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -115,6 +124,8 @@ public class ExamService(AppDbContext db, CourseService courseService) : IExamSe
         await db.ClassListEntries.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.Exams.Where(x => x.Id == examId).ExecuteDeleteAsync();
         await tx.CommitAsync();
+        await _audit.LogAsync(AuditAction.ExamDeleted, userId, $"Sınav silindi (şifre doğrulandı): {label}.",
+            AuditTargets.Exam, examId, department);
         return DeleteExamStatus.Deleted;
     }
 

@@ -78,8 +78,11 @@ public record TermOption(int Id, string Name, bool IsActive);
 
 public record InstructorOption(int Id, string FullName);
 
-public class CourseService(AppDbContext db)
+public class CourseService(AppDbContext db, IAuditService? audit = null)
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     // Dekan (Admin) ders ekleyemez; öğretim üyesi ve bölüm başkanı ekleyebilir
     public static bool CanAddCourse(UserRole role) => role is UserRole.OgretimUyesi or UserRole.BolumBaskani;
 
@@ -383,6 +386,10 @@ public class CourseService(AppDbContext db)
         if (validCount != added.Count)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Seçilen eğitmenlerden biri dersin bölümünde aktif bir öğretim elemanı değil.");
 
+        // İşlem kaydı için: çıkan sorumlular, yeni eklenenler ve sorumluya yükseltilen yardımcılar
+        var removed = course.CourseInstructors.Where(ci => ci.Role == InstructorRole.Sorumlu && !ids.Contains(ci.UserId)).Select(ci => ci.UserId).ToList();
+        var promoted = course.CourseInstructors.Where(ci => ci.Role == InstructorRole.Yardimci && ids.Contains(ci.UserId)).Select(ci => ci.UserId).ToList();
+
         // Listede olmayan sorumlular çıkar; yardımcılar kalır (listede seçildiyse sorumlu olur)
         course.CourseInstructors.RemoveAll(ci => ci.Role == InstructorRole.Sorumlu && !ids.Contains(ci.UserId));
         foreach (var assistant in course.CourseInstructors.Where(ci => ci.Role == InstructorRole.Yardimci && ids.Contains(ci.UserId)))
@@ -390,6 +397,21 @@ public class CourseService(AppDbContext db)
         foreach (var id in added)
             course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = id, Role = InstructorRole.Sorumlu });
         await db.SaveChangesAsync();
+
+        var changedIds = removed.Concat(added).Concat(promoted).ToList();
+        if (changedIds.Count > 0)
+        {
+            var names = await db.Users.AsNoTracking().Where(u => changedIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
+            var (label, department) = await _audit.DescribeCourseAsync(courseId);
+            foreach (var id in added.Concat(promoted))
+                await _audit.LogAsync(AuditAction.CourseInstructorAssigned, actorUserId,
+                    $"Sorumlu öğretim elemanı atandı: {names.GetValueOrDefault(id)} → {label}" + (promoted.Contains(id) ? " (yardımcıyken sorumlu yapıldı)." : "."),
+                    AuditTargets.Course, courseId, department);
+            foreach (var id in removed)
+                await _audit.LogAsync(AuditAction.CourseInstructorRemoved, actorUserId,
+                    $"Sorumlu öğretim elemanı kaldırıldı: {names.GetValueOrDefault(id)} ← {label}.",
+                    AuditTargets.Course, courseId, department);
+        }
         return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
     }
 
@@ -461,6 +483,7 @@ public class CourseService(AppDbContext db)
 
         course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = assistantUserId, Role = InstructorRole.Yardimci });
         await db.SaveChangesAsync();
+        await LogAssistantAsync(AuditAction.AssistantAssigned, courseId, assistantUserId, actorUserId);
         return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
     }
 
@@ -477,6 +500,18 @@ public class CourseService(AppDbContext db)
 
         course.CourseInstructors.Remove(link);
         await db.SaveChangesAsync();
+        await LogAssistantAsync(AuditAction.AssistantRemoved, courseId, assistantUserId, actorUserId);
         return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
+    }
+
+    // Yönerge Bölüm 6: yardımcı atamaları denetim kaydına yazılır
+    private async Task LogAssistantAsync(AuditAction action, int courseId, int assistantUserId, int actorUserId)
+    {
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == assistantUserId).Select(u => u.FullName).FirstOrDefaultAsync();
+        var (label, department) = await _audit.DescribeCourseAsync(courseId);
+        var text = action == AuditAction.AssistantAssigned
+            ? $"Yardımcı öğretim elemanı atandı: {name} → {label}."
+            : $"Yardımcı öğretim elemanının yetkisi kaldırıldı: {name} ← {label}.";
+        await _audit.LogAsync(action, actorUserId, text, AuditTargets.Course, courseId, department);
     }
 }

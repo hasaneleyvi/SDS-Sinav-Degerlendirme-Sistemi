@@ -8,3 +8,18 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
+
+@code {
+    /// <summary>İstemcinin IP adresi (App.razor'dan; işlem kaydına yazılır).</summary>
+    [Parameter]
+    public string? ClientIp { get; set; }
+
+    [Inject]
+    private ClientInfo Client { get; set; } = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(ClientIp))
+            Client.IpAddress = ClientIp;
+    }
+}

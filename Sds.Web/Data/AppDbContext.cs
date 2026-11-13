@@ -28,6 +28,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<LetterGradeThreshold> LetterGradeThresholds => Set<LetterGradeThreshold>();
     public DbSet<Faculty> Faculties => Set<Faculty>();
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -198,6 +200,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.GradingRuleId, x.Letter }).IsUnique();
             e.Property(x => x.Letter).HasMaxLength(2);
             e.HasOne(x => x.GradingRule).WithMany(r => r.Letters).HasForeignKey(x => x.GradingRuleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // İşlem kaydı: kullanıcıya/bölüme yabancı anahtar YOK (kayıt, hedef değişse de olduğu gibi kalır);
+        // filtrelenen sütunlarda indeks var
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.Property(x => x.Action).HasConversion<string>().HasMaxLength(50);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.TargetType).HasMaxLength(50);
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.Action);
+            e.HasIndex(x => x.DepartmentId);
+        });
+
+        modelBuilder.Entity<ErrorLog>(e =>
+        {
+            e.Property(x => x.Path).HasMaxLength(500);
+            e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.Level).HasMaxLength(20);
+            e.HasIndex(x => x.CreatedAt);
         });
 
         // Talep eden ve işlemi yapan aynı tablodaki iki ayrı kullanıcıdır

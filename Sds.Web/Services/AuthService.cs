@@ -6,8 +6,11 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 // SDS'nin kendi veritabanındaki kullanıcılarla giriş (PasswordHasher, ASP.NET Identity yok)
-public class AuthService(AppDbContext db) : IAuthService
+public class AuthService(AppDbContext db, IAuditService? audit = null) : IAuthService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     private const string InvalidCredentialsMessage = "E-posta adresi veya şifre hatalı.";
     public const string InactiveAccountMessage = "Hesabınız pasif. Bölüm başkanı ile iletişime geçin.";
 
@@ -30,15 +33,28 @@ public class AuthService(AppDbContext db) : IAuthService
         var normalizedEmail = email.Trim().ToLowerInvariant();
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
         if (user is null)
+        {
+            // Kayıtlı olmayan e-posta: kullanıcı yok, ad yerine girilen e-posta yazılır (şifre ASLA yazılmaz)
+            var shown = normalizedEmail.Length > 100 ? normalizedEmail[..100] : normalizedEmail;
+            await _audit.LogAsync(AuditAction.LoginFailed, null, $"Başarısız giriş: kayıtlı olmayan e-posta ({shown}).", userName: shown);
             return AuthResult.Fail(InvalidCredentialsMessage);
+        }
 
         var verification = VerifyPassword(user, password);
         if (verification == PasswordVerificationResult.Failed)
+        {
+            await _audit.LogAsync(AuditAction.LoginFailed, user.Id, $"Başarısız giriş: hatalı şifre ({user.Email}).",
+                AuditTargets.User, user.Id, user.DepartmentId);
             return AuthResult.Fail(InvalidCredentialsMessage);
+        }
 
         // Pasif bilgisi sadece şifre doğruysa gösterilir (hesabın varlığı dışarı sızmasın)
         if (!user.IsActive)
+        {
+            await _audit.LogAsync(AuditAction.LoginFailed, user.Id, $"Başarısız giriş: pasif hesap ({user.Email}).",
+                AuditTargets.User, user.Id, user.DepartmentId);
             return AuthResult.Fail(InactiveAccountMessage);
+        }
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
         {
@@ -46,6 +62,8 @@ public class AuthService(AppDbContext db) : IAuthService
             await db.SaveChangesAsync();
         }
 
+        await _audit.LogAsync(AuditAction.LoginSucceeded, user.Id, $"Giriş yapıldı ({user.Email}).",
+            AuditTargets.User, user.Id, user.DepartmentId);
         return AuthResult.Success(ToAuthenticatedUser(user));
     }
 
@@ -63,8 +81,12 @@ public class AuthService(AppDbContext db) : IAuthService
             return ChangePasswordResult.Fail(errors);
 
         user.PasswordHash = _hasher.HashPassword(user, newPassword);
+        var firstChange = user.MustChangePassword;
         user.MustChangePassword = false;
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.PasswordChanged, user.Id,
+            firstChange ? "Geçici şifre değiştirildi (ilk giriş)." : "Şifre değiştirildi.",
+            AuditTargets.User, user.Id, user.DepartmentId);
 
         return ChangePasswordResult.Success(ToAuthenticatedUser(user));
     }

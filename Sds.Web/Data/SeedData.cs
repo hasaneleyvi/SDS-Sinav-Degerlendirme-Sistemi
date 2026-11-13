@@ -147,6 +147,20 @@ public static class SeedData
         eem.HeadUserId = eemHead.Id;
         await db.SaveChangesAsync();
 
+        // Örnek işlem kayıtları: demo kurulumunda gerçekten yapılanlar (Dekanlık adına). Geçmiş dönem sınavları
+        // aşağıda servisler üzerinden girildiği için "Sınav oluşturma/tamamlama" kayıtları ayrıca kendiliğinden düşer.
+        var audit = provider.GetRequiredService<IAuditService>();
+        foreach (var t in new[] { pastTerm, term })
+            await audit.LogAsync(AuditAction.TermCreated, dean.Id, $"Dönem eklendi: {TermLabels.Format(t.Year, t.Semester)} (demo verisi).", AuditTargets.Term, t.Id);
+        await audit.LogAsync(AuditAction.TermActivated, dean.Id, $"Aktif dönem: {TermLabels.Format(term.Year, term.Semester)} (demo verisi).", AuditTargets.Term, term.Id);
+        foreach (var (department, departmentHead) in new[] { (bm, head), (eem, eemHead) })
+        {
+            await audit.LogAsync(AuditAction.DepartmentCreated, dean.Id, $"Bölüm eklendi: {department.Name} ({department.Code}) (demo verisi).",
+                AuditTargets.Department, department.Id, department.Id);
+            await audit.LogAsync(AuditAction.DepartmentHeadAssigned, dean.Id, $"{department.Name} bölüm başkanı: {departmentHead.FullName} (demo verisi).",
+                AuditTargets.Department, department.Id, department.Id);
+        }
+
         // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık hesabının geçici şifresi bir kez konsola yazılır.
         // Diğer hesapların şifresini Dekanlık "Şifreyi Sıfırla" ile verir.
         if (generatedPasswords.TryGetValue(dean, out var deanPassword))

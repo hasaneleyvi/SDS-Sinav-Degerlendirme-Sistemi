@@ -1,0 +1,85 @@
+@page "/yonetim/hata-kayitlari"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@inject IErrorLogService Errors
+
+@* Sadece Dekanlık. [Authorize] sayfayı korur; servis de rolü ayrıca kontrol eder. *@
+
+<PageTitle>Hata Kayıtları - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Hata Kayıtları</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Uygulamada oluşan beklenmeyen hatalar. Kullanıcı sadece genel bir hata mesajı görür; ayrıntı burada saklanır.
+    Satıra tıklayarak ayrıntıyı (stack trace) açabilirsiniz.
+</MudText>
+
+<MudTable @ref="_table" T="ErrorLogRow" ServerData="LoadAsync" Dense="true" Hover="true" Elevation="0"
+          RowsPerPage="25" OnRowClick="ToggleRow" HorizontalScrollbar="true">
+    <HeaderContent>
+        <MudTh Style="width: 1%;"></MudTh>
+        <MudTh Style="white-space: nowrap;">Zaman</MudTh>
+        <MudTh>Seviye</MudTh>
+        <MudTh>Kullanıcı</MudTh>
+        <MudTh>Adres</MudTh>
+        <MudTh>Mesaj</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd>
+            <MudIcon Icon="@(_open.Contains(context.Id) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+        </MudTd>
+        <MudTd Style="white-space: nowrap;">@context.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</MudTd>
+        <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@context.Level</MudChip></MudTd>
+        <MudTd>@(context.UserName ?? "-")</MudTd>
+        <MudTd><code>@(context.Path ?? "-")</code></MudTd>
+        <MudTd>@context.Message</MudTd>
+    </RowTemplate>
+    <ChildRowContent>
+        @if (_open.Contains(context.Id))
+        {
+            <MudTr>
+                <MudTd colspan="6">
+                    <pre style="white-space: pre-wrap; font-size: 0.75rem; max-height: 24rem; overflow: auto; margin: 0;">@context.Detail</pre>
+                </MudTd>
+            </MudTr>
+        }
+    </ChildRowContent>
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2">@(_forbidden ? "Bu sayfaya erişim yetkiniz yok." : "Hata kaydı yok.")</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" RowsPerPageString="Sayfa başına:"
+                       InfoFormat="{first_item}-{last_item} / {all_items}" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Hata Kayıtları", null, disabled: true)
+    ];
+
+    private MudTable<ErrorLogRow>? _table;
+    private readonly HashSet<int> _open = [];
+    private bool _forbidden;
+
+    private async Task<TableData<ErrorLogRow>> LoadAsync(TableState state, CancellationToken token)
+    {
+        var role = (await AuthState).User.GetRole();
+        var page = await Errors.SearchAsync(state.Page, state.PageSize, role);
+        _forbidden = page is null;
+        return page is null
+            ? new TableData<ErrorLogRow> { Items = [], TotalItems = 0 }
+            : new TableData<ErrorLogRow> { Items = page.Rows, TotalItems = page.TotalCount };
+    }
+
+    private void ToggleRow(TableRowClickEventArgs<ErrorLogRow> args)
+    {
+        if (args.Item is null) return;
+        if (!_open.Remove(args.Item.Id))
+            _open.Add(args.Item.Id);
+    }
+}

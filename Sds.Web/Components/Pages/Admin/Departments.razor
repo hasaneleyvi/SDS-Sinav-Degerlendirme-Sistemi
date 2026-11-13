@@ -132,6 +132,7 @@ else
     private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
 
     private UserRole _role;
+    private int _userId;
     private List<DepartmentRow>? _rows;
     private bool _loading = true;
     private bool _busy;
@@ -150,6 +151,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _role = (await AuthState).User.GetRole();
+        _userId = (await AuthState).User.GetUserId();
         await LoadAsync();
         _loading = false;
     }
@@ -176,8 +178,8 @@ else
     {
         _busy = true;
         var result = _editing is null
-            ? await DepartmentService.AddAsync(_form, _role)
-            : await DepartmentService.UpdateAsync(_editing.Id, _form, _role);
+            ? await DepartmentService.AddAsync(_form, _role, _userId)
+            : await DepartmentService.UpdateAsync(_editing.Id, _form, _role, _userId);
         _busy = false;
         if (!result.Ok)
         {
@@ -203,7 +205,7 @@ else
         if (_headDepartment is null || _selectedHeadId is null)
             return;
         _busy = true;
-        var result = await DepartmentService.SetHeadAsync(_headDepartment.Id, _selectedHeadId.Value, _role);
+        var result = await DepartmentService.SetHeadAsync(_headDepartment.Id, _selectedHeadId.Value, _role, _userId);
         _busy = false;
         if (!result.Ok)
         {

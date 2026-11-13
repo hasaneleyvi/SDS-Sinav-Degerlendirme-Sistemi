@@ -151,6 +151,7 @@ else
     }
 
     private UserRole _role;
+    private int _userId;
     private GradingRulePage? _page;
     private int _midterm;
     private int _final;
@@ -170,6 +171,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _role = (await AuthState).User.GetRole();
+        _userId = (await AuthState).User.GetUserId();
         await LoadAsync(null);
     }
 
@@ -203,7 +205,7 @@ else
         _serverError = null;
         try
         {
-            var result = await Rules.SaveRuleAsync(_page.TermId, FormData, _role);
+            var result = await Rules.SaveRuleAsync(_page.TermId, FormData, _role, _userId);
             if (result.Ok)
             {
                 Snackbar.Add("Notlandırma kuralları kaydedildi.", Severity.Success);

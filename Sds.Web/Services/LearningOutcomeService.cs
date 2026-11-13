@@ -8,8 +8,11 @@ namespace Sds.Web.Services;
 /// Adım 5: kitapçık soru eşleştirme, dersin öğrenme çıktıları, çıktı ↔ soru ilişkisi ve
 /// çıktı başarı oranı. Her işlemde sunucuda ders eğitmeni kontrolü yapılır.
 /// </summary>
-public class LearningOutcomeService(AppDbContext db, IExamService examService, CourseService courseService) : ILearningOutcomeService
+public class LearningOutcomeService(AppDbContext db, IExamService examService, CourseService courseService, IAuditService? audit = null) : ILearningOutcomeService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     public const int MaxTextLength = 500;
     /// <summary>Başarı eşiği: çıktıya bağlı soruların toplam puanının en az %50'si.</summary>
     public const decimal SuccessThreshold = 0.5m;
@@ -258,6 +261,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         db.BookletQuestionMaps.AddRange(items);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await LogEditAsync(examId, exam.Status, userId, "kitapçık soru eşleştirmesi kaydedildi");
         return Success();
     }
 
@@ -413,6 +417,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         }));
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await LogEditAsync(examId, access.Exam!.Status, userId, "öğrenme çıktısı ↔ soru ilişkileri kaydedildi");
         return Success();
     }
 
@@ -429,10 +434,26 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return Fail(ExamFileStatus.Invalid, "Sınav puanları hesaplanmamış.");
 
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        var firstCompletion = exam.Status != ExamStatus.Tamamlandi;
         exam.Status = ExamStatus.Tamamlandi;
         exam.CurrentStep = 5;
         await db.SaveChangesAsync();
+        // Düzenleme modunda tekrar "Tamamla": değişiklikler zaten kendi kayıtlarıyla yazıldı
+        if (firstCompletion)
+        {
+            var (label, department) = await _audit.DescribeExamAsync(examId);
+            await _audit.LogAsync(AuditAction.ExamCompleted, userId, $"Sınav tamamlandı: {label}.", AuditTargets.Exam, examId, department);
+        }
         return Success();
+    }
+
+    // Tamamlanmış sınavda (Sınavı Düzenle) yapılan değişiklik "Sınav düzenleme" olarak kaydedilir; taslakta kayıt yok
+    private async Task LogEditAsync(int examId, ExamStatus status, int userId, string what)
+    {
+        if (status != ExamStatus.Tamamlandi)
+            return;
+        var (label, department) = await _audit.DescribeExamAsync(examId);
+        await _audit.LogAsync(AuditAction.ExamEdited, userId, $"Sınav düzenlendi: {label} — {what}.", AuditTargets.Exam, examId, department);
     }
 
     // ---------- Çıktı başarı oranı ----------

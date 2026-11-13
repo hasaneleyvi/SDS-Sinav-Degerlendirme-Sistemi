@@ -47,8 +47,11 @@ public class DepartmentActionResult
 /// Bölümler (sadece Dekanlık = Admin). Bölümler silinmez. Başkan atanınca kullanıcının rolü Bölüm Başkanı olur,
 /// eski başkan Öğretim Üyesi'ne döner; bir bölümün tek başkanı vardır.
 /// </summary>
-public partial class DepartmentService(AppDbContext db)
+public partial class DepartmentService(AppDbContext db, IAuditService? audit = null)
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     /// <summary>Şimdilik tek fakülte: yeni bölümler bu fakülteye eklenir.</summary>
     public const string DefaultFacultyName = "Teknoloji Fakültesi";
 
@@ -90,7 +93,7 @@ public partial class DepartmentService(AppDbContext db)
             .ToListAsync();
     }
 
-    public async Task<DepartmentActionResult> AddAsync(DepartmentForm form, UserRole role)
+    public async Task<DepartmentActionResult> AddAsync(DepartmentForm form, UserRole role, int? actorUserId = null)
     {
         if (!CanManage(role))
             return Result(DepartmentActionStatus.Forbidden);
@@ -111,10 +114,12 @@ public partial class DepartmentService(AppDbContext db)
         var department = new Department { Name = name, Code = code, Faculty = faculty };
         db.Departments.Add(department);
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.DepartmentCreated, actorUserId, $"Bölüm eklendi: {department.Name} ({department.Code}).",
+            AuditTargets.Department, department.Id, department.Id);
         return new DepartmentActionResult { Status = DepartmentActionStatus.Ok, DepartmentId = department.Id };
     }
 
-    public async Task<DepartmentActionResult> UpdateAsync(int departmentId, DepartmentForm form, UserRole role)
+    public async Task<DepartmentActionResult> UpdateAsync(int departmentId, DepartmentForm form, UserRole role, int? actorUserId = null)
     {
         if (!CanManage(role))
             return Result(DepartmentActionStatus.Forbidden);
@@ -129,9 +134,13 @@ public partial class DepartmentService(AppDbContext db)
         if (errors.Count > 0)
             return Invalid(errors);
 
+        var oldLabel = $"{department.Name} ({department.Code})";
         department.Name = name;
         department.Code = code;
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.DepartmentUpdated, actorUserId,
+            $"Bölüm düzenlendi: {oldLabel} → {department.Name} ({department.Code}).",
+            AuditTargets.Department, department.Id, department.Id);
         return new DepartmentActionResult { Status = DepartmentActionStatus.Ok, DepartmentId = department.Id };
     }
 
@@ -139,7 +148,7 @@ public partial class DepartmentService(AppDbContext db)
     /// Başkan atar/değiştirir (tek SaveChanges: ya hepsi ya hiçbiri). Yeni başkan bölümün aktif bir öğretim elemanı
     /// olmalıdır; rolü Bölüm Başkanı olur. Eski başkanın rolü Öğretim Üyesi'ne döner.
     /// </summary>
-    public async Task<DepartmentActionResult> SetHeadAsync(int departmentId, int userId, UserRole role)
+    public async Task<DepartmentActionResult> SetHeadAsync(int departmentId, int userId, UserRole role, int? actorUserId = null)
     {
         if (!CanManage(role))
             return Result(DepartmentActionStatus.Forbidden);
@@ -156,11 +165,15 @@ public partial class DepartmentService(AppDbContext db)
         if (await db.Departments.AnyAsync(d => d.HeadUserId == userId && d.Id != departmentId))
             return Invalid(["Bu kullanıcı başka bir bölümün başkanı."]);
 
+        var oldHeadName = department.HeadUser?.FullName;
         if (department.HeadUser is { } oldHead)
             oldHead.Role = UserRole.OgretimUyesi;
         department.HeadUserId = user.Id;
         user.Role = UserRole.BolumBaskani;
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.DepartmentHeadAssigned, actorUserId,
+            $"{department.Name} bölüm başkanı: {user.FullName}" + (oldHeadName is null ? "." : $" (önceki: {oldHeadName}, rolü Öğretim Üyesi oldu)."),
+            AuditTargets.Department, department.Id, department.Id);
         return new DepartmentActionResult { Status = DepartmentActionStatus.Ok, DepartmentId = department.Id };
     }
 

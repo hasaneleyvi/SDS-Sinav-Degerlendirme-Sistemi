@@ -6,8 +6,11 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public partial class UserManagementService(AppDbContext db) : IUserManagementService
+public partial class UserManagementService(AppDbContext db, IAuditService? audit = null) : IUserManagementService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     public const string EmailDomain = "@selcuk.edu.tr";
 
     /// <summary>Formdaki unvan seçenekleri (boş = unvansız).</summary>
@@ -127,6 +130,10 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
             // Eşzamanlı iki istekte benzersiz indeks son savunma hattıdır
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = ["Bu e-posta veya sicil no zaten kayıtlı."] };
         }
+        // Geçici şifre kayda YAZILMAZ
+        await _audit.LogAsync(AuditAction.UserCreated, actorUserId,
+            $"Kullanıcı eklendi: {user.FullName} ({user.Email}), rol: {user.Role.ToDisplayName()}.",
+            AuditTargets.User, user.Id, user.DepartmentId);
         return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword, Email = user.Email };
     }
 
@@ -164,6 +171,7 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
 
+        var oldRole = user.Role;
         user.Title = title;
         user.FirstName = first;
         user.LastName = last;
@@ -173,6 +181,13 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
         user.Role = form.Role;
         user.DepartmentId = department;
         await db.SaveChangesAsync();
+
+        await _audit.LogAsync(AuditAction.UserUpdated, actorUserId, $"Kullanıcı düzenlendi: {user.FullName} ({user.Email}).",
+            AuditTargets.User, user.Id, user.DepartmentId);
+        if (oldRole != user.Role)
+            await _audit.LogAsync(AuditAction.UserRoleChanged, actorUserId,
+                $"Rol değişti: {user.FullName}: {oldRole.ToDisplayName()} → {user.Role.ToDisplayName()}.",
+                AuditTargets.User, user.Id, user.DepartmentId);
         return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id };
     }
 
@@ -196,6 +211,9 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
 
         user.IsActive = isActive;
         await db.SaveChangesAsync();
+        await _audit.LogAsync(isActive ? AuditAction.UserActivated : AuditAction.UserDeactivated, actorUserId,
+            $"Kullanıcı {(isActive ? "aktifleştirildi" : "pasifleştirildi")}: {user.FullName} ({user.Email}).",
+            AuditTargets.User, user.Id, user.DepartmentId);
         return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id };
     }
 
@@ -211,6 +229,10 @@ public partial class UserManagementService(AppDbContext db) : IUserManagementSer
         user.PasswordHash = _hasher.HashPassword(user, temporaryPassword);
         user.MustChangePassword = true;
         await db.SaveChangesAsync();
+        // Geçici şifre kayda YAZILMAZ
+        await _audit.LogAsync(AuditAction.PasswordReset, actorUserId,
+            $"Şifre sıfırlandı (rastgele geçici şifre verildi): {user.FullName} ({user.Email}).",
+            AuditTargets.User, user.Id, user.DepartmentId);
         return new UserActionResult { Status = UserActionStatus.Ok, UserId = user.Id, TemporaryPassword = temporaryPassword, Email = user.Email };
     }
 

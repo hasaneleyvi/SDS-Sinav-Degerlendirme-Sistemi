@@ -2,28 +2,27 @@
 @attribute [AllowAnonymous]
 @using System.Diagnostics
 
+@* Yakalanmayan HTTP hatasında gösterilir. Ayrıntı kullanıcıya GÖSTERİLMEZ; ErrorLog'a yazılmıştır (Hata Kayıtları). *@
+
 <PageTitle>Hata - SDS</PageTitle>
 
-<h1 class="text-danger">Hata</h1>
-<h2 class="text-danger">İsteğiniz işlenirken bir hata oluştu.</h2>
-
-@if (ShowRequestId)
-{
-    <p>
-        <strong>İstek No:</strong> <code>@RequestId</code>
-    </p>
-}
-
-<h3>Geliştirme Modu</h3>
-<p>
-    <strong>Development</strong> ortamına geçildiğinde hata hakkında daha ayrıntılı bilgi gösterilir.
-</p>
-<p>
-    <strong>Yayındaki uygulamada Development ortamı açılmamalıdır.</strong>
-    Bu, hata ayrıntılarındaki hassas bilgilerin kullanıcılara görünmesine yol açabilir.
-    Yerel hata ayıklama için <strong>ASPNETCORE_ENVIRONMENT</strong> ortam değişkenini <strong>Development</strong>
-    yapıp uygulamayı yeniden başlatın.
-</p>
+<MudPaper Outlined="true" Class="pa-6 mt-6" Style="max-width: 40rem;">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="mb-3">
+        <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Size="Size.Large" />
+        <MudText Typo="Typo.h5">Beklenmeyen bir hata oluştu</MudText>
+    </MudStack>
+    <MudText Typo="Typo.body1" Class="mb-2">
+        İsteğiniz işlenirken bir sorun oluştu. Hata kaydedildi ve sistem yöneticisi tarafından incelenecek.
+    </MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+        Lütfen sayfayı yenileyin veya ana sayfaya dönün. Sorun devam ederse Dekanlık ile iletişime geçin.
+    </MudText>
+    @if (ShowRequestId)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-4">İstek No: <code>@RequestId</code></MudText>
+    }
+    <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Home">Ana Sayfa</MudButton>
+</MudPaper>
 
 @code{
     [CascadingParameter]

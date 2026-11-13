@@ -16,7 +16,8 @@
 </head>
 
 <body>
-    <Routes @rendermode="PageRenderMode" />
+    @* İstemci IP adresi işlem kaydı için Blazor oturumuna parametreyle taşınır (oturumda HttpContext yoktur) *@
+    <Routes @rendermode="PageRenderMode" ClientIp="@HttpContext.Connection.RemoteIpAddress?.ToString()" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>

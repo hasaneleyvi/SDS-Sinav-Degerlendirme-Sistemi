@@ -10,8 +10,11 @@ namespace Sds.Web.Services;
 /// bölüm başkanının (sadece kendi bölümünün kullanıcıları) işidir. Yetki her işlemde sunucuda kontrol edilir.
 /// Sistem e-posta göndermez: onayda oluşan geçici şifreyi yönetici hocaya iletir.
 /// </summary>
-public class PasswordResetService(AppDbContext db) : IPasswordResetService
+public class PasswordResetService(AppDbContext db, IAuditService? audit = null) : IPasswordResetService
 {
+    // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     private readonly PasswordHasher<User> _hasher = new();
 
     public static bool CanManage(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
@@ -89,6 +92,10 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
         request.User.MustChangePassword = true;
         MarkProcessed(request, PasswordResetStatus.Onaylandi, actorUserId);
         await db.SaveChangesAsync();
+        // Geçici şifre kayda YAZILMAZ
+        await _audit.LogAsync(AuditAction.PasswordRequestApproved, actorUserId,
+            $"Şifre talebi onaylandı (rastgele geçici şifre verildi): {request.User.FullName} ({request.User.Email}).",
+            AuditTargets.PasswordRequest, request.Id, request.User.DepartmentId);
 
         return new PasswordResetActionResult { Status = PasswordResetActionStatus.Ok, TemporaryPassword = temporaryPassword };
     }
@@ -101,6 +108,9 @@ public class PasswordResetService(AppDbContext db) : IPasswordResetService
 
         MarkProcessed(request, PasswordResetStatus.Reddedildi, actorUserId);
         await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.PasswordRequestRejected, actorUserId,
+            $"Şifre talebi reddedildi: {request.User.FullName} ({request.User.Email}).",
+            AuditTargets.PasswordRequest, request.Id, request.User.DepartmentId);
         return new PasswordResetActionResult { Status = PasswordResetActionStatus.Ok };
     }
 
