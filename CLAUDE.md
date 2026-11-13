@@ -41,6 +41,8 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 - Her çalışan adımdan sonra anlamlı Türkçe mesajla commit.
 
 ## Yönerge özeti (12-11-2026, ZORUNLU)
+**Tam metin: [Docs/Yonerge.md](Docs/Yonerge.md)** (içeriği değiştirilmez).
+
 Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve Değerlendirme Sistemi — Yazılım Geliştirme ve Sistem Gereksinimleri Yönergesi"**. Yönergedeki her madde ZORUNLUDUR ve aşağıdaki eski isteklerle çelişirse **yönerge önce gelir**. Ayrıntı gerektiğinde yönerge metninin kendisine bakılır.
 - **Roller:** Dekanlık (fakülte geneli ayarlar, bölümler, dönemler), Bölüm Başkanı (sadece kendi bölümü), Öğretim Elemanı (sadece kendi dersleri), Yardımcı Öğretim Elemanı (ders + dönem bazında, global rol değil).
 - **Bologna aktarımı:** dersler / öğrenme çıktıları Bologna sisteminden aktarılır (şimdilik sahte sağlayıcı); öğrenme çıktıları sürümlenir.
@@ -51,10 +53,24 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 - **Raporlar:** PDF + Excel + Word.
 - **Sürümleme, yedekleme ve geri alma** desteklenir.
 - **Güvenlik:** tahmin edilebilir varsayılan şifre yasak (Görev 21-B ile karşılandı).
-- **9 kabul kriteri** (tam liste yönerge metninde; buraya henüz tamamı yazılmadı). Bilinenler:
-  1. Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümün dersine/kullanıcısına/şifre talebine erişemez (sunucu). ✔ Görev 21-A
-  2. Yardımcı atanınca sınav işlemlerini yapar, yetkisi kaldırılınca erişemez, başka yardımcı atayamaz; kapalı dönemde atama yok. ✔ Görev 21-B
-  3–9. Yönerge metninden eklenecek.
+- **9 kabul kriteri:** aşağıdaki "Kabul Kriterleri" bölümü.
+
+### Kabul Kriterleri (Yönerge Bölüm 8, metin aynen)
+"Teslimde aşağıdakiler gösterilmelidir (testlerde mümkün olduğunca gerçek öğrenci verisi yerine sentetik örnek veri kullanılır):"
+
+Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak).
+
+| # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
+|---|---|---|---|---|
+| 1 | Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümlere erişemez. | ✅ | Sunucuda `CourseService.GetCourseForUserAsync` + `DepartmentScope.HeadedDepartmentAsync`; başka bölümün kullanıcısı/şifre talebi de kapalı. | 21-A |
+| 2 | Yardımcı öğretim elemanı atanabilir ve yetkisi kaldırılabilir. | ✅ | `CourseInstructor.Role` (Sorumlu/Yardimci), Yardımcı Ekle/Kaldır; yardımcı başka yardımcı atayamaz; kapalı dönemde atama yok. Denetim kaydına yazılması (Yönerge 6) eksik → Görev 22. | 21-B (+22) |
+| 3 | Bologna değişiklikleri eski kayıtları bozmaz. | ❌ | Bologna aktarımı yok. `LearningOutcome` ders seviyesinde ve sürümsüz: metni değişince geçmiş sınavların ÖÇ raporu da değişir. | 24 |
+| 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
+| 5 | Yapay zekânın yanlış ayrıştırdığı cevap anahtarı düzeltilebilir. | 🟡 | Cevap anahtarı elle girilip düzenlenebiliyor (`AnswerKeyService`); AI ayrıştırma ve `IAiService` henüz yok. | 26 |
+| 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir. Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
+| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Optik ayarları ve öğrenme çıktıları sürümsüz; not değişiklik geçmişi (eski/yeni/gerekçe) yok. Tüm ekranlar için yansıma: kontrol edilmeli. | 22, 24, 25 |
+| 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ❌ | AI önerisi yok. | 28 |
+| 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | Sadece OBİS notlu Excel (`/sinav/{id}/excel`) var; analiz raporu sadece ekranda. PDF (QuestPDF) ve Word yok. Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
 
 ## Hocanın ilk istekleri (yönergeden önce; çelişirse yönerge geçerli)
 - E-posta + şifre girişi, ilk girişte şifre değişimi, şifre sıfırlama talepleri.
@@ -145,4 +161,4 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
-- Yönergenin 9 kabul kriterinin tam listesi bu dosyaya eklenmeli (şu an sadece 1 ve 2 yazılı).
+- Yönerge tam metni Docs/Yonerge.md'de; 9 kabul kriteri ve durumları yukarıdaki "Kabul Kriterleri" tablosunda (her görev sonunda güncellenmeli).
