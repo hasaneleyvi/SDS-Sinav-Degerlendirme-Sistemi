@@ -30,5 +30,9 @@ public static partial class OutcomeCodes
     public static string NormalizeText(string? text) =>
         string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>Ekrandaki etiket: ilk sürüm "ÖÇ3"; 2. sürümden itibaren veya eski (emekli) sürümse "ÖÇ3 (s2)".</summary>
+    public static string Label(string code, int version, bool retired) =>
+        version > 1 || retired ? $"{code} (s{version})" : code;
+
     public static bool SameText(string? a, string? b) => NormalizeText(a) == NormalizeText(b);
 }

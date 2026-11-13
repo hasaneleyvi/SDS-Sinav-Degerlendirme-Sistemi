@@ -40,6 +40,17 @@ public class OutcomeMatrixDraft
         _links.RemoveWhere(l => !ids.Contains(l.OutcomeId) || l.QuestionNo < 1 || l.QuestionNo > state.QuestionCount);
     }
 
+    /// <summary>Çıktı yeni sürüme geçti: eski Id'li işaretler yeni Id'ye taşınır (Görev 24-B; kaydedilmemiş durum korunur).</summary>
+    public void Move(int fromOutcomeId, int toOutcomeId)
+    {
+        var moved = _links.Where(l => l.OutcomeId == fromOutcomeId).ToList();
+        foreach (var link in moved)
+        {
+            _links.Remove(link);
+            _links.Add((toOutcomeId, link.QuestionNo));
+        }
+    }
+
     /// <summary>İşaretler kaydedildi.</summary>
     public void MarkSaved() => Dirty = false;
 }

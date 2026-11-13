@@ -324,15 +324,33 @@ public sealed class TermAnalysisTests : IDisposable
     [Fact]
     public void Compare_outcomes_finds_added_removed_and_changed()
     {
-        Assert.Empty(TermAnalysisService.CompareOutcomes(["A  b", "C"], ["A b ", "C"]));   // boşluk farkı değişiklik sayılmaz
+        static List<OutcomeItem> Items(params (string Code, string Text, int Version)[] items) =>
+            items.Select((x, i) => new OutcomeItem(i + 1, x.Code, x.Text, Version: x.Version)).ToList();
 
-        var changes = TermAnalysisService.CompareOutcomes(["Bir", "İki", "Üç"], ["Bir", "İki değişti"]);
+        // Boşluk farkı değişiklik sayılmaz
+        Assert.Empty(TermAnalysisService.CompareOutcomes(Items(("ÖÇ1", "A  b", 1), ("ÖÇ2", "C", 1)), Items(("ÖÇ1", "A b ", 1), ("ÖÇ2", "C", 1))));
+
+        var changes = TermAnalysisService.CompareOutcomes(
+            Items(("ÖÇ1", "Bir", 1), ("ÖÇ2", "İki", 1), ("ÖÇ3", "Üç", 1)),
+            Items(("ÖÇ1", "Bir", 1), ("ÖÇ2", "İki değişti", 2)));
         Assert.Equal([OutcomeChangeKind.TextChanged, OutcomeChangeKind.Removed], changes.Select(c => c.Kind));
         Assert.Equal(["ÖÇ2", "ÖÇ3"], changes.Select(c => c.Code));
+        Assert.Equal("ÖÇ2 (s1 → s2)", changes[0].Label);
 
-        var added = Assert.Single(TermAnalysisService.CompareOutcomes(["Bir"], ["Bir", "Yeni"]));
+        var added = Assert.Single(TermAnalysisService.CompareOutcomes(Items(("ÖÇ1", "Bir", 1)), Items(("ÖÇ1", "Bir", 1), ("ÖÇ2", "Yeni", 1))));
         Assert.Equal(OutcomeChangeKind.Added, added.Kind);
         Assert.Equal("Yeni", added.NewText);
+    }
+
+    [Fact]
+    public void Compare_outcomes_matches_by_code_not_position()
+    {
+        // Görev 24-B: önceki dönemde ÖÇ2 çıkarılmış; sıra no ile eşleşseydi "ÖÇ2 metni değişti + ÖÇ3 çıkarıldı" çıkardı
+        var previous = new List<OutcomeItem> { new(1, "ÖÇ1", "Bir"), new(2, "ÖÇ2", "İki"), new(3, "ÖÇ3", "Üç") };
+        var current = new List<OutcomeItem> { new(4, "ÖÇ1", "Bir"), new(5, "ÖÇ3", "Üç") };
+
+        var change = Assert.Single(TermAnalysisService.CompareOutcomes(previous, current));
+        Assert.Equal((OutcomeChangeKind.Removed, "ÖÇ2", "İki"), (change.Kind, change.Code, change.OldText!));
     }
 
     [Fact]

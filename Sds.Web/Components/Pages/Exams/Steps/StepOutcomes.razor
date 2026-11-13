@@ -139,6 +139,14 @@ else
                                OnClick="SaveEditAsync">Kaydet</MudButton>
                     <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => _editingOutcomeId = null">Vazgeç</MudButton>
                 }
+                else if (outcome.Retired)
+                {
+                    @* Eski sürüm (Görev 24-B): bu tamamlanmış sınav bu tanımla değerlendirildi; değiştirilemez *@
+                    <MudText Typo="Typo.body2" Class="flex-grow-1 mud-text-secondary">@outcome.Text</MudText>
+                    <MudTooltip Text="Bu sınav çıktının eski tanımıyla değerlendirildi; eski analizler değişmesin diye bu sürüm korunur.">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="my-0">eski sürüm</MudChip>
+                    </MudTooltip>
+                }
                 else
                 {
                     <MudText Typo="Typo.body2" Class="flex-grow-1">@outcome.Text</MudText>
@@ -306,13 +314,19 @@ else
     }
 
     // keepLocalLinks: çıktı eklenince/silinince kaydedilmemiş işaretler kaybolmasın
-    private async Task LoadMatrixAsync(bool keepLocalLinks)
+    // moved: çıktı yeni sürüme geçti (eski Id → yeni Id). Bu sınav yeni sürümle devam ediyorsa (taslak) ekrandaki
+    // kaydedilmemiş işaretler de yeni sürüme taşınır; tamamlanmış sınavda eski sürüm listede kalır, işaretler yerinde kalır.
+    private async Task LoadMatrixAsync(bool keepLocalLinks, (int From, int To)? moved = null)
     {
         _matrix = await Outcomes.GetMatrixAsync(ExamId, _userId, _role);
         if (_draft is null)
             _draft = new OutcomeMatrixDraft(_matrix);
         else if (keepLocalLinks)
+        {
+            if (moved is { } m && _matrix.Outcomes.All(o => o.Id != m.From))
+                _draft.Move(m.From, m.To);
             _draft.Rebase(_matrix);
+        }
         else
             _draft.Reset(_matrix);
     }
@@ -384,7 +398,11 @@ else
         if (!ShowErrors(result))
             return;
         _editingOutcomeId = null;
-        await LoadMatrixAsync(keepLocalLinks: true);
+        // Metin değişince yeni sürüm oluşur (Görev 24-B); tamamlanmış sınavlar eski sürümle kalır
+        if (result.NewOutcomeId is int newId && newId != id)
+            Snackbar.Add("Yeni sürüm oluşturuldu. Tamamlanmış sınavların analizleri eski tanımla kalır; taslak sınavlar yeni sürümle devam eder.", Severity.Info);
+        ShowNotes(result);
+        await LoadMatrixAsync(keepLocalLinks: true, result.NewOutcomeId is int to && to != id ? (id, to) : null);
     }
 
     private async Task DeleteOutcomeAsync(OutcomeItem outcome)
@@ -393,7 +411,7 @@ else
         var usages = await Outcomes.GetOtherExamUsagesAsync(outcome.Id, ExamId, _userId, _role);
         var message = usages.Count > 0
             ? $"{outcome.Label} şu sınavlarda da soru ile ilişkilendirilmiş: {string.Join(", ", usages)}. " +
-              "Silinirse bu ilişkiler de silinecek. Emin misiniz?"
+              "Tamamlanmış sınavlardaki ilişkiler korunur (eski analizler değişmez); taslak sınavlardaki ilişkiler kaldırılır. Emin misiniz?"
             : $"{outcome.Label} silinecek. Emin misiniz?";
         var confirmed = await Dialogs.ShowMessageBoxAsync("Öğrenme çıktısını sil", message, yesText: "Sil", cancelText: "Vazgeç");
         if (confirmed != true)
@@ -404,8 +422,16 @@ else
         _busy = false;
         if (!ShowErrors(result))
             return;
-        Snackbar.Add("Öğrenme çıktısı silindi.", Severity.Success);
+        Snackbar.Add("Öğrenme çıktısı kaldırıldı (eski sürüm olarak saklanır).", Severity.Success);
+        ShowNotes(result);
         await LoadMatrixAsync(keepLocalLinks: true);
+    }
+
+    // Taslak sınavlardan kaldırılan / taşınan bağlantılar kullanıcıya bildirilir
+    private void ShowNotes(OutcomeOperationResult result)
+    {
+        foreach (var note in result.Notes)
+            Snackbar.Add(note, Severity.Info);
     }
 
     // ----- Bölüm C -----

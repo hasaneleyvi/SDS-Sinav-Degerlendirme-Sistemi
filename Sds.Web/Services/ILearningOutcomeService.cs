@@ -36,10 +36,14 @@ public class BookletMapState
 }
 
 /// <summary>Ekrandaki öğrenme çıktısı. Code kalıcı koddur (ÖÇ1, ÖÇ2…; silinen çıktı numarasını diğerlerine vermez).</summary>
-public record OutcomeItem(int Id, string Code, string Text, OutcomeSource Source = OutcomeSource.Manuel)
+/// <summary>
+/// Ekrandaki öğrenme çıktısı. Code kalıcı koddur (ÖÇ1, ÖÇ2…; silinen çıktı numarasını diğerlerine vermez). Version: sürüm no;
+/// Retired: eski (emekli) sürüm — sadece bu sürüme bağlı tamamlanmış sınavlarda görünür, değiştirilemez (Görev 24-B).
+/// </summary>
+public record OutcomeItem(int Id, string Code, string Text, OutcomeSource Source = OutcomeSource.Manuel, int Version = 1, bool Retired = false)
 {
-    /// <summary>Ekrandaki etiket.</summary>
-    public string Label => Code;
+    /// <summary>Ekrandaki etiket: "ÖÇ3"; 2. sürümden itibaren veya eski sürümse "ÖÇ3 (s2)".</summary>
+    public string Label => OutcomeCodes.Label(Code, Version, Retired);
 }
 
 public class OutcomeListResult

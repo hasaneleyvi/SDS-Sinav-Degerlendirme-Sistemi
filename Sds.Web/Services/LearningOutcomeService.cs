@@ -352,7 +352,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     {
         var (status, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
         if (outcome is null)
-            return Fail(status);
+            return FailFind(status);
         if (ValidateText(text) is { } error)
             return Fail(ExamFileStatus.Invalid, error);
 
@@ -381,7 +381,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     {
         var (status, outcome) = await FindOutcomeAsync(outcomeId, userId, role);
         if (outcome is null)
-            return Fail(status);
+            return FailFind(status);
 
         var notes = await OutcomeStore.RemoveAsync(db, outcome);
         return new OutcomeOperationResult { Status = ExamFileStatus.Ok, Notes = notes };
@@ -392,6 +392,9 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var outcome = await db.LearningOutcomes.FirstOrDefaultAsync(o => o.Id == outcomeId);
         if (outcome is null)
             return (ExamFileStatus.NotFound, null);
+        // Eski (emekli) sürüm değiştirilemez/silinemez: tamamlanmış sınavların analizi ona bağlıdır
+        if (forEdit && !outcome.IsCurrent)
+            return (ExamFileStatus.Invalid, null);
         var access = forEdit
             ? await courseService.GetCourseForEditAsync(outcome.CourseId, userId, role)
             : await courseService.GetCourseForUserAsync(outcome.CourseId, userId, role);
@@ -400,16 +403,29 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             : (ExamFileService.MapStatus(access.Status), null);
     }
 
+    // Dersin GÜNCEL (yürürlükteki) çıktıları
     private async Task<List<OutcomeItem>> LoadOutcomesAsync(int courseId) =>
-        (await db.LearningOutcomes.AsNoTracking()
-            .Where(o => o.CourseId == courseId)
-            .OrderBy(o => o.OrderNo).ThenBy(o => o.Id)
-            .ToListAsync())
-        .Select(o => new OutcomeItem(o.Id, o.Code, o.Text, o.Source))
-        .ToList();
+        ToItems(await OutcomeStore.Current(db.LearningOutcomes.AsNoTracking()).Where(o => o.CourseId == courseId).ToListAsync());
 
-    /// <summary>Bir sınavın matrisinde ve başarı hesabında kullanılan çıktılar.</summary>
-    private Task<List<OutcomeItem>> OutcomesForExamAsync(int courseId, int examId) => LoadOutcomesAsync(courseId);
+    /// <summary>
+    /// Bir sınavın matrisinde ve başarı hesabında kullanılan çıktılar (Görev 24-B): dersin güncel çıktıları + bu sınavın
+    /// bağlı olduğu ESKİ sürümler. Tamamlanmış sınav eski sürümde kaldığı için sonuçları değişmez; yeni sürüm/yeni ÖÇ
+    /// bu sınavda "ölçülmedi" görünür. Taslak sınavın eski sürüme bağlantısı olmaz (OutcomeStore yeni sürüme taşır).
+    /// </summary>
+    private async Task<List<OutcomeItem>> OutcomesForExamAsync(int courseId, int examId)
+    {
+        var linked = db.OutcomeQuestions.Where(q => q.ExamId == examId).Select(q => q.LearningOutcomeId);
+        return ToItems(await db.LearningOutcomes.AsNoTracking()
+            .Where(o => o.CourseId == courseId && (o.RetiredAt == null || linked.Contains(o.Id)))
+            .ToListAsync());
+    }
+
+    /// <summary>Sıra: Bologna/ekleme sırası, kod numarası, sürüm (eski sürüm yenisinin hemen önünde).</summary>
+    internal static List<OutcomeItem> ToItems(IEnumerable<LearningOutcome> outcomes) =>
+        outcomes.OrderBy(o => o.OrderNo).ThenBy(o => OutcomeCodes.NumberOf(o.Code) ?? int.MaxValue).ThenBy(o => o.Code)
+            .ThenBy(o => o.Version).ThenBy(o => o.Id)
+            .Select(o => new OutcomeItem(o.Id, o.Code, o.Text, o.Source, o.Version, !o.IsCurrent))
+            .ToList();
 
     private static string? ValidateText(string? text)
     {
@@ -441,7 +457,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             Status = ExamFileStatus.Ok,
             QuestionCount = questionCount,
             OpenFrom = openFrom,
-            Outcomes = await LoadOutcomesAsync(access.Exam!.CourseId),
+            Outcomes = await OutcomesForExamAsync(access.Exam!.CourseId, examId),
             Links = links.Select(l => (l.LearningOutcomeId, l.QuestionNo)).ToHashSet(),
             BookletMapMissing = map.Required && !map.Saved
         };
@@ -457,10 +473,8 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (map.Required && !map.Saved)
             return Fail(ExamFileStatus.Invalid, "Önce kitapçık soru eşleştirmesini kaydedin.");
 
-        var courseOutcomes = await db.LearningOutcomes
-            .Where(o => o.CourseId == access.Exam!.CourseId)
-            .Select(o => o.Id)
-            .ToListAsync();
+        // Seçilebilenler: güncel çıktılar + bu sınavın zaten bağlı olduğu eski sürümler (başka eski sürüm bağlanamaz)
+        var courseOutcomes = (await OutcomesForExamAsync(access.Exam!.CourseId, examId)).Select(o => o.Id).ToHashSet();
         var list = links.Distinct().ToList();
         if (list.Any(l => !courseOutcomes.Contains(l.OutcomeId)))
             return Fail(ExamFileStatus.Invalid, "Bu derse ait olmayan öğrenme çıktısı seçildi.");
@@ -613,6 +627,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     private static decimal? Rate(int successful, int total) =>
         total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);
+
+    public const string RetiredMessage = "Bu, öğrenme çıktısının eski bir sürümü; değiştirilemez (tamamlanmış sınavların analizi bu sürüme bağlı).";
+
+    private static OutcomeOperationResult FailFind(ExamFileStatus status) =>
+        status == ExamFileStatus.Invalid ? Fail(status, RetiredMessage) : Fail(status);
 
     private static OutcomeOperationResult Success() => new() { Status = ExamFileStatus.Ok };
 

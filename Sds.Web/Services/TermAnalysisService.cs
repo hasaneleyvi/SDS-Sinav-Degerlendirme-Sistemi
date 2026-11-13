@@ -25,7 +25,8 @@ public record ComponentSummary(
     string Label, int? Weight, ExamFormat? Format, int Listed, int Attended, decimal? Mean, decimal? PassRate);
 
 /// <param name="Rate">Başarı (%); hiç bağlı soru yoksa null → "Ölçülmedi".</param>
-public record TermOutcomeRow(string Label, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate)
+/// <param name="Retired">Eski (emekli) ÖÇ sürümü: bu dönemde tamamlanmış bir sınav onunla ölçüldü (Görev 24-B).</param>
+public record TermOutcomeRow(string Label, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate, bool Retired = false)
 {
     public bool Measured => Rate is not null;
 }
@@ -42,8 +43,12 @@ public record TermComparisonRow(
 
 public enum OutcomeChangeKind { Added, Removed, TextChanged }
 
-public record OutcomeChange(OutcomeChangeKind Kind, string Code, string? OldText, string? NewText)
+/// <summary>ÖÇ tanım değişikliği (önceki dönem → bu dönem). Sürümler: önceki/yeni dönemdeki güncel sürüm no (yoksa null).</summary>
+public record OutcomeChange(OutcomeChangeKind Kind, string Code, string? OldText, string? NewText, int? OldVersion = null, int? NewVersion = null)
 {
+    /// <summary>"ÖÇ3 (s1 → s2)" — sürüm farklıysa sürümler de yazılır.</summary>
+    public string Label => OldVersion is int o && NewVersion is int n && o != n ? $"{Code} (s{o} → s{n})" : Code;
+
     public string KindName => Kind switch
     {
         OutcomeChangeKind.Added => "Eklendi",
@@ -109,22 +114,27 @@ public class TermAnalysisService(
     }
 
     /// <summary>
-    /// Öğrenme çıktısı metin değişiklikleri (önceki → bu dönem). Çıktılar sıra numarasıyla eşleşir (ÖÇ1 ↔ ÖÇ1);
-    /// çıktı sürümleme (Görev 24) gelince kimlikle eşleşecek. Metin karşılaştırması boşluk farkını yok sayar.
+    /// Öğrenme çıktısı tanım değişiklikleri (önceki → bu dönem), Görev 24-B: çıktılar KOD ile eşleşir (ÖÇ3 ↔ ÖÇ3; sıra no değil),
+    /// her iki dönemin GÜNCEL sürümü karşılaştırılır. Metin farklıysa "Metni değişti" (sürümler de gösterilir: s1 → s2);
+    /// metin aynıysa (boşluk farkı yok sayılır) değişiklik yok. Sadece birinde olan kod: Eklendi / Çıkarıldı.
     /// </summary>
-    public static List<OutcomeChange> CompareOutcomes(IReadOnlyList<string> previous, IReadOnlyList<string> current)
+    public static List<OutcomeChange> CompareOutcomes(IReadOnlyList<OutcomeItem> previous, IReadOnlyList<OutcomeItem> current)
     {
-        static string Norm(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var changes = new List<OutcomeChange>();
-        for (var i = 0; i < Math.Max(previous.Count, current.Count); i++)
+        var previousByCode = previous.GroupBy(o => OutcomeCodes.Key(o.Code)).ToDictionary(g => g.Key, g => g.MaxBy(o => o.Version)!);
+        var currentKeys = new HashSet<string>();
+        foreach (var now in current)
         {
-            if (i >= previous.Count)
-                changes.Add(new OutcomeChange(OutcomeChangeKind.Added, $"ÖÇ{i + 1}", null, current[i]));
-            else if (i >= current.Count)
-                changes.Add(new OutcomeChange(OutcomeChangeKind.Removed, $"ÖÇ{i + 1}", previous[i], null));
-            else if (Norm(previous[i]) != Norm(current[i]))
-                changes.Add(new OutcomeChange(OutcomeChangeKind.TextChanged, $"ÖÇ{i + 1}", previous[i], current[i]));
+            var key = OutcomeCodes.Key(now.Code);
+            if (!currentKeys.Add(key))
+                continue;
+            if (!previousByCode.TryGetValue(key, out var before))
+                changes.Add(new OutcomeChange(OutcomeChangeKind.Added, now.Code, null, now.Text, null, now.Version));
+            else if (!OutcomeCodes.SameText(before.Text, now.Text))
+                changes.Add(new OutcomeChange(OutcomeChangeKind.TextChanged, now.Code, before.Text, now.Text, before.Version, now.Version));
         }
+        foreach (var before in previous.Where(o => !currentKeys.Contains(OutcomeCodes.Key(o.Code))).DistinctBy(o => OutcomeCodes.Key(o.Code)))
+            changes.Add(new OutcomeChange(OutcomeChangeKind.Removed, before.Code, before.Text, null, before.Version, null));
         return changes;
     }
 
@@ -235,15 +245,21 @@ public class TermAnalysisService(
     // Dersin çıktıları: dönemdeki tamamlanmış sınavlardaki bağlı sorulardan (LearningOutcomeService hesabı) birleşik başarı
     private async Task<List<TermOutcomeRow>> BuildOutcomesAsync(int courseId, List<ExamInfo> examList, int userId, UserRole role)
     {
-        var items = (await outcomes.GetOutcomesAsync(courseId, userId, role)).Outcomes;
         var perExam = new List<(ExamInfo Exam, List<OutcomeSuccess> Success)>();
         foreach (var exam in examList)
             perExam.Add((exam, await outcomes.GetOutcomeSuccessAsync(exam.Id, userId, role) ?? []));
 
+        // Satırlar SÜRÜM bazındadır (Görev 24-B): güncel çıktılar + bu dönemde bir sınavda ölçülmüş ESKİ sürümler.
+        // Farklı tanımlar (s1, s2) birleştirilmez; tamamlanmış sınavın eski sürüm sonucu aynen kalır.
+        var measuredIds = perExam.SelectMany(p => p.Success.Where(s => s.QuestionNos.Count > 0).Select(s => s.OutcomeId)).ToHashSet();
+        var items = LearningOutcomeService.ToItems(await db.LearningOutcomes.AsNoTracking()
+            .Where(o => o.CourseId == courseId && (o.RetiredAt == null || measuredIds.Contains(o.Id)))
+            .ToListAsync());
+
         return items.Select(o => CombineOutcome(o.Label, o.Text,
             perExam.Select(p => (p.Exam.Name, p.Success.FirstOrDefault(s => s.OutcomeId == o.Id)))
                    .Where(p => p.Item2 is not null)
-                   .Select(p => (p.Name, p.Item2!.SuccessfulCount, p.Item2.StudentCount)))).ToList();
+                   .Select(p => (p.Name, p.Item2!.SuccessfulCount, p.Item2.StudentCount))) with { Retired = o.Retired }).ToList();
     }
 
     // Aynı ders KODU + aynı bölüm, daha eski dönemler (yeniden eskiye). Yetkisi olmayan dönemler gösterilmez (sadece sayısı).
@@ -266,7 +282,7 @@ public class TermAnalysisService(
         var hidden = 0;
         string? baseline = null;
         var changes = new List<OutcomeChange>();
-        var currentTexts = currentOutcomes.Select(o => o.Text).ToList();
+        var currentItems = (await outcomes.GetOutcomesAsync(courseId, userId, role)).Outcomes;
         foreach (var previous in candidates)
         {
             var result = await evaluation.GetEvaluationAsync(previous.Id, userId, role);
@@ -281,11 +297,11 @@ public class TermAnalysisService(
             // Değişen çıktı tanımları: ÖÇ'si olan en yakın önceki dönemle kıyaslanır
             if (baseline is null)
             {
-                var texts = (await outcomes.GetOutcomesAsync(previous.Id, userId, role)).Outcomes.Select(o => o.Text).ToList();
-                if (texts.Count > 0)
+                var previousItems = (await outcomes.GetOutcomesAsync(previous.Id, userId, role)).Outcomes;
+                if (previousItems.Count > 0)
                 {
                     baseline = termName;
-                    changes = CompareOutcomes(texts, currentTexts);
+                    changes = CompareOutcomes(previousItems, currentItems);
                 }
             }
         }

@@ -216,7 +216,8 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
             foreach (var outcome in items)
                 db.LearningOutcomes.Add(new LearningOutcome
                 {
-                    Course = course, OrderNo = outcome.OrderNo, Code = outcome.Code, Text = outcome.Text, Source = outcome.Source
+                    Course = course, OrderNo = outcome.OrderNo, Code = outcome.Code, Text = outcome.Text, Source = outcome.Source,
+                    Version = outcome.Version   // sadece güncel sürüm kopyalanır; kod ve sürüm no aynı kalır (dönemler arası karşılaştırma)
                 });
         }
 

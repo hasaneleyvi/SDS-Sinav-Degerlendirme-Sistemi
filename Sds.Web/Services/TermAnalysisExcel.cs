@@ -107,7 +107,7 @@ public static class TermAnalysisExcel
             {
                 next++;
                 sheet.Cell(next, 1).Value = change.KindName;
-                sheet.Cell(next, 2).Value = change.Code;
+                sheet.Cell(next, 2).Value = change.Label;
                 Set(sheet.Cell(next, 3), change.OldText);
                 Set(sheet.Cell(next, 4), change.NewText);
             }

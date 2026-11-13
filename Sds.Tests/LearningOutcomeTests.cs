@@ -176,16 +176,37 @@ public sealed class LearningOutcomeTests : IDisposable
     {
         var first = await AddOutcomeAsync("Veriyi temizler");
         var second = await AddOutcomeAsync("Model kurar");
-        Assert.True((await _service.UpdateOutcomeAsync(second, "  Model kurar ve değerlendirir ", _ownerId, Role)).Ok);
+        var update = await _service.UpdateOutcomeAsync(second, "  Model kurar ve değerlendirir ", _ownerId, Role);
+        Assert.True(update.Ok);
+        // Görev 24-B: metin değişince yeni sürüm (yeni kayıt), eski kayıt emekli edilir ve değişmez
+        var secondV2 = update.NewOutcomeId!.Value;
+        Assert.NotEqual(second, secondV2);
 
         var list = (await _service.GetOutcomesAsync(_courseId, _ownerId, Role)).Outcomes;
         Assert.Equal(["ÖÇ1", "ÖÇ2"], list.Select(o => o.Code));
         Assert.Equal("Model kurar ve değerlendirir", list[1].Text);
+        Assert.Equal((2, "ÖÇ2 (s2)"), (list[1].Version, list[1].Label));
+        var old = await _db.LearningOutcomes.AsNoTracking().SingleAsync(o => o.Id == second);
+        Assert.Equal(("Model kurar", 1), (old.Text, old.Version));
+        Assert.NotNull(old.RetiredAt);
 
+        // Aynı metin (boşluk farkı) → yeni sürüm yok
+        Assert.Null((await _service.UpdateOutcomeAsync(secondV2, "Model kurar ve  değerlendirir", _ownerId, Role)).NewOutcomeId);
+
+        // Kaldırma: kayıt silinmez, emekli edilir
         Assert.True((await _service.DeleteOutcomeAsync(first, _ownerId, Role)).Ok);
         var remaining = Assert.Single((await _service.GetOutcomesAsync(_courseId, _ownerId, Role)).Outcomes);
-        Assert.Equal(second, remaining.Id);
+        Assert.Equal(secondV2, remaining.Id);
         Assert.Equal("ÖÇ2", remaining.Code); // Görev 24: kod kalıcıdır, silinen çıktı diğerlerini yeniden numaralamaz
+        Assert.Equal(3, await _db.LearningOutcomes.CountAsync());
+        // Eski sürüm değiştirilemez / tekrar silinemez
+        var retired = await _service.UpdateOutcomeAsync(second, "Başka", _ownerId, Role);
+        Assert.Equal(ExamFileStatus.Invalid, retired.Status);
+        Assert.Equal(LearningOutcomeService.RetiredMessage, Assert.Single(retired.Errors));
+        Assert.Equal(ExamFileStatus.Invalid, (await _service.DeleteOutcomeAsync(first, _ownerId, Role)).Status);
+        // Yeni elle eklenen çıktı silinen kodu almaz
+        await AddOutcomeAsync("Yeni");
+        Assert.Equal(["ÖÇ2", "ÖÇ3"], (await _service.GetOutcomesAsync(_courseId, _ownerId, Role)).Outcomes.Select(o => o.Code));
     }
 
     [Fact]
