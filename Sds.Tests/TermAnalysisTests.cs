@@ -451,10 +451,37 @@ public sealed class TermAnalysisTests : IDisposable
         Assert.Equal("2024-2025 Güz", comparison.Cell(top + 2, 1).GetString());
         Assert.Equal(report.Comparison[1].Mean, (decimal)comparison.Cell(top + 2, 4).GetDouble());
         Assert.Equal("Tamamlanmadı", comparison.Cell(top + 3, 3).GetString());
+        // Harf sütunları (F..L): her harf ayrı hücrede, SAYI olarak, ekrandaki harf dağılımıyla aynı
+        Assert.Equal(["AA", "BA", "BB", "CB", "CC", "DC", "FF"], Enumerable.Range(6, 7).Select(c => comparison.Cell(top, c).GetString()));
+        Assert.Equal([2, 4, 6, 6, 7, 8, 7], Enumerable.Range(6, 7).Select(c => (int)comparison.Cell(top + 1, c).GetDouble()));
+        Assert.Equal([1, 3, 5, 7, 8, 10, 6], Enumerable.Range(6, 7).Select(c => (int)comparison.Cell(top + 2, c).GetDouble()));
+        for (var row = 0; row < 2; row++)
+            for (var l = 0; l < 7; l++)
+            {
+                var cell = comparison.Cell(top + 1 + row, 6 + l);
+                Assert.Equal(XLDataType.Number, cell.DataType);
+                Assert.Equal(report.Comparison[row].Letters[l].Count, (int)cell.GetDouble());
+            }
+        Assert.True(comparison.Cell(top + 3, 6).IsEmpty());   // Tamamlanmadı: harf hücreleri boş
         var changeRow = top + report.Comparison.Count + 3;
         Assert.StartsWith("Değişen çıktı tanımları", comparison.Cell(changeRow, 1).GetString());
         Assert.Equal("Metni değişti", comparison.Cell(changeRow + 2, 1).GetString());
         Assert.Equal("ÖÇ3", comparison.Cell(changeRow + 2, 2).GetString());
+    }
+
+    [Fact]
+    public void Outcome_labels_in_razor_pages_are_not_glued_text()
+    {
+        // "ÖÇ@o.Number" Razor'da e-posta gibi okunup metne yapışır; "ÖÇ@(o.Number)" yazılmalı
+        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Sds.Web", "Components"));
+        Assert.True(Directory.Exists(dir), dir);
+        var glued = Directory.EnumerateFiles(dir, "*.razor", SearchOption.AllDirectories)
+            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"\p{L}@[A-Za-z_]"))
+            .Where(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"\p{L}@[A-Za-z_]\w*\.\w+")
+                .Any(m => !m.Value.Contains("selcuk")))
+            .Select(Path.GetFileName)
+            .ToList();
+        Assert.Empty(glued);
     }
 
     [Fact]

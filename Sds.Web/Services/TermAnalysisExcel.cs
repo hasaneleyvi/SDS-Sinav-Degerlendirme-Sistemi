@@ -83,7 +83,12 @@ public static class TermAnalysisExcel
                 c.Completed ? c.StudentCount : "Tamamlanmadı",
                 c.Mean, c.PassRate
             };
-            cells.AddRange(letters.Select(l => c.Completed ? c.Letters.FirstOrDefault(x => x.Letter == l)?.Count : null));
+            // Her harf ayrı hücrede, sayı olarak (tamamlanmamış dönemde boş)
+            foreach (var letter in letters)
+            {
+                int? count = c.Completed ? c.Letters.FirstOrDefault(x => x.Letter == letter)?.Count : null;
+                cells.Add(count);
+            }
             return cells.ToArray();
         }));
         if (analysis.OutcomeChanges.Count > 0)

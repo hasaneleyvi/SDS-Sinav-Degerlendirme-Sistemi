@@ -138,7 +138,7 @@ else
                 @foreach (var o in r.Outcomes)
                 {
                     <tr>
-                        <td>ÖÇ@o.Number</td>
+                        <td>ÖÇ@(o.Number)</td>
                         <td>@o.Text</td>
                         <td>@(o.Measured ? string.Join(", ", o.MeasuredIn) : "—")</td>
                         <td>
@@ -217,7 +217,7 @@ else
                 <tbody>
                     @foreach (var c in r.OutcomeChanges)
                     {
-                        <tr><td>@c.KindName</td><td>ÖÇ@c.Number</td><td>@(c.OldText ?? "—")</td><td>@(c.NewText ?? "—")</td></tr>
+                        <tr><td>@c.KindName</td><td>ÖÇ@(c.Number)</td><td>@(c.OldText ?? "—")</td><td>@(c.NewText ?? "—")</td></tr>
                     }
                 </tbody>
             </MudSimpleTable>
