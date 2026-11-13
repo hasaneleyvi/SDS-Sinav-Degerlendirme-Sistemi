@@ -63,6 +63,7 @@ public static class AuditLabels
         AuditAction.GradeChanged => "Not değişikliği",
         AuditAction.GradeChangeReverted => "Not değişikliğini geri alma",
         AuditAction.AssessmentPlanChanged => "Değerlendirme planı değişikliği",
+        AuditAction.TermAnalysisExcelDownloaded => "Dönem Analiz Excel indirme",
         _ => action.ToString()
     };
 

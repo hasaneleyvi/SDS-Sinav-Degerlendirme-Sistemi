@@ -1,0 +1,280 @@
+@page "/dersler/{Id:int}/donem-analiz"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@* Dönem Analiz Raporu. Tüm hesaplar TermAnalysisService'te (Dönem Değerlendirme sonuçlarından); sayfa sadece gösterir.
+   Yetki (dersin eğitmeni / kendi bölümünün başkanı) ve "Dönem Değerlendirme açık mı" kontrolü sunucuda, serviste yapılır. *@
+@inject TermAnalysisService Analysis
+@inject IJSRuntime JS
+
+<PageTitle>Dönem Analiz Raporu - SDS</PageTitle>
+
+<div class="no-print">
+    <MudBreadcrumbs Items="Breadcrumbs" />
+</div>
+
+@if (_report is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_report.Status == TermAnalysisStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Ders bulunamadı.</MudAlert>
+}
+else if (_report.Status == TermAnalysisStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Bu derse erişim yetkiniz yok.</MudAlert>
+}
+else if (_report.Status == TermAnalysisStatus.NotAvailable)
+{
+    <MudAlert Severity="Severity.Info">
+        Dönem Analiz Raporu, Dönem Değerlendirme açıldığında (değerlendirme planındaki tüm bileşenler tamamlandığında) açılır.
+        Eksik: @string.Join(", ", _report.Missing).
+    </MudAlert>
+}
+else
+{
+    var r = _report;
+    var h = r.Header!;
+    <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Class="mb-5">
+        <div>
+            <MudText Typo="Typo.overline" Class="mud-text-secondary">@h.CourseCode · @h.TermName</MudText>
+            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Analiz Raporu</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@h.CourseName</MudText>
+        </div>
+        <MudStack Row="true" Spacing="2" Class="no-print">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TableView"
+                       Href="@($"/dersler/{Id}/donem-analiz/excel")" download="">Excel'e Aktar</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+                       OnClick="PrintAsync">Yazdır</MudButton>
+        </MudStack>
+    </MudStack>
+
+    @* 1. Üst bilgi (Yönerge Bölüm 5) *@
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <tbody>
+                <tr><th>Öğretim Yılı</th><td>@h.AcademicYear</td></tr>
+                <tr><th>Dönem</th><td>@h.Semester</td></tr>
+                <tr><th>Bölüm</th><td>@h.Department</td></tr>
+                <tr><th>Ders</th><td>@h.CourseCode · @h.CourseName</td></tr>
+                <tr><th>Öğretim Elemanı</th><td>@TermAnalysisExcel.ExcelInstructors(h)</td></tr>
+                <tr><th>Değerlendirme Planı</th><td>@(h.IsCustomPlan ? "Derse özel" : "Varsayılan"): @AssessmentPlans.Describe(h.Plan)</td></tr>
+                <tr><th>Rapor Tarihi</th><td>@h.ReportDate.ToString("dd.MM.yyyy")</td></tr>
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    @* 2. Özet (Dönem Değerlendirme ile aynı sayılar) *@
+    <MudText Typo="Typo.h6" Class="mb-2">Özet</MudText>
+    <MudGrid Spacing="2" Class="mb-6 report-block">
+        @foreach (var (label, value) in SummaryCards)
+        {
+            <MudItem xs="6" sm="3">
+                <MudPaper Outlined="true" Class="pa-3" Style="height: 100%;">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@label</MudText>
+                    <MudText Typo="Typo.h6" Style="line-height: 1.2;">@value</MudText>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @* 3. Harf notu dağılımı *@
+    <MudText Typo="Typo.h6" Class="mb-2">Harf Notu Dağılımı</MudText>
+    <MudGrid Spacing="3" Class="mb-6 report-block">
+        <MudItem xs="12" md="5">
+            <MudPaper Outlined="true">
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <thead><tr><th>Harf</th><th>Öğrenci</th><th>Oran</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in r.Letters)
+                        {
+                            <tr><td><LetterChip Letter="@l.Letter" /></td><td>@l.Count</td><td>%@ExamLabels.Points(l.Percent)</td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="7">
+            <MudPaper Outlined="true" Class="pa-3">
+                <ScoreDistributionChart Bins="LetterBins" AxisTitle="Harf Notu" Height="260px" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    @* 4. Bileşen bazlı özet *@
+    <MudText Typo="Typo.h6" Class="mb-2">Bileşen Bazlı Özet</MudText>
+    <MudPaper Outlined="true" Class="mb-6 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <thead>
+                <tr><th>Bileşen</th><th>Ağırlık</th><th>Sınav Türü</th><th>Katılım</th><th>Ortalama</th><th>Geçme Oranı (≥ 50)</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in r.Components)
+                {
+                    <tr>
+                        <td>@c.Label</td>
+                        <td>@(c.Weight is int w ? $"%{w}" : "Final yerine")</td>
+                        <td>@(c.Format is { } f ? ExamLabels.FormatName(f) : "—")</td>
+                        <td>@(c.Format is null ? "—" : $"{c.Attended} / {c.Listed}")</td>
+                        <td>@(c.Mean is decimal m ? ExamLabels.Points(m) : "—")</td>
+                        <td>@(c.PassRate is decimal p ? $"%{ExamLabels.Points(p)}" : "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    @* 5. Öğrenme çıktıları (dönem) *@
+    <MudText Typo="Typo.h6" Class="mb-1">Öğrenme Çıktıları</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+        Dönemdeki tüm tamamlanmış sınavlarda çıktıya bağlı sorulardan, bağlı soruların puanının en az %50'sini alan öğrenci başarılı sayılır;
+        sınavlar birleştirilerek hesaplanır.
+    </MudText>
+    <MudPaper Outlined="true" Class="mb-6 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <thead>
+                <tr><th>ÖÇ</th><th>Öğrenme Çıktısı</th><th>Ölçüldüğü Sınavlar</th><th>Başarı</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in r.Outcomes)
+                {
+                    <tr>
+                        <td>ÖÇ@o.Number</td>
+                        <td>@o.Text</td>
+                        <td>@(o.Measured ? string.Join(", ", o.MeasuredIn) : "—")</td>
+                        <td>
+                            @if (o.Measured)
+                            {
+                                <span>%@ExamLabels.Points(o.Rate!.Value) (@o.Successful / @o.Total)</span>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Ölçülmedi / Yetersiz veri</MudChip>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (r.Outcomes.Count == 0)
+                {
+                    <tr><td colspan="4">Bu ders için öğrenme çıktısı tanımlı değil.</td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+
+    @* 6. Önceki dönemlerle karşılaştırma *@
+    <MudText Typo="Typo.h6" Class="mb-1">Önceki Dönemlerle Karşılaştırma</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">Aynı ders kodu, aynı bölüm; yeniden eskiye.</MudText>
+    <MudPaper Outlined="true" Class="mb-3 report-block">
+        <MudSimpleTable Dense="true" Elevation="0">
+            <thead>
+                <tr><th>Dönem</th><th>Plan</th><th>Öğrenci</th><th>Ortalama</th><th>Geçme Oranı</th><th>Harf Dağılımı</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in r.Comparison)
+                {
+                    <tr>
+                        <td>@c.TermName@(c.IsCurrent ? " (bu dönem)" : "")</td>
+                        <td>@c.PlanText</td>
+                        @if (c.Completed)
+                        {
+                            <td>@c.StudentCount</td>
+                            <td>@(c.Mean is decimal m ? ExamLabels.TwoDecimals(m) : "—")</td>
+                            <td>@(c.PassRate is decimal p ? $"%{ExamLabels.Points(p)}" : "—")</td>
+                            <td>@c.LettersText</td>
+                        }
+                        else
+                        {
+                            <td colspan="4">
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">Tamamlanmadı</MudChip>
+                                <span class="mud-text-secondary">Eksik: @string.Join(", ", c.Missing)</span>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    @if (r.Comparison.Count == 1)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">Bu dersin karşılaştırılabilecek önceki dönem kaydı yok.</MudText>
+    }
+    @if (r.HiddenTerms > 0)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-6">
+            @r.HiddenTerms önceki dönem kaydı, o dönemin dersine yetkiniz olmadığı için gösterilmedi.
+        </MudText>
+    }
+
+    @if (r.OutcomeChanges.Count > 0)
+    {
+        <MudText Typo="Typo.h6" Class="mb-1">Değişen Çıktı Tanımları</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+            @r.OutcomeBaselineTerm dönemi ile @h.TermName karşılaştırması (ÖÇ sıra numarasına göre).
+        </MudText>
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0">
+                <thead><tr><th>Durum</th><th>ÖÇ</th><th>Önceki Metin</th><th>Yeni Metin</th></tr></thead>
+                <tbody>
+                    @foreach (var c in r.OutcomeChanges)
+                    {
+                        <tr><td>@c.KindName</td><td>ÖÇ@c.Number</td><td>@(c.OldText ?? "—")</td><td>@(c.NewText ?? "—")</td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+    else if (r.OutcomeBaselineTerm is not null)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">
+            Öğrenme çıktısı tanımları @r.OutcomeBaselineTerm dönemiyle aynı.
+        </MudText>
+    }
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private TermAnalysis? _report;
+
+    // Derslerim › Ders adı › Dönem Analiz Raporu
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _report?.Header is { } h
+            ? [new("Derslerim", "/derslerim"), new(h.CourseName, $"/dersler/{Id}"), new("Dönem Değerlendirme", $"/dersler/{Id}/donem-degerlendirme"), new("Dönem Analiz Raporu", null, disabled: true)]
+            : [new("Derslerim", "/derslerim")];
+
+    private IReadOnlyList<ScoreBin> LetterBins => _report!.Letters.Select(l => new ScoreBin(l.Letter, l.Count)).ToList();
+
+    private IEnumerable<(string Label, string Value)> SummaryCards
+    {
+        get
+        {
+            var s = _report!.Summary;
+            static string Two(decimal? v) => v is decimal d ? ExamLabels.TwoDecimals(d) : "-";
+            return
+            [
+                ("Toplam Öğrenci", s.StudentCount.ToString()),
+                ("Değerlendirmeye Giren", s.Evaluated.ToString()),
+                ("Ağırlıklı Ortalama", Two(s.Mean)),
+                ("Medyan", Two(s.Median)),
+                ("Std. Sapma (n-1)", Two(s.StdDev)),
+                ("En Düşük", Two(s.Min)),
+                ("En Yüksek", Two(s.Max)),
+                ("Geçme Oranı (FF değil)", s.PassRate is decimal p ? $"%{ExamLabels.Points(p)}" : "-")
+            ];
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Yetki kontrolü sunucuda (servis): dersin eğitmeni veya bölüm başkanı
+        var user = (await AuthState).User;
+        _report = await Analysis.GetAnalysisAsync(Id, user.GetUserId(), user.GetRole());
+    }
+
+    // Tarayıcının yazdırma penceresi; menü ve butonlar print CSS ile gizlenir (app.css)
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+}

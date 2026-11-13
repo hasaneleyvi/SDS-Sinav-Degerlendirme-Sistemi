@@ -24,6 +24,17 @@ public static class DemoPastTermSeeder
         "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."
     ];
 
+    /// <summary>
+    /// 2024-2025 Güz (Görev 23-C karşılaştırma demosu): ÖÇ3'ün metni sonradan değişmiştir
+    /// (bu dönemin ÖÇ3'ü "ölçeklenebilir ve güvenli" der) → "Değişen çıktı tanımları" örneği.
+    /// </summary>
+    public static readonly string[] OlderOutcomeTexts =
+    [
+        OutcomeTexts[0],
+        OutcomeTexts[1],
+        "Bulut üzerinde basit bir uygulama mimarisi tasarlar."
+    ];
+
     public const string VizeOptikFile = "optik-ornek.txt";
     public const string FinalOptikFile = "optik-final-ornek.txt";
 
@@ -38,8 +49,8 @@ public static class DemoPastTermSeeder
     public static Task<int> CreateCompletedFinalAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir) =>
         CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Final, FinalOptikFile);
 
-    private static async Task<int> CreateCompletedExamAsync(IServiceProvider services, int courseId, int instructorId,
-        string sampleDir, ExamType examType, string optikFile)
+    public static async Task<int> CreateCompletedExamAsync(IServiceProvider services, int courseId, int instructorId,
+        string sampleDir, ExamType examType, string optikFile, IReadOnlyList<string>? outcomeTexts = null)
     {
         const UserRole role = UserRole.OgretimUyesi;
         var exams = services.GetRequiredService<IExamService>();
@@ -88,7 +99,7 @@ public static class DemoPastTermSeeder
         // Çıktılar ders seviyesindedir: Vize eklediyse Final aynı çıktıları kullanır
         if ((await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Count == 0)
         {
-            foreach (var text in OutcomeTexts)
+            foreach (var text in outcomeTexts ?? OutcomeTexts)
                 Ensure((await outcomes.AddOutcomeAsync(courseId, text, instructorId, role)).Ok, "Öğrenme çıktısı eklenemedi.");
         }
         var outcomeIds = (await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Select(o => o.Id).ToList();

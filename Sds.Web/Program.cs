@@ -101,6 +101,7 @@ builder.Services.AddScoped<TemporaryPasswordMailer>();
 builder.Services.AddScoped<GradingRuleService>();
 builder.Services.AddScoped<TermEvaluationService>();
 builder.Services.AddScoped<AssessmentPlanService>();
+builder.Services.AddScoped<TermAnalysisService>();
 
 var app = builder.Build();
 
@@ -185,6 +186,27 @@ app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, 
         ExamFileStatus.NotFound => Results.NotFound(),
         _ => Results.Forbid()
     };
+}).RequireAuthorization();
+
+// Dönem Analiz Raporu Excel indirme (GET): giriş zorunlu; yetki ve "Dönem Değerlendirme açık mı" kontrolü serviste
+app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, HttpContext context, TermAnalysisService analysis, IAuditService audit) =>
+{
+    var user = context.User;
+    var report = await analysis.GetAnalysisAsync(courseId, user.GetUserId(), user.GetRole());
+    if (!report.Ok)
+    {
+        return report.Status switch
+        {
+            TermAnalysisStatus.NotFound => Results.NotFound(),
+            TermAnalysisStatus.NotAvailable => Results.BadRequest(),
+            _ => Results.Forbid()
+        };
+    }
+    var (label, department) = await audit.DescribeCourseAsync(courseId);
+    await audit.LogAsync(AuditAction.TermAnalysisExcelDownloaded, user.GetUserId(),
+        $"Dönem Analiz Raporu Excel indirildi: {label} ({report.FileName}).", AuditTargets.Course, courseId, department);
+    return Results.File(TermAnalysisExcel.Create(report),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.FileName);
 }).RequireAuthorization();
 
 // Açık uçlu sınav not şablonu (OGRENCINO, ADSOYAD, S1..Sn); yetki kontrolü serviste

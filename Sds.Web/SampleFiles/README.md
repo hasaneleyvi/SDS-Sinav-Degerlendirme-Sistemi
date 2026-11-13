@@ -108,3 +108,17 @@ Diğer örnekler: 233011036 Volkan Güler 80 / 96 → 89,60 **AA** · 233011023 
 
 **Dönem özeti (40 öğrenci):** Ağırlıklı Ortalama **63,20** (40 ortalamanın toplamı 2528,00 / 40) ·
 Başarı Oranı **%82,5** (FF olmayan 33 / 40). FF alan 7 öğrenci: 233011007, 233011008, 233011014, 233011023, 233011024, 233011029, 233011032.
+
+## Dönem Analiz Raporu (Görev 23-C) — demo beklenen değerleri
+Demo veritabanında Bulut Bilişim (3301767) iki kapalı dönemde de vardır: 2025-2026 Bahar (yukarıdaki sayılar) ve 2024-2025 Güz. Veritabanı boşken `SeedData` kurar (mevcut veritabanı için `DemoVerisiniSifirla`).
+
+**2025-2026 Bahar** (rapor: `/dersler/{id}/donem-analiz`, Dönem Değerlendirme ile aynı sayılar):
+Toplam öğrenci 40 · Değerlendirmeye giren 39 (İrem Özçelik hiçbirine girmedi) · Ağırlıklı ortalama 63,20 · Medyan 64,00 · Std. sapma (n-1) 17,75 · En düşük 0,00 · En yüksek 92,80 · Geçme oranı %82,5.
+Harf dağılımı: AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7 (toplam 40).
+Bileşenler: Ara Sınav %40 — 38/40 girdi, ortalama 62,74, geçme %92,1 · Final %60 — 38/40 girdi, ortalama 69,05, geçme %92,1.
+Öğrenme çıktıları (iki sınav birleşik): ÖÇ1 %88,2 (67/76) · ÖÇ2 %88,2 (67/76) · ÖÇ3 %86,8 (66/76).
+
+**2024-2025 Güz** (karşılaştırma için; aynı iki optik dosya TERS sırayla: Ara Sınav = `optik-final-ornek.txt`, Final = `optik-ornek.txt`):
+40 öğrenci · ortalama 62,00 · geçme %85,0 · AA 1 · BA 3 · BB 5 · CB 7 · CC 8 · DC 10 · FF 6.
+Elle kontrol: Ahmet Yılmaz Ara Sınav 88, Final 72 → 88×0,4 + 72×0,6 = 78,40.
+Bu dönemin ÖÇ3 metni farklıdır: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." (bu dönemde "ölçeklenebilir ve güvenli…") → "Değişen çıktı tanımları" bölümünde ÖÇ3 "Metni değişti".

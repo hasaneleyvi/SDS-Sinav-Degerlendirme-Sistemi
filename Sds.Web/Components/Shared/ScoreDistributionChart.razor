@@ -4,11 +4,15 @@
 
 <MudChart ChartType="ChartType.Bar" ChartSeries="_series" ChartLabels="_labels"
           ChartOptions="_options" Height="@Height" />
-<MudText Typo="Typo.caption" Align="Align.Center" Class="d-block mud-text-secondary">Puan Aralığı</MudText>
+<MudText Typo="Typo.caption" Align="Align.Center" Class="d-block mud-text-secondary">@AxisTitle</MudText>
 
 @code {
     [Parameter, EditorRequired]
     public IReadOnlyList<ScoreBin> Bins { get; set; } = [];
+
+    /// <summary>X ekseni başlığı (Dönem Analiz Raporu harf dağılımında "Harf Notu").</summary>
+    [Parameter]
+    public string AxisTitle { get; set; } = "Puan Aralığı";
 
     [Parameter]
     public string Height { get; set; } = "300px";

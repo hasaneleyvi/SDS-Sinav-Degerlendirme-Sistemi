@@ -55,11 +55,14 @@ public static class SeedData
         // Demo: aktif dönem 2026-2027 Güz + geçmiş (kapalı) dönem 2025-2026 Bahar
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var pastTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
-        db.AcademicTerms.AddRange(term, pastTerm);
+        // Görev 23-C: Dönem Analiz Raporu karşılaştırması için bir dönem daha geriye (kapalı)
+        var olderTerm = new AcademicTerm { Year = "2024-2025", Semester = Semester.Guz, IsActive = false };
+        db.AcademicTerms.AddRange(term, pastTerm, olderTerm);
         // Her dönemin kendi notlandırma kuralı (varsayılan: Vize %40, Final %60, AA 88 … FF 0)
         db.GradingRules.AddRange(
             GradingRuleService.CreateRule(term, GradeRules.Default),
-            GradingRuleService.CreateRule(pastTerm, GradeRules.Default));
+            GradingRuleService.CreateRule(pastTerm, GradeRules.Default),
+            GradingRuleService.CreateRule(olderTerm, GradeRules.Default));
 
         // Tek fakülte, iki bölüm (adlar ve kişiler uydurmadır)
         var faculty = new Faculty { Name = DepartmentService.DefaultFacultyName };
@@ -130,6 +133,7 @@ public static class SeedData
         }
 
         var pastCloud = CreateCourse(pastTerm, bm, "3301767", "Bulut Bilişim", 4, instructor1);
+        var olderCloud = CreateCourse(olderTerm, bm, "3301767", "Bulut Bilişim", 4, instructor1);
         var dataScience = CreateCourse(term, bm, "3301753", "Veri Bilimi", 4, instructor2);
         var circuits = CreateCourse(term, eem, "3302101", "Devre Analizi", 2, eemInstructor);
         // Derse özel değerlendirme planları (Görev 23-A). Bulut Bilişim ve Büyük Veri dönemin varsayılan planını kullanır.
@@ -140,7 +144,8 @@ public static class SeedData
             dataScience,
             CreateCourse(term, bm, "3301778", "Büyük Veri Analitiği", 4, head),
             circuits,
-            pastCloud);
+            pastCloud,
+            olderCloud);
 
         for (var i = 0; i < StudentNames.Length; i++)
         {
@@ -161,7 +166,7 @@ public static class SeedData
         // Örnek işlem kayıtları: demo kurulumunda gerçekten yapılanlar (Dekanlık adına). Geçmiş dönem sınavları
         // aşağıda servisler üzerinden girildiği için "Sınav oluşturma/tamamlama" kayıtları ayrıca kendiliğinden düşer.
         var audit = provider.GetRequiredService<IAuditService>();
-        foreach (var t in new[] { pastTerm, term })
+        foreach (var t in new[] { olderTerm, pastTerm, term })
             await audit.LogAsync(AuditAction.TermCreated, dean.Id, $"Dönem eklendi: {TermLabels.Format(t.Year, t.Semester)} (demo verisi).", AuditTargets.Term, t.Id);
         await audit.LogAsync(AuditAction.TermActivated, dean.Id, $"Aktif dönem: {TermLabels.Format(term.Year, term.Semester)} (demo verisi).", AuditTargets.Term, term.Id);
         foreach (var (department, departmentHead) in new[] { (bm, head), (eem, eemHead) })
@@ -180,6 +185,37 @@ public static class SeedData
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
+        await SeedOlderExamAsync(provider, db, olderTerm, term, olderCloud.Id, instructor1.Id, sampleDir);
+    }
+
+    /// <summary>
+    /// 2024-2025 Güz Bulut Bilişim (karşılaştırma demosu): aynı örnek dosyalar ters sırayla kullanılır
+    /// (Vize = optik-final-ornek.txt, Final = optik-ornek.txt) → 2025-2026 Bahar'dan farklı sayılar. ÖÇ3 metni farklıdır.
+    /// </summary>
+    private static async Task SeedOlderExamAsync(IServiceProvider provider, AppDbContext db,
+        AcademicTerm olderTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir)
+    {
+        if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+            return;
+
+        await SetActiveTermAsync(db, olderTerm.Id);
+        try
+        {
+            await DemoPastTermSeeder.CreateCompletedExamAsync(provider, courseId, instructorId, sampleDir,
+                ExamType.Vize, DemoPastTermSeeder.FinalOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
+            await DemoPastTermSeeder.CreateCompletedExamAsync(provider, courseId, instructorId, sampleDir,
+                ExamType.Final, DemoPastTermSeeder.VizeOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            await SetActiveTermAsync(db, activeTerm.Id);
+        }
     }
 
     /// <summary>

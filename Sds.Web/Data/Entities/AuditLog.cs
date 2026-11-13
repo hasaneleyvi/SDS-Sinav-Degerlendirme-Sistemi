@@ -37,7 +37,8 @@ public enum AuditAction
     ObisExcelDownloaded,
     GradeChanged,
     GradeChangeReverted,
-    AssessmentPlanChanged
+    AssessmentPlanChanged,
+    TermAnalysisExcelDownloaded
 }
 
 /// <summary>
