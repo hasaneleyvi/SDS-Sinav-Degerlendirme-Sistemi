@@ -58,19 +58,19 @@ public record ManualMatchPair(int OptikRecordId, string StudentNumber);
 public interface IMatchingService
 {
     /// <summary>Manuel eşleştirmeleri ve göz ardı kararlarını tek seferde kaydeder (hepsi ya da hiçbiri).</summary>
-    Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role);
+    Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role, string? reason = null);
 
     /// <summary>Kayıtlı eşleşmeleri getirir; hiç kayıt yoksa otomatik eşleştirmeyi çalıştırıp kaydeder.</summary>
     Task<MatchingState> GetStateAsync(int examId, int userId, UserRole role);
 
     /// <summary>Önerileri onaylar; optikRecordIds null ise bekleyen tüm öneriler.</summary>
-    Task<ExamFileStatus> AcceptSuggestionsAsync(int examId, IReadOnlyCollection<int>? optikRecordIds, int userId, UserRole role);
+    Task<ExamFileStatus> AcceptSuggestionsAsync(int examId, IReadOnlyCollection<int>? optikRecordIds, int userId, UserRole role, string? reason = null);
 
     /// <summary>Öneriyi siler; satır eşleşmeyen optik olur.</summary>
-    Task<ExamFileStatus> RejectSuggestionAsync(int examId, int optikRecordId, int userId, UserRole role);
+    Task<ExamFileStatus> RejectSuggestionAsync(int examId, int optikRecordId, int userId, UserRole role, string? reason = null);
 
     /// <summary>Eşleşmeyen optik satırını göz ardı eder veya geri alır.</summary>
-    Task<ExamFileStatus> SetIgnoredAsync(int examId, int optikRecordId, bool ignored, int userId, UserRole role);
+    Task<ExamFileStatus> SetIgnoredAsync(int examId, int optikRecordId, bool ignored, int userId, UserRole role, string? reason = null);
 
     /// <summary>Eşleştirmeyi tamamlar: kontrol eder, puanları hesaplar, sihirbazı 4. adıma geçirir.</summary>
     Task<ScoringResult> CompleteAsync(int examId, int userId, UserRole role);

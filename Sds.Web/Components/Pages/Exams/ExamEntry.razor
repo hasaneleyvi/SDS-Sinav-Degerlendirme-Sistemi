@@ -69,6 +69,7 @@ else
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4" Icon="@Icons.Material.Filled.EditNote">
             <b>Düzenleme modu.</b> Dosyalar ve soru yapısı kilitli. Cevaplar, iptaller, eşleştirme, notlar ve öğrenme çıktıları
             değiştirilebilir; kayıttan sonra puanlar yeniden hesaplanır, bonus/manuel puan/proje notu korunur.
+            Her not değişikliğinde <b>gerekçe</b> istenir; değişiklikler Not Değişiklik Geçmişi'ne yazılır.
         </MudAlert>
     }
 
@@ -99,16 +100,16 @@ else
             <MudStep Title="@steps[2]" Completed="_scored" Disabled="@(ReachableIndex < 2)">
                 @if (_openEnded)
                 {
-                    <StepGradeEntry @ref="_gradeEntryStep" ExamId="ExamId" OnSaved="OnGradesSaved" />
+                    <StepGradeEntry @ref="_gradeEntryStep" ExamId="ExamId" EditMode="EditMode" OnSaved="OnGradesSaved" />
                 }
                 else
                 {
-                    <StepMatching @ref="_matchingStep" ExamId="ExamId" OnReadyChanged="OnMatchingReadyChanged" />
+                    <StepMatching @ref="_matchingStep" ExamId="ExamId" EditMode="EditMode" OnReadyChanged="OnMatchingReadyChanged" />
                 }
             </MudStep>
             @* Adım 4'ün ayrı bir "bitti" koşulu yok: puanlar varken Adım 5'e geçildiyse geçilmiş sayılır (✓) *@
             <MudStep Title="@steps[3]" Completed="@(_scored && _reachedIndex >= 4)" Disabled="@(ReachableIndex < 3)">
-                <StepGrades ExamId="ExamId" OpenEnded="_openEnded" />
+                <StepGrades ExamId="ExamId" OpenEnded="_openEnded" EditMode="EditMode" />
                 <MudDivider Class="my-6" />
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                     <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.DeleteForever"

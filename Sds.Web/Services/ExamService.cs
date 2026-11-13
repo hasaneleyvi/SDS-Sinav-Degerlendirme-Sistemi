@@ -113,6 +113,8 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
         //    olduğu için kalır; sadece bu sınavın OutcomeQuestion ilişkileri silinir.
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.OutcomeQuestions.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        // Not geçmişi sınavla birlikte silinir; silme işleminin kendisi işlem kaydında (AuditLog) kalır
+        await db.GradeChangeLogs.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.BookletQuestionMaps.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.ScoreAdjustments.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.ExamScores.Where(x => x.ExamId == examId).ExecuteDeleteAsync();

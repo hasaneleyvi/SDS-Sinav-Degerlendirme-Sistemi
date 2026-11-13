@@ -4,10 +4,12 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class AnswerKeyService(AppDbContext db, IExamService examService, IScoringService? scoring = null) : IAnswerKeyService
+public class AnswerKeyService(AppDbContext db, IExamService examService, IScoringService? scoring = null,
+    IGradeHistoryService? history = null) : IAnswerKeyService
 {
     // Testlerde verilmezse aynı veritabanıyla oluşturulur
     private readonly IScoringService _scoring = scoring ?? new ScoringService(db, examService);
+    private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
 
     public const int MaxBooklets = 4;
     private const string Choices = "ABCDE";
@@ -68,7 +70,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
 
     public async Task<SaveBookletResult> SaveBookletAsync(
         int examId, AnswerKeySettings settings, string booklet,
-        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role)
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null)
     {
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
@@ -89,6 +91,11 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             errors.Add("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
         if (errors.Count > 0)
             return Invalid([.. errors]);
+
+        // Tamamlanmış sınavda cevap anahtarı değişikliği toplu yeniden puanlamadır: tek gerekçe zorunlu
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Invalid(scope.Error);
 
         var finalPoints = settings.DynamicScoring
             ? DistributePoints(settings.MaxScore, questionCount)
@@ -137,8 +144,11 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             var rescore = await _scoring.ScoreExamAsync(examId, userId, role);
             if (!rescore.Ok)
                 return new SaveBookletResult { Status = rescore.Status, Errors = rescore.Errors };
-            return new SaveBookletResult { Status = ExamFileStatus.Ok, Rescored = true };
+            // Nihai puanı değişen her öğrenci için ayrı satır (aynı işlem grubu)
+            var changed = await _history.CompleteAsync(scope, GradeChangeKind.AnswerKey, userId);
+            return new SaveBookletResult { Status = ExamFileStatus.Ok, Rescored = true, ChangedStudents = changed };
         }
+        await _history.CompleteAsync(scope, GradeChangeKind.AnswerKey, userId);
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 

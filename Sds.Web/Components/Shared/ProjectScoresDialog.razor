@@ -38,6 +38,14 @@
             }
         }
 
+        @* Tamamlanmış sınav: proje dosyası toplu değişikliktir, tek gerekçe sorulur (yükleme ve kaldırma için) *@
+        @if (RequireReason && _result is not { Ok: true })
+        {
+            <MudTextField T="string" @bind-Value="_reason" Label="Değişiklik gerekçesi (zorunlu)" Variant="Variant.Outlined"
+                          Lines="2" Immediate="true" Class="mt-3" MaxLength="GradeHistoryService.MaxReasonLength"
+                          HelperText="En az 5 karakter. Nihai puanı değişen her öğrenci için not geçmişine yazılır." />
+        }
+
         @if (_errors.Count > 0)
         {
             <MudAlert Severity="Severity.Error" Class="mt-3">
@@ -86,7 +94,7 @@
         @if (HasProject && _result is not { Ok: true })
         {
             <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Delete"
-                       Disabled="_busy" OnClick="RemoveAsync">Proje Notlarını Kaldır</MudButton>
+                       Disabled="@(_busy || ReasonMissing)" OnClick="RemoveAsync">Proje Notlarını Kaldır</MudButton>
         }
         <MudSpacer />
         @if (_result is { Ok: true })
@@ -96,7 +104,7 @@
         else
         {
             <MudButton OnClick="Cancel">Vazgeç</MudButton>
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_file is null || WeightError is not null || _busy)"
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_file is null || WeightError is not null || _busy || ReasonMissing)"
                        OnClick="ImportAsync">Yükle</MudButton>
         }
     </DialogActions>
@@ -112,6 +120,11 @@
     [Parameter] public bool HasProject { get; set; }
     [Parameter] public int ExamPercent { get; set; } = 80;
     [Parameter] public int ProjectPercent { get; set; } = 20;
+    /// <summary>Sınav Tamamlandı: gerekçe zorunlu.</summary>
+    [Parameter] public bool RequireReason { get; set; }
+
+    private string? _reason;
+    private bool ReasonMissing => RequireReason && GradeHistoryService.ValidateReason(_reason) is not null;
 
     private IBrowserFile? _file;
     private int _examPercent;
@@ -147,7 +160,7 @@
         {
             await using var stream = _file.OpenReadStream(ExamFileService.MaxFileSize + 1);
             _result = await Adjustments.ImportProjectScoresAsync(
-                ExamId, new ExamUploadFile(_file.Name, stream), _examPercent, _projectPercent, UserId, Role);
+                ExamId, new ExamUploadFile(_file.Name, stream), _examPercent, _projectPercent, UserId, Role, RequireReason ? _reason : null);
         }
         catch (IOException)
         {
@@ -166,12 +179,12 @@
     private async Task RemoveAsync()
     {
         _busy = true;
-        var result = await Adjustments.RemoveProjectScoresAsync(ExamId, UserId, Role);
+        var result = await Adjustments.RemoveProjectScoresAsync(ExamId, UserId, Role, RequireReason ? _reason : null);
         _busy = false;
         if (result.Ok)
             MudDialog.Close(DialogResult.Ok(true));
         else
-            _errors = ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Bu sınava erişim yetkiniz yok veya sınav bulunamadı."];
     }
 
     private void Close() => MudDialog.Close(DialogResult.Ok(true));

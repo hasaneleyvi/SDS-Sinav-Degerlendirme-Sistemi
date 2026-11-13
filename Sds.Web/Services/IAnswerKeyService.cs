@@ -29,6 +29,8 @@ public class SaveBookletResult
     public List<string> Errors { get; init; } = [];
     /// <summary>Tamamlanmış sınavda puanlar yeni anahtarla yeniden hesaplandı.</summary>
     public bool Rescored { get; init; }
+    /// <summary>Tamamlanmış sınavda nihai puanı değişen öğrenci sayısı (not geçmişine yazıldı).</summary>
+    public int ChangedStudents { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
@@ -42,7 +44,7 @@ public interface IAnswerKeyService
     /// </summary>
     Task<SaveBookletResult> SaveBookletAsync(
         int examId, AnswerKeySettings settings, string booklet,
-        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role);
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null);
 
     /// <summary>
     /// Henüz kitapçık kaydedilmemişken ayarları (maks. puan, kitapçık sayısı, dinamik puan, çoklu doğru)

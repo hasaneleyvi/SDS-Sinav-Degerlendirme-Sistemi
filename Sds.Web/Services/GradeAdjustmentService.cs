@@ -4,8 +4,12 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class GradeAdjustmentService(AppDbContext db, IExamService examService, IClassListReader reader) : IGradeAdjustmentService
+public class GradeAdjustmentService(AppDbContext db, IExamService examService, IClassListReader reader,
+    IGradeHistoryService? history = null) : IGradeAdjustmentService
 {
+    // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
+
     public const int ManualNoteMaxLength = 200;
 
     /// <summary>Oranlar 0-100 arasında ve toplamı 100 olmalı. Hata yoksa null.</summary>
@@ -18,7 +22,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         return null;
     }
 
-    public async Task<AdjustmentResult> AddBonusAsync(int examId, decimal amount, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role)
+    public async Task<AdjustmentResult> AddBonusAsync(int examId, decimal amount, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role, string? reason = null)
     {
         var (status, exam) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
@@ -35,18 +39,28 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (targets.Count == 0)
             return Fail(ExamFileStatus.Invalid, "Bonus uygulanacak, sınava giren öğrenci yok.");
 
+        // Tamamlanmış sınavda gerekçe zorunlu (sunucu kontrolü); değişiklikten önceki notlar saklanır
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
+
         var adjustments = await GetOrCreateAsync(examId, targets);
         foreach (var a in adjustments)
             a.Bonus += amount;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.Bonus, userId);
         return Done(targets.Count);
     }
 
-    public async Task<AdjustmentResult> RemoveBonusAsync(int examId, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role)
+    public async Task<AdjustmentResult> RemoveBonusAsync(int examId, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role, string? reason = null)
     {
         var (status, _) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
             return Fail(status);
+
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
 
         var query = db.ScoreAdjustments.Where(a => a.ExamId == examId && a.Bonus != 0);
         if (studentNumbers is not null)
@@ -55,10 +69,11 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         foreach (var a in adjustments)
             a.Bonus = 0;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.Bonus, userId);
         return Done(adjustments.Count);
     }
 
-    public async Task<AdjustmentResult> SetManualScoreAsync(int examId, string studentNumber, decimal score, string? note, int userId, UserRole role)
+    public async Task<AdjustmentResult> SetManualScoreAsync(int examId, string studentNumber, decimal score, string? note, int userId, UserRole role, string? reason = null)
     {
         var (status, exam) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
@@ -76,14 +91,19 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (targets.Count == 0)
             return Fail(ExamFileStatus.Invalid, "Sınava girmeyen öğrencinin puanı düzeltilemez.");
 
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
+
         var adjustment = (await GetOrCreateAsync(examId, targets)).Single();
         adjustment.ManualScore = score;
         adjustment.ManualNote = note;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.ManualScore, userId);
         return Done(1);
     }
 
-    public async Task<AdjustmentResult> ResetManualScoreAsync(int examId, string studentNumber, int userId, UserRole role)
+    public async Task<AdjustmentResult> ResetManualScoreAsync(int examId, string studentNumber, int userId, UserRole role, string? reason = null)
     {
         var (status, _) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
@@ -93,13 +113,19 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
             .FirstOrDefaultAsync(a => a.ExamId == examId && a.StudentNumber == studentNumber && a.ManualScore != null);
         if (adjustment is null)
             return Done(0);
+
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
+
         adjustment.ManualScore = null;
         adjustment.ManualNote = null;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.ManualScore, userId);
         return Done(1);
     }
 
-    public async Task<ProjectImportResult> ImportProjectScoresAsync(int examId, ExamUploadFile file, int examPercent, int projectPercent, int userId, UserRole role)
+    public async Task<ProjectImportResult> ImportProjectScoresAsync(int examId, ExamUploadFile file, int examPercent, int projectPercent, int userId, UserRole role, string? reason = null)
     {
         var (status, _) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
@@ -138,6 +164,11 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
                 Unmatched = unmatched
             };
 
+        // Proje dosyası toplu işlemdir: tek gerekçe, nihai puanı değişen her öğrenci için satır
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return new ProjectImportResult { Status = ExamFileStatus.Invalid, Errors = [scope.Error] };
+
         // Yeni dosya öncekinin yerine geçer (tek SaveChanges = tek işlem)
         foreach (var old in await db.ScoreAdjustments.Where(a => a.ExamId == examId && a.ProjectScore != null).ToListAsync())
             old.ProjectScore = null;
@@ -150,6 +181,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         exam.ExamWeightPercent = examPercent;
         exam.ProjectWeightPercent = projectPercent;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.ProjectScores, userId);
 
         var withProject = matched.Select(e => e.StudentNumber).ToHashSet();
         var missing = (await AttendedTargetsAsync(examId, null)).Where(n => !withProject.Contains(n)).ToList();
@@ -164,11 +196,15 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         };
     }
 
-    public async Task<AdjustmentResult> RemoveProjectScoresAsync(int examId, int userId, UserRole role)
+    public async Task<AdjustmentResult> RemoveProjectScoresAsync(int examId, int userId, UserRole role, string? reason = null)
     {
         var (status, _) = await AccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok)
             return Fail(status);
+
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
 
         var adjustments = await db.ScoreAdjustments.Where(a => a.ExamId == examId && a.ProjectScore != null).ToListAsync();
         foreach (var a in adjustments)
@@ -177,6 +213,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         exam.ExamWeightPercent = null;
         exam.ProjectWeightPercent = null;
         await db.SaveChangesAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.ProjectScores, userId);
         return Done(adjustments.Count);
     }
 

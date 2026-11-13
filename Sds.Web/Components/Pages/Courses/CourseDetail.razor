@@ -114,6 +114,9 @@ else
                                         <MudMenuItem Disabled="@(!completed)"
                                                      Href="@(completed ? $"/sinav/{exam.Id}/analiz" : null)">Analiz</MudMenuItem>
                                         <MudMenuItem Disabled="@(!completed)" OnClick="@(() => DownloadExcel(exam))">OBİS Excel İndir</MudMenuItem>
+                                        @* Tamamlandıktan sonraki not değişiklikleri; kapalı dönemde sadece görüntüleme (Geri Al pasif) *@
+                                        <MudMenuItem Disabled="@(!completed)"
+                                                     Href="@(completed ? $"/sinav/{exam.Id}/not-gecmisi" : null)">Not Değişiklik Geçmişi</MudMenuItem>
                                         <MudDivider />
                                         <MudMenuItem Disabled="Closed" OnClick="@(() => DeleteExamAsync(exam))">
                                             <MudText Color="@(Closed ? Color.Default : Color.Error)" Typo="Typo.body2">Sınavı Sil</MudText>

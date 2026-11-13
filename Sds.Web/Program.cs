@@ -73,6 +73,7 @@ builder.Services.AddScoped<IExamFileService, ExamFileService>();
 builder.Services.AddScoped<IAnswerKeyService, AnswerKeyService>();
 builder.Services.AddScoped<IScoringService, ScoringService>();
 builder.Services.AddScoped<IGradeAdjustmentService, GradeAdjustmentService>();
+builder.Services.AddScoped<IGradeHistoryService, GradeHistoryService>();
 builder.Services.AddScoped<IMatchingService, MatchingService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<IQuestionAnalysisService, QuestionAnalysisService>();

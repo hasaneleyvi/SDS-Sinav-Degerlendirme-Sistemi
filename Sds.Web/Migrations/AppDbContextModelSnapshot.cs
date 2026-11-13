@@ -473,6 +473,80 @@ namespace Sds.Web.Migrations
                     b.ToTable("Faculties");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.GradeChangeLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsBulk")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("NewFinalScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("NewValue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("OldFinalScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("OldValue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OperationGroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RevertedLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StudentNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperationGroupId");
+
+                    b.HasIndex("RevertedLogId");
+
+                    b.HasIndex("ExamId", "StudentNumber");
+
+                    b.ToTable("GradeChangeLogs");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
                 {
                     b.Property<int>("Id")
@@ -977,6 +1051,17 @@ namespace Sds.Web.Migrations
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.GradeChangeLog", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
                         .WithMany()

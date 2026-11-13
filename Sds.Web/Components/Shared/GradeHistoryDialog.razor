@@ -1,0 +1,29 @@
+@* Adım 4'teki geçmiş ikonu: bir öğrencinin not geçmişi (sadece görüntüleme; geri alma Not Değişiklik Geçmişi sayfasında). *@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Not Geçmişi · @StudentNumber @StudentName</MudText>
+    </TitleContent>
+    <DialogContent>
+        <GradeHistoryTable Rows="Rows" ShowStudent="false" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+            Bir değişikliği geri almak için "Tüm Geçmiş" sayfasını açın (ders sayfasında sınav kartının ⋮ menüsünde de var).
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Href="@($"/sinav/{ExamId}/not-gecmisi")" Variant="Variant.Text" Color="Color.Primary">Tüm Geçmiş</MudButton>
+        <MudButton OnClick="Close" Variant="Variant.Filled" Color="Color.Primary">Kapat</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public int ExamId { get; set; }
+    [Parameter] public string StudentNumber { get; set; } = string.Empty;
+    [Parameter] public string StudentName { get; set; } = string.Empty;
+    [Parameter] public IReadOnlyList<GradeHistoryRow> Rows { get; set; } = [];
+
+    private void Close() => MudDialog.Close();
+}

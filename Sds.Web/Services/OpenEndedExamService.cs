@@ -5,8 +5,12 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class OpenEndedExamService(AppDbContext db, IExamService examService, IClassListReader reader) : IOpenEndedExamService
+public class OpenEndedExamService(AppDbContext db, IExamService examService, IClassListReader reader,
+    IGradeHistoryService? history = null) : IOpenEndedExamService
 {
+    // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
+
     public const int MaxQuestionCount = 50;
     public const decimal MaxExamScore = 1000;
 
@@ -272,7 +276,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         };
     }
 
-    public async Task<OpenEndedResult> SaveGradesAsync(int examId, IReadOnlyList<GradeInput> rows, int userId, UserRole role)
+    public async Task<OpenEndedResult> SaveGradesAsync(int examId, IReadOnlyList<GradeInput> rows, int userId, UserRole role, string? reason = null)
     {
         var (status, exam) = await AccessAsync(examId, userId, role, forEdit: true);
         if (exam is null)
@@ -289,6 +293,11 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var errors = ValidateGrades(questions.Select(q => q.MaxPoints).ToList(), classList, rows);
         if (errors.Count > 0)
             return Fail(ExamFileStatus.Invalid, [.. errors]);
+
+        // Tamamlanmış sınavda (Sınavı Düzenle) gerekçe zorunlu; değişen her soru puanı ayrı satır olarak kaydedilir
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Fail(ExamFileStatus.Invalid, scope.Error);
 
         var byNumber = rows.ToDictionary(r => r.StudentNumber);
         var questionScores = new List<QuestionScore>();
@@ -325,6 +334,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         db.ExamScores.AddRange(examScores);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await _history.CompleteAsync(scope, GradeChangeKind.OpenEndedGrades, userId);
 
         return new OpenEndedResult
         {

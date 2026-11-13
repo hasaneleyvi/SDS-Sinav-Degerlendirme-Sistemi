@@ -3,6 +3,7 @@
 @inject IGradeAdjustmentService Adjustments
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
+@inject IGradeHistoryService History
 
 @if (_result is null)
 {
@@ -99,7 +100,19 @@ else
                 <MudCheckBox T="bool" Value="@_selected.Contains(context.StudentNumber)" Disabled="@(!context.Attended)"
                              ValueChanged="@(v => ToggleRow(context, v))" Size="Size.Small" />
             </MudTd>
-            <MudTd>@context.StudentNumber</MudTd>
+            <MudTd>
+                <div class="d-flex align-center gap-1">
+                    @context.StudentNumber
+                    @* Tamamlandıktan sonra notu değişen öğrenci: geçmiş ikonu → Not Geçmişi penceresi *@
+                    @if (_history.TryGetValue(context.StudentNumber, out var studentHistory))
+                    {
+                        <MudTooltip Text="@($"Not geçmişi ({studentHistory.Count} değişiklik)")">
+                            <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" Color="Color.Warning"
+                                           aria-label="Not geçmişi" OnClick="@(() => OpenHistoryAsync(context, studentHistory))" />
+                        </MudTooltip>
+                    }
+                </div>
+            </MudTd>
             <MudTd>@context.FullName</MudTd>
             @if (context.Attended)
             {
@@ -204,6 +217,13 @@ else
     [Parameter]
     public bool OpenEnded { get; set; }
 
+    /// <summary>Sınav Tamamlandı (Sınavı Düzenle): her not değişikliğinde gerekçe sorulur ve geçmiş ikonları gösterilir.</summary>
+    [Parameter]
+    public bool EditMode { get; set; }
+
+    // Öğrenci no → not geçmişi satırları (sadece değişikliği olan öğrenciler)
+    private Dictionary<string, List<GradeHistoryRow>> _history = [];
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -243,7 +263,43 @@ else
         _distribution = Statistics.CalculateDistribution(_result.Rows);
         var attended = _result.Rows.Where(r => r.Attended).Select(r => r.StudentNumber).ToHashSet();
         _selected.IntersectWith(attended);
+
+        // Not geçmişi sadece tamamlanmış sınavda oluşur
+        _history = [];
+        if (EditMode)
+        {
+            var history = await History.GetHistoryAsync(ExamId, null, _userId, _role);
+            if (history.Ok)
+                _history = history.Rows.GroupBy(r => r.StudentNumber).ToDictionary(g => g.Key, g => g.ToList());
+        }
     }
+
+    private async Task OpenHistoryAsync(ScoreRow row, List<GradeHistoryRow> rows)
+    {
+        var parameters = new DialogParameters<GradeHistoryDialog>
+        {
+            { d => d.ExamId, ExamId },
+            { d => d.StudentNumber, row.StudentNumber },
+            { d => d.StudentName, row.FullName },
+            { d => d.Rows, rows }
+        };
+        await DialogService.ShowAsync<GradeHistoryDialog>("Not Geçmişi", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
+    }
+
+    /// <summary>
+    /// Tamamlanmış sınavda gerekçe sorar (değişen satırlar eski → yeni). Taslakta sorulmaz: "" döner.
+    /// Vazgeç → null (işlem yapılmaz).
+    /// </summary>
+    private async Task<string?> AskReasonAsync(IReadOnlyList<ChangeReasonDialog.Line> lines)
+    {
+        if (!EditMode)
+            return string.Empty;
+        return await ChangeReasonDialog.AskAsync(DialogService, lines);
+    }
+
+    private static ChangeReasonDialog.Line Line(ScoreRow row, string field, string oldValue, string newValue) =>
+        new(row.StudentNumber, row.FullName, field, oldValue, newValue);
 
     private IReadOnlyList<ScoreBin> _distribution = [];
 
@@ -256,9 +312,26 @@ else
             return;
 
         var targets = choice.SelectedOnly ? _selected.ToList() : null;
+
+        // Değişecek satırlar (gerekçe penceresinde gösterilir); sunucu aynı hedefleri kullanır
+        var targetRows = _result!.Rows.Where(r => r.Attended && (targets is null || targets.Contains(r.StudentNumber))).ToList();
+        var lines = choice.Remove
+            ? targetRows.Where(r => r.Bonus != 0)
+                .Select(r => Line(r, "Bonus", ExamLabels.SignedPoints(r.Bonus), "0")).ToList()
+            : targetRows.Select(r => Line(r, "Bonus", ExamLabels.SignedPoints(r.Bonus),
+                ExamLabels.SignedPoints(Math.Round(r.Bonus + choice.Amount, 2, MidpointRounding.AwayFromZero)))).ToList();
+        if (EditMode && lines.Count == 0)
+        {
+            Snackbar.Add("Değişiklik yok.", Severity.Info);
+            return;
+        }
+        var reason = await AskReasonAsync(lines);
+        if (reason is null)
+            return;
+
         var result = choice.Remove
-            ? await Adjustments.RemoveBonusAsync(ExamId, targets, _userId, _role)
-            : await Adjustments.AddBonusAsync(ExamId, choice.Amount, targets, _userId, _role);
+            ? await Adjustments.RemoveBonusAsync(ExamId, targets, _userId, _role, reason)
+            : await Adjustments.AddBonusAsync(ExamId, choice.Amount, targets, _userId, _role, reason);
         await AfterChangeAsync(result, choice.Remove
             ? $"{result.AffectedCount} öğrencinin bonusu kaldırıldı."
             : $"{result.AffectedCount} öğrenciye {ExamLabels.SignedPoints(choice.Amount)} bonus eklendi.");
@@ -280,9 +353,14 @@ else
         if (await dialog.Result is not { Canceled: false, Data: ManualScoreDialog.Result choice })
             return;
 
+        var newManual = choice.Reset ? "Yok" : ExamLabels.Points(Math.Round(choice.Score, 2, MidpointRounding.AwayFromZero));
+        var reason = await AskReasonAsync([Line(row, "Manuel puan", row.ManualScore is decimal oldManual ? ExamLabels.Points(oldManual) : "Yok", newManual)]);
+        if (reason is null)
+            return;
+
         var result = choice.Reset
-            ? await Adjustments.ResetManualScoreAsync(ExamId, row.StudentNumber, _userId, _role)
-            : await Adjustments.SetManualScoreAsync(ExamId, row.StudentNumber, choice.Score, choice.Note, _userId, _role);
+            ? await Adjustments.ResetManualScoreAsync(ExamId, row.StudentNumber, _userId, _role, reason)
+            : await Adjustments.SetManualScoreAsync(ExamId, row.StudentNumber, choice.Score, choice.Note, _userId, _role, reason);
         await AfterChangeAsync(result, choice.Reset ? "Manuel puan kaldırıldı." : "Puan düzeltildi.");
     }
 
@@ -295,7 +373,8 @@ else
             { d => d.Role, _role },
             { d => d.HasProject, _result!.Project is not null },
             { d => d.ExamPercent, _result.Project?.ExamPercent ?? 80 },
-            { d => d.ProjectPercent, _result.Project?.ProjectPercent ?? 20 }
+            { d => d.ProjectPercent, _result.Project?.ProjectPercent ?? 20 },
+            { d => d.RequireReason, EditMode }
         };
         var dialog = await DialogService.ShowAsync<ProjectScoresDialog>("Proje Notları Yükle", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });

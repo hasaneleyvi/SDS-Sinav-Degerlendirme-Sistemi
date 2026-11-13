@@ -10,6 +10,8 @@ public class CancelSaveResult
     public List<string> Warnings { get; init; } = [];
     /// <summary>Puanlar vardı ve yeniden hesaplandı.</summary>
     public bool Rescored { get; init; }
+    /// <summary>Tamamlanmış sınavda nihai puanı değişen öğrenci sayısı (not geçmişine yazıldı).</summary>
+    public int ChangedStudents { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
@@ -23,5 +25,5 @@ public interface ICancelledQuestionService
     /// </summary>
     Task<CancelSaveResult> SaveAsync(
         int examId, IReadOnlyDictionary<string, IReadOnlyCollection<int>> cancelled, CancelMethod method,
-        int userId, UserRole role);
+        int userId, UserRole role, string? reason = null);
 }

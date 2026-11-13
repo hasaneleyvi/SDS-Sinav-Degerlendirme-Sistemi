@@ -75,7 +75,14 @@ else
                     @AuditLabels.ActionName(context.Action)
                 </MudChip>
             </MudTd>
-            <MudTd>@context.Description</MudTd>
+            <MudTd>
+                @context.Description
+                @* Not değişikliği: sınavın Not Değişiklik Geçmişi (Dekanlık sadece görüntüler) *@
+                @if (context is { Action: AuditAction.GradeChanged or AuditAction.GradeChangeReverted, TargetType: AuditTargets.Exam, TargetId: int examId })
+                {
+                    <MudLink Href="@($"/sinav/{examId}/not-gecmisi")" Typo="Typo.body2" Class="ml-1">Geçmiş</MudLink>
+                }
+            </MudTd>
             <MudTd>@(context.DepartmentName ?? "-")</MudTd>
             <MudTd><MudText Typo="Typo.caption">@(context.IpAddress ?? "-")</MudText></MudTd>
         </RowTemplate>

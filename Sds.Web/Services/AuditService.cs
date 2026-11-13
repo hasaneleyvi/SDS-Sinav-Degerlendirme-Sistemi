@@ -60,6 +60,8 @@ public static class AuditLabels
         AuditAction.ExamEdited => "Sınav düzenleme",
         AuditAction.ExamDeleted => "Sınav silme",
         AuditAction.ObisExcelDownloaded => "OBİS Excel indirme",
+        AuditAction.GradeChanged => "Not değişikliği",
+        AuditAction.GradeChangeReverted => "Not değişikliğini geri alma",
         _ => action.ToString()
     };
 
@@ -75,7 +77,7 @@ public record AuditLogFilter(
 
 public record AuditLogRow(
     int Id, DateTime CreatedAt, int? UserId, string UserName, AuditAction Action, string Description,
-    int? DepartmentId, string? DepartmentName, string? IpAddress);
+    int? DepartmentId, string? DepartmentName, string? IpAddress, string? TargetType = null, int? TargetId = null);
 
 public class AuditLogPage
 {
@@ -206,7 +208,7 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
         {
             TotalCount = total,
             Rows = logs.Select(a => new AuditLogRow(a.Id, a.CreatedAt, a.UserId, a.UserName, a.Action, a.Description,
-                a.DepartmentId, a.DepartmentId is int d ? departments.GetValueOrDefault(d) : null, a.IpAddress)).ToList()
+                a.DepartmentId, a.DepartmentId is int d ? departments.GetValueOrDefault(d) : null, a.IpAddress, a.TargetType, a.TargetId)).ToList()
         };
     }
 

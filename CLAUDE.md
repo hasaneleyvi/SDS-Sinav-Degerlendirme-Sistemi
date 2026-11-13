@@ -48,8 +48,8 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 - **Bologna aktarımı:** dersler / öğrenme çıktıları Bologna sisteminden aktarılır (şimdilik sahte sağlayıcı); öğrenme çıktıları sürümlenir.
 - **Sınav bileşenleri:** ara sınav, final, bütünleme, proje, ödev, uygulama, kısa sınav; ağırlıklar ders bazında. Karma sınav (çoktan seçmeli + açık uçlu aynı sınavda).
 - **Yapay zeka:** cevap anahtarı ayrıştırma; soru ↔ öğrenme çıktısı eşleştirme (birincil / ikincil); iyileştirme önerileri. AI SADECE ÖNERİ yapar, son kararı kullanıcı verir. Kullanılan model ve sürüm kaydedilir. AI'ya giden veri kimliksizleştirilir (öğrenci adı/numarası gitmez).
-- **Not değişiklikleri:** her değişiklikte eski değer, yeni değer, kullanıcı, tarih ve gerekçe (zorunlu) saklanır.
-- **Kayıtlar:** denetim kaydı (kim, ne zaman, ne yaptı) ve hata kaydı.
+- **Not değişiklikleri:** her değişiklikte eski değer, yeni değer, kullanıcı, tarih ve gerekçe (zorunlu) saklanır (Görev 22-B ile karşılandı: GradeChangeLog).
+- **Kayıtlar:** denetim kaydı (kim, ne zaman, ne yaptı) ve hata kaydı (Görev 22-A ile karşılandı: AuditLog, ErrorLog).
 - **Raporlar:** PDF + Excel + Word.
 - **Sürümleme, yedekleme ve geri alma** desteklenir.
 - **Güvenlik:** tahmin edilebilir varsayılan şifre yasak (Görev 21-B ile karşılandı).
@@ -63,12 +63,12 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
 | 1 | Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümlere erişemez. | ✅ | Sunucuda `CourseService.GetCourseForUserAsync` + `DepartmentScope.HeadedDepartmentAsync`; başka bölümün kullanıcısı/şifre talebi de kapalı. | 21-A |
-| 2 | Yardımcı öğretim elemanı atanabilir ve yetkisi kaldırılabilir. | ✅ | `CourseInstructor.Role` (Sorumlu/Yardimci), Yardımcı Ekle/Kaldır; yardımcı başka yardımcı atayamaz; kapalı dönemde atama yok. Denetim kaydına yazılması (Yönerge 6) eksik → Görev 22. | 21-B (+22) |
+| 2 | Yardımcı öğretim elemanı atanabilir ve yetkisi kaldırılabilir. | ✅ | `CourseInstructor.Role` (Sorumlu/Yardimci), Yardımcı Ekle/Kaldır; yardımcı başka yardımcı atayamaz; kapalı dönemde atama yok. Atama/kaldırma işlem kaydına yazılıyor (`AuditAction.AssistantAssigned/AssistantRemoved`, Yönerge 6) ✅. Yardımcının not değişikliği kendi adıyla not geçmişine yazılıyor ✅. | 21-B, 22 |
 | 3 | Bologna değişiklikleri eski kayıtları bozmaz. | ❌ | Bologna aktarımı yok. `LearningOutcome` ders seviyesinde ve sürümsüz: metni değişince geçmiş sınavların ÖÇ raporu da değişir. | 24 |
 | 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
 | 5 | Yapay zekânın yanlış ayrıştırdığı cevap anahtarı düzeltilebilir. | 🟡 | Cevap anahtarı elle girilip düzenlenebiliyor (`AnswerKeyService`); AI ayrıştırma ve `IAiService` henüz yok. | 26 |
 | 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir. Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
-| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Optik ayarları ve öğrenme çıktıları sürümsüz; not değişiklik geçmişi (eski/yeni/gerekçe) yok. Tüm ekranlar için yansıma: kontrol edilmeli. | 22, 24, 25 |
+| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Optik ayarları ve öğrenme çıktıları sürümsüz ❌. Tüm ekranlar (analiz raporu, dönem değerlendirme) için yansıma: kontrol edilmeli. | 22, 24, 25 |
 | 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ❌ | AI önerisi yok. | 28 |
 | 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | Sadece OBİS notlu Excel (`/sinav/{id}/excel`) var; analiz raporu sadece ekranda. PDF (QuestPDF) ve Word yok. Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
 
@@ -95,6 +95,9 @@ Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core,
 | Derse sorumlu eğitmen atama | tüm dersler | kendi bölümü | — | — |
 | Yardımcı ekle / kaldır | — | kendi bölümü | dersin sorumlusu ise | ✘ |
 | Sınav, puanlama, eşleştirme, analiz, rapor | — | kendi bölümü | kendi dersleri | o ders + dönem |
+| Not Değişiklik Geçmişi (görme) | tüm sınavlar (salt okunur) | kendi bölümü | kendi dersleri | o ders + dönem |
+| Not değişikliğini geri alma | — | kendi bölümü | kendi dersleri | o ders + dönem |
+| İşlem Kayıtları, Hata Kayıtları | ✔ | — | — | — |
 
 ## Demo Hesapları
 Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık hesabının şifresi konsola bir kez yazılır.
@@ -133,7 +136,8 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - 12-11-2026: Görev 21-A (4b92305): Fakülte/Bölüm yapısı (Faculty, Department; Course.DepartmentId zorunlu, User.DepartmentId Admin için boş), /yonetim/bolumler (bölüm ekle/düzenle, başkan ata), bölüm bazlı yetkiler, dönem/optik/notlandırma düzenleme Dekanlığa taşındı, Kullanıcılar'a Bölüm sütunu + filtre. Migration: AddFacultiesAndDepartments (mevcut veriler BM'ye).
 - Görev 21-B (195bc60): Yardımcı öğretim elemanı (CourseInstructor.Role: Sorumlu/Yardimci; Yardımcı Ekle/Kaldır), rastgele geçici şifre (TemporaryPasswordGenerator, bir kez gösterim + Kopyala), AccountSettings / Hesap:VarsayilanSifre kaldırıldı, Demo:Sifre sadece Development. Migration: AddCourseInstructorRole.
 - Görev 21-C (17f6641): Dönemler'de Ders Sayısı başkan için bölüm bazlı; geçici şifre e-postası (IEmailService: Development'ta App_Data/GidenEpostalar'a .eml, SMTP sadece Production + "Eposta" ayarı dolu). Test sayısı: 499.
-- 13-11-2026: Görev 22-A: İşlem kaydı (AuditLog, `IAuditService` tek yer; giriş/çıkış, şifre, kullanıcı, bölüm, dönem, ders eğitmeni, yardımcı, notlandırma, optik, sınav oluştur/tamamla/düzenle/sil, OBİS Excel) + hata kaydı (ErrorLog; HTTP: `ErrorLogExceptionHandler` + /Error, Blazor: `SdsErrorBoundary` MainLayout'ta). /yonetim/islem-kayitlari ve /yonetim/hata-kayitlari (sadece Dekanlık). Migration: AddAuditAndErrorLogs.
+- 13-11-2026: Görev 22-A (9ae4d98): İşlem kaydı (AuditLog, `IAuditService` tek yer; giriş/çıkış, şifre, kullanıcı, bölüm, dönem, ders eğitmeni, yardımcı, notlandırma, optik, sınav oluştur/tamamla/düzenle/sil, OBİS Excel) + hata kaydı (ErrorLog; HTTP: `ErrorLogExceptionHandler` + /Error, Blazor: `SdsErrorBoundary` MainLayout'ta). /yonetim/islem-kayitlari ve /yonetim/hata-kayitlari (sadece Dekanlık). Migration: AddAuditAndErrorLogs. Test sayısı: 525.
+- Görev 22-B: Not değişikliği geçmişi (GradeChangeLog, `IGradeHistoryService` tek yer: BeginAsync → işlem → CompleteAsync), zorunlu gerekçe (sunucuda), "Değişiklik Gerekçesi" penceresi (`ChangeReasonDialog`), Adım 4'te geçmiş ikonu + Not Geçmişi penceresi, /sinav/{id}/not-gecmisi (ders kartı ⋮ → Not Değişiklik Geçmişi, Geri Al), İşlem Kayıtları'ndan Geçmiş bağlantısı. Migration: AddGradeChangeLogs. Test sayısı: 549.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -149,18 +153,24 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - Kullanıcılar silinmez, pasifleştirilir; dönemler ve bölümler silinmez.
 - İşlem kaydı tek yerden yazılır: `IAuditService.LogAsync` (servislerde, işlem başarıyla kaydedildikten SONRA). Şifre, geçici şifre ve hash ASLA kayda yazılmaz. Kayıtlar silinmez/değiştirilmez; kullanıcı adı kayıt anında kopyalanır. İşlem ve hata kayıtlarını sadece Dekanlık görür (sayfada `[Authorize(Roles=Admin)]` + serviste `AuditService.CanView`).
 - Hata kaydı kendi veritabanı bağlantısıyla yazılır (`ErrorLogService`, singleton) ve asla exception fırlatmaz; kullanıcı sadece genel Türkçe mesajı görür.
+- **Not değişikliği kuralı (bizim yorumumuz, Görev 22-B):** Sınav ilk kez girilirken (Taslak) yapılan girişler "değişiklik" sayılmaz, gerekçe istenmez, geçmiş yazılmaz. Sınav Tamamlandı olduktan sonra (Sınavı Düzenle) yapılan HER not değişikliğinde gerekçe ZORUNLUDUR (en az 5 karakter; arayüzde Kaydet pasif, sunucuda `GradeHistoryService.ValidateReason` ile reddedilir).
+  - Tekil değişiklik (bonus, manuel puan, açık uçlu soru puanı): Kaydet → "Değişiklik Gerekçesi" penceresi, değişen satırlar eski → yeni listelenir; değişen her öğrenci × alan için bir satır.
+  - Toplu yeniden puanlama (cevap anahtarı, iptal, eşleştirme, proje notu dosyası): tek gerekçe; sadece nihai puanı (DisplayScore) değişen HER öğrenci için ayrı satır, aynı `OperationGroupId` ile.
+  - Değişiklik yoksa satır yazılmaz. Her değişiklik ayrıca işlem kaydına özet yazılır ("Vize: 3 öğrencinin notu değişti"). Kapalı dönemde değişiklik ve geri alma engelli.
+  - Tamamlanmış sınavda Adım 3 "İleri" yeniden puanlama yapmaz (puanlar her eşleştirme değişikliğinde gerekçeyle zaten yeniden hesaplanır).
+- **Geri alma kuralı (Görev 22-B):** Not Değişiklik Geçmişi'nde sadece TEKİL satırlar (bonus, manuel puan, soru puanı) geri alınabilir; gerekçe zorunlu; alan eski değere döner, puan ve istatistikler okunurken yeniden hesaplanır; geri alma yeni bir satırdır (`RevertedLogId` dolu) + işlem kaydı. Alan hâlâ o kaydın YeniDeger'ine eşit değilse geri alınamaz ("Bu değer sonradan tekrar değişti"). Toplu yeniden puanlama satırları (cevap anahtarı, iptal, eşleştirme, proje dosyası) geri alınamaz — Sınavı Düzenle ile tekrar değiştirilir. Geri alma satırı ve zaten geri alınmış satır tekrar geri alınamaz.
+- Not geçmişini görme: sınavın sorumlu ve yardımcı eğitmeni, bölüm başkanı (kendi bölümü) ve Dekanlık (tüm sınavlar, sadece görüntüleme; İşlem Kayıtları'ndaki "Geçmiş" bağlantısı). Geri alma: sınavı düzenleyebilen kullanıcı (`GetExamForEditAsync`). Not geçmişi sınav silinince silinir; silme işleminin kendisi işlem kaydında kalır.
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Kalan görevler (bu sırayla)
-1. Görev 22: Denetim kaydı + not değişiklik geçmişi (eski/yeni/kullanıcı/tarih, gerekçe zorunlu) + hata kaydı + geri alma.
-2. Görev 23: Ders değerlendirme planı (tüm bileşenler, ders bazında ağırlık) + karma sınav + Dönem Analiz Raporu + önceki dönemlerle karşılaştırma.
-3. Görev 24: Bologna aktarımı (sahte sağlayıcı) + öğrenme çıktısı sürümleme.
-4. Görev 25: Optik çift işaret + çoklu şablon.
-5. Görev 26: AI-1 cevap anahtarı ayrıştırma.
-6. Görev 27: AI-2 soru ↔ çıktı eşleştirme (birincil/ikincil) + genişletilmiş ÖÇ analizi.
-7. Görev 28: AI-3 iyileştirme önerileri + MÜDEK.
-8. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02.
-9. Görev 30: Soru bankası + yedekleme.
+1. Görev 23: Ders değerlendirme planı (tüm bileşenler, ders bazında ağırlık) + karma sınav + Dönem Analiz Raporu + önceki dönemlerle karşılaştırma.
+2. Görev 24: Bologna aktarımı (sahte sağlayıcı) + öğrenme çıktısı sürümleme.
+3. Görev 25: Optik çift işaret + çoklu şablon.
+4. Görev 26: AI-1 cevap anahtarı ayrıştırma.
+5. Görev 27: AI-2 soru ↔ çıktı eşleştirme (birincil/ikincil) + genişletilmiş ÖÇ analizi.
+6. Görev 28: AI-3 iyileştirme önerileri + MÜDEK.
+7. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02.
+8. Görev 30: Soru bankası + yedekleme.
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).

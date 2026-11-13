@@ -1,0 +1,71 @@
+@* Not geçmişi tablosu: Not Geçmişi penceresi (tek öğrenci) ve Not Değişiklik Geçmişi sayfası (tüm sınav) kullanır. *@
+
+<MudTable Items="Rows" Dense="true" Hover="true" Elevation="0" HorizontalScrollbar="true" Breakpoint="Breakpoint.None">
+    <HeaderContent>
+        <MudTh Style="white-space: nowrap;">Zaman</MudTh>
+        <MudTh>Kullanıcı</MudTh>
+        @if (ShowStudent)
+        {
+            <MudTh>Öğrenci</MudTh>
+        }
+        <MudTh>Alan</MudTh>
+        <MudTh>Eski</MudTh>
+        <MudTh>Yeni</MudTh>
+        <MudTh Style="white-space: nowrap;">Nihai Puan</MudTh>
+        <MudTh>Gerekçe</MudTh>
+        <MudTh>İşlem</MudTh>
+        @if (OnRevert.HasDelegate)
+        {
+            <MudTh></MudTh>
+        }
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd Style="white-space: nowrap;">@context.ChangedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+        <MudTd>@context.UserName</MudTd>
+        @if (ShowStudent)
+        {
+            <MudTd Style="white-space: nowrap;">@context.StudentNumber <span class="mud-text-secondary">@context.StudentName</span></MudTd>
+        }
+        <MudTd>@GradeHistoryService.FieldName(context.Field, context.QuestionNo)</MudTd>
+        <MudTd>@Value(context.Field, context.OldValue)</MudTd>
+        <MudTd><b>@Value(context.Field, context.NewValue)</b></MudTd>
+        <MudTd Style="white-space: nowrap;">@ExamLabels.Points(context.OldFinalScore) → <b>@ExamLabels.Points(context.NewFinalScore)</b></MudTd>
+        <MudTd>@context.Reason</MudTd>
+        <MudTd>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                     Color="@(context.RevertedLogId is not null ? Color.Warning : context.IsBulk ? Color.Info : Color.Default)">
+                @(context.RevertedLogId is not null ? "Geri alma" : GradeHistoryService.KindName(context.Kind))@(context.IsBulk ? " · toplu" : "")
+            </MudChip>
+        </MudTd>
+        @if (OnRevert.HasDelegate)
+        {
+            <MudTd>
+                <MudTooltip Text="@(context.CanRevert ? "Bu değişikliği geri al" : context.RevertBlockedReason)">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo"
+                               Disabled="@(!context.CanRevert || Busy)" OnClick="() => OnRevert.InvokeAsync(context)">Geri Al</MudButton>
+                </MudTooltip>
+            </MudTd>
+        }
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2">Not değişikliği yok.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<GradeHistoryRow> Rows { get; set; } = [];
+    [Parameter] public bool ShowStudent { get; set; } = true;
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Verilirse "Geri Al" sütunu gösterilir.</summary>
+    [Parameter] public EventCallback<GradeHistoryRow> OnRevert { get; set; }
+
+    // Bonus işaretli gösterilir; boş değer: manuel/proje "yok", ham puan "girmedi", soru "boş"
+    private static string Value(GradeField field, decimal? value) => (field, value) switch
+    {
+        (GradeField.Bonus, decimal v) => ExamLabels.SignedPoints(v),
+        (GradeField.RawScore, null) => "Girmedi",
+        (GradeField.QuestionScore, null) => "Boş",
+        (_, null) => "Yok",
+        (_, decimal v) => ExamLabels.Points(v)
+    };
+}

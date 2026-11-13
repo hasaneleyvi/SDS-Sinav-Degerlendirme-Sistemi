@@ -34,20 +34,20 @@ public class ProjectImportResult
 public interface IGradeAdjustmentService
 {
     /// <summary>Bonus ekler (eksi olabilir, mevcut bonusa eklenir). studentNumbers null ise tüm girenlere; girmeyenler atlanır.</summary>
-    Task<AdjustmentResult> AddBonusAsync(int examId, decimal amount, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role);
+    Task<AdjustmentResult> AddBonusAsync(int examId, decimal amount, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role, string? reason = null);
 
     /// <summary>Bonusu sıfırlar. studentNumbers null ise tüm öğrencilerde.</summary>
-    Task<AdjustmentResult> RemoveBonusAsync(int examId, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role);
+    Task<AdjustmentResult> RemoveBonusAsync(int examId, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role, string? reason = null);
 
     /// <summary>Öğrencinin sınav puanını elle girer (0 - MaxPuan); açıklama isteğe bağlı.</summary>
-    Task<AdjustmentResult> SetManualScoreAsync(int examId, string studentNumber, decimal score, string? note, int userId, UserRole role);
+    Task<AdjustmentResult> SetManualScoreAsync(int examId, string studentNumber, decimal score, string? note, int userId, UserRole role, string? reason = null);
 
     /// <summary>Manuel puanı kaldırır; puan yeniden ham puan + bonus olur.</summary>
-    Task<AdjustmentResult> ResetManualScoreAsync(int examId, string studentNumber, int userId, UserRole role);
+    Task<AdjustmentResult> ResetManualScoreAsync(int examId, string studentNumber, int userId, UserRole role, string? reason = null);
 
     /// <summary>Proje notlarını Excel'den yükler (öncekilerin yerine) ve oranları kaydeder. Oranların toplamı 100 olmalı.</summary>
-    Task<ProjectImportResult> ImportProjectScoresAsync(int examId, ExamUploadFile file, int examPercent, int projectPercent, int userId, UserRole role);
+    Task<ProjectImportResult> ImportProjectScoresAsync(int examId, ExamUploadFile file, int examPercent, int projectPercent, int userId, UserRole role, string? reason = null);
 
     /// <summary>Tüm proje notlarını ve oranları kaldırır.</summary>
-    Task<AdjustmentResult> RemoveProjectScoresAsync(int examId, int userId, UserRole role);
+    Task<AdjustmentResult> RemoveProjectScoresAsync(int examId, int userId, UserRole role, string? reason = null);
 }

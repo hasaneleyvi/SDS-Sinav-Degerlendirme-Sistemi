@@ -122,6 +122,10 @@ else
     [Parameter]
     public EventCallback OnSaved { get; set; }
 
+    /// <summary>Sınav Tamamlandı: kaydetmeden önce değişen hücreler listelenir ve gerekçe sorulur.</summary>
+    [Parameter]
+    public bool EditMode { get; set; }
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -197,11 +201,28 @@ else
         if (!_dirty && _state.HasScores)
             return true;
 
+        var rows = _rows.Select(r => new GradeInput(r.StudentNumber, r.Absent, r.Points)).ToList();
+
+        // Tamamlanmış sınav: değişen hücreler eski → yeni gösterilir, gerekçe zorunlu (sunucu da kontrol eder)
+        string? reason = null;
+        if (EditMode)
+        {
+            var lines = ChangedLines(rows);
+            if (lines.Count == 0)
+            {
+                _dirty = false;
+                Snackbar.Add("Değişiklik yok.", Severity.Info);
+                return true;
+            }
+            reason = await ChangeReasonDialog.AskAsync(Dialogs, lines);
+            if (reason is null)
+                return false;
+        }
+
         _busy = true;
         _errors = [];
         var user = (await AuthState).User;
-        var rows = _rows.Select(r => new GradeInput(r.StudentNumber, r.Absent, r.Points)).ToList();
-        var result = await OpenEnded.SaveGradesAsync(ExamId, rows, user.GetUserId(), user.GetRole());
+        var result = await OpenEnded.SaveGradesAsync(ExamId, rows, user.GetUserId(), user.GetRole(), reason);
         _busy = false;
         if (!result.Ok)
         {
@@ -215,6 +236,34 @@ else
         StateHasChanged();
         return true;
     }
+
+    // Kayıtlı notlarla ekrandakileri karşılaştırır (sunucudaki Girmedi kuralıyla aynı: tüm hücreler boş = Girmedi)
+    private List<ChangeReasonDialog.Line> ChangedLines(List<GradeInput> rows)
+    {
+        var n = _state!.Questions.Count;
+        var names = _rows.ToDictionary(r => r.StudentNumber, r => r.FullName);
+        var lines = new List<ChangeReasonDialog.Line>();
+        foreach (var row in rows)
+        {
+            var saved = _state.Saved.GetValueOrDefault(row.StudentNumber) ?? new GradeInput(row.StudentNumber, true, new decimal?[n]);
+            var name = names.GetValueOrDefault(row.StudentNumber) ?? string.Empty;
+            if (saved.IsAbsent != row.IsAbsent)
+            {
+                lines.Add(new(row.StudentNumber, name, "Durum", saved.IsAbsent ? "Girmedi" : "Girdi", row.IsAbsent ? "Girmedi" : "Girdi"));
+                continue;
+            }
+            if (row.IsAbsent)
+                continue;
+            for (var q = 0; q < n; q++)
+            {
+                if (saved.Points[q] != row.Points[q])
+                    lines.Add(new(row.StudentNumber, name, $"Soru {q + 1}", Cell(saved.Points[q]), Cell(row.Points[q])));
+            }
+        }
+        return lines;
+    }
+
+    private static string Cell(decimal? value) => value is decimal v ? ExamLabels.Points(v) : "Boş";
 
     private async Task ImportAsync(IBrowserFile? file)
     {

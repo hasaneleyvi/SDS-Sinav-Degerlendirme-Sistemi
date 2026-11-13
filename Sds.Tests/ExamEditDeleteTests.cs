@@ -233,7 +233,7 @@ public sealed class ExamEditDeleteTests : IDisposable
         // B kitapçığında soru 13 artık "C": 233011002 bir soru daha doğru yapar (13 × 4 = 52)
         var answers = Enumerable.Repeat("B", N).ToArray();
         answers[12] = "C";
-        var result = await _keys.SaveBookletAsync(_examId, Settings, "B", answers, null, _ownerId, Role);
+        var result = await _keys.SaveBookletAsync(_examId, Settings, "B", answers, null, _ownerId, Role, "Anahtar düzeltmesi");
 
         Assert.True(result.Ok, string.Join("; ", result.Errors));
         Assert.True(result.Rescored);
@@ -285,7 +285,7 @@ public sealed class ExamEditDeleteTests : IDisposable
         await _db.StudentMatches.Where(m => m.Id == record.Id).ExecuteDeleteAsync();
 
         var status = await _matching.SaveDecisionsAsync(_examId,
-            new ManualDecisions([new ManualMatchPair(record.OptikRecordId, "233011002")], [], []), _ownerId, Role);
+            new ManualDecisions([new ManualMatchPair(record.OptikRecordId, "233011002")], [], []), _ownerId, Role, "Optik numarası hatalı okunmuş");
 
         Assert.Equal(ExamFileStatus.Ok, status);
         // Puanlar silinmedi, yeniden hesaplandı; bonus korundu

@@ -138,7 +138,7 @@ public sealed class TermEvaluationTests : IDisposable
         await SeedVizeAndFinalAsync();
         // Final'de Ahmet'e +5 bonus (Adım 4): Final 88 → 93, ortalama 28,8 + 55,8 = 84,60
         var finalId = await _db.Exams.Where(e => e.ExamType == ExamType.Final).Select(e => e.Id).SingleAsync();
-        Assert.True((await Get<IGradeAdjustmentService>().AddBonusAsync(finalId, 5, ["233011001"], _ownerId, Role)).Ok);
+        Assert.True((await Get<IGradeAdjustmentService>().AddBonusAsync(finalId, 5, ["233011001"], _ownerId, Role, "Bonus gerekçesi")).Ok);
         _db.ChangeTracker.Clear();
 
         var result = await Get<TermEvaluationService>().GetEvaluationAsync(_courseId, _ownerId, Role);

@@ -510,7 +510,7 @@ public sealed class OpenEndedExamTests : IDisposable
         // Öğrenci puanı değiştirilebilir; bonus korunur
         var grades = SampleGrades();
         grades[0] = Row("233011001", 20, 20, 20, 20, 0);
-        Assert.True((await _service.SaveGradesAsync(_examId, grades, _ownerId, Role)).Ok);
+        Assert.True((await _service.SaveGradesAsync(_examId, grades, _ownerId, Role, "İtiraz sonrası düzeltme")).Ok);
         var scoring = new ScoringService(_db, _exams);
         var row = (await scoring.GetScoresAsync(_examId, _ownerId, Role)).Rows.Single(r => r.StudentNumber == "233011001");
         Assert.Equal(80m, row.RawScore);

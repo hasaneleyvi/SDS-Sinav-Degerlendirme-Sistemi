@@ -34,7 +34,9 @@ public enum AuditAction
     ExamCompleted,
     ExamEdited,
     ExamDeleted,
-    ObisExcelDownloaded
+    ObisExcelDownloaded,
+    GradeChanged,
+    GradeChangeReverted
 }
 
 /// <summary>

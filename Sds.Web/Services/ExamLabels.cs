@@ -24,6 +24,9 @@ public static class ExamLabels
     /// <summary>Puan gösterimi: tam sayıysa "4", değilse "3,85" (Türkçe ondalık virgül).</summary>
     public static string Points(decimal value) => value.ToString("0.##", Turkish);
 
+    /// <summary>Boş olabilen puan (not geçmişi): null → "—" (yok / girmedi / boş hücre).</summary>
+    public static string Points(decimal? value) => value is decimal v ? Points(v) : "—";
+
     /// <summary>Her zaman 2 ondalık: "81,60" (dönem ağırlıklı ortalaması).</summary>
     public static string TwoDecimals(decimal value) => value.ToString("0.00", Turkish);
 

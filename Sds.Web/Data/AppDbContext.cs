@@ -30,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
+    public DbSet<GradeChangeLog> GradeChangeLogs => Set<GradeChangeLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -215,6 +216,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => x.Action);
             e.HasIndex(x => x.DepartmentId);
+        });
+
+        // Not değişikliği geçmişi: sınava bağlı (sınav silinince silinir); geri alma satırı eskisini gösterir
+        modelBuilder.Entity<GradeChangeLog>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.StudentNumber });
+            e.HasIndex(x => x.OperationGroupId);
+            e.HasIndex(x => x.RevertedLogId);
+            e.Property(x => x.Field).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ErrorLog>(e =>

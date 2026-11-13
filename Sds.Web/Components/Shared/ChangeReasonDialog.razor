@@ -1,0 +1,83 @@
+@* Tamamlanmış sınavda not değişikliği / geri alma öncesi gerekçe penceresi.
+   Tekil değişiklikte değişen satırlar eski → yeni listelenir; toplu yeniden puanlamada sadece açıklama gösterilir.
+   Gerekçe kuralı sunucuyla aynı: GradeHistoryService.ValidateReason (en az 5 karakter). *@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (Message is not null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@Message</MudAlert>
+        }
+        @if (Lines.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Değişecek değerler (@Lines.Count)</MudText>
+            <div style="max-height: 16rem; overflow: auto;" class="mb-3">
+                <MudSimpleTable Dense="true" Hover="true">
+                    <thead>
+                        <tr><th>Öğrenci</th><th>Alan</th><th>Eski</th><th></th><th>Yeni</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in Lines)
+                        {
+                            <tr>
+                                <td>@line.StudentNumber <span class="mud-text-secondary">@line.StudentName</span></td>
+                                <td>@line.Field</td>
+                                <td>@line.OldValue</td>
+                                <td>→</td>
+                                <td><b>@line.NewValue</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </div>
+        }
+        <MudTextField T="string" @bind-Value="_reason" Label="Değişiklik gerekçesi (zorunlu)" Variant="Variant.Outlined"
+                      Lines="3" Immediate="true" AutoFocus="true" MaxLength="GradeHistoryService.MaxReasonLength"
+                      Counter="GradeHistoryService.MaxReasonLength"
+                      Placeholder="Örn. 12. sorunun cevap anahtarı hatalıydı; itiraz kabul edildi"
+                      HelperText="En az 5 karakter. Gerekçe, kullanıcı adınız ve tarihle birlikte not geçmişine kaydedilir." />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(GradeHistoryService.ValidateReason(_reason) is not null)"
+                   OnClick="Save">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>Penceredeki bir satır: öğrenci, alan, eski → yeni (ekranda gösterilecek metinler).</summary>
+    public record Line(string StudentNumber, string StudentName, string Field, string OldValue, string NewValue);
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public string Title { get; set; } = "Değişiklik Gerekçesi";
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public IReadOnlyList<Line> Lines { get; set; } = [];
+    [Parameter] public string SaveText { get; set; } = "Kaydet";
+
+    private string? _reason;
+
+    private void Save() => MudDialog.Close(DialogResult.Ok(_reason!.Trim()));
+
+    private void Cancel() => MudDialog.Cancel();
+
+    /// <summary>Pencereyi açar; gerekçeyi döner (Vazgeç → null).</summary>
+    public static async Task<string?> AskAsync(IDialogService dialogs, IReadOnlyList<Line>? lines = null, string? message = null,
+        string title = "Değişiklik Gerekçesi", string saveText = "Kaydet")
+    {
+        var parameters = new DialogParameters<ChangeReasonDialog>
+        {
+            { d => d.Title, title },
+            { d => d.Message, message },
+            { d => d.Lines, lines ?? [] },
+            { d => d.SaveText, saveText }
+        };
+        var dialog = await dialogs.ShowAsync<ChangeReasonDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        return await dialog.Result is { Canceled: false, Data: string reason } ? reason : null;
+    }
+}

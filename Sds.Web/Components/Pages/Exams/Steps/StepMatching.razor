@@ -1,5 +1,6 @@
 @inject IMatchingService Matching
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
 
 @if (_state is null || _draft is null)
 {
@@ -282,6 +283,18 @@ else
     [Parameter]
     public EventCallback<bool> OnReadyChanged { get; set; }
 
+    /// <summary>Sınav Tamamlandı: eşleştirme değişikliği toplu yeniden puanlamadır, tek gerekçe sorulur.</summary>
+    [Parameter]
+    public bool EditMode { get; set; }
+
+    private const string BulkReasonMessage =
+        "Eşleştirme değişikliği sınavı yeniden puanlar. Nihai puanı değişen her öğrenci için bu gerekçeyle bir kayıt yazılır " +
+        "(toplu işlem: tek tek geri alınamaz).";
+
+    // Taslakta gerekçe sorulmaz (""), tamamlanmış sınavda sorulur; Vazgeç → null
+    private async Task<string?> AskReasonAsync() =>
+        EditMode ? await ChangeReasonDialog.AskAsync(Dialogs, message: BulkReasonMessage) : string.Empty;
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -320,12 +333,15 @@ else
     public async Task<bool> CompleteAsync()
     {
         if (_draft is null) return false;
-        _busy = true;
         var user = (await AuthState).User;
 
         if (_draft.HasChanges)
         {
-            var saved = await Matching.SaveDecisionsAsync(ExamId, _draft.ToDecisions(), user.GetUserId(), user.GetRole());
+            var reason = await AskReasonAsync();
+            if (reason is null)
+                return false;
+            _busy = true;
+            var saved = await Matching.SaveDecisionsAsync(ExamId, _draft.ToDecisions(), user.GetUserId(), user.GetRole(), reason);
             _draft = null;   // kaydedildi (veya geçersizdi): ekran kayıtlı durumdan yeniden kurulur
             if (saved != ExamFileStatus.Ok)
             {
@@ -346,6 +362,7 @@ else
             return false;
         }
 
+        _busy = true;
         var result = await Matching.CompleteAsync(ExamId, user.GetUserId(), user.GetRole());
         _busy = false;
         if (!result.Ok)
@@ -401,18 +418,21 @@ else
     // ---- Öneriler (mevcut kural: hemen kaydedilir) ----
 
     private Task AcceptAsync(int optikRecordId) =>
-        RunAsync(user => Matching.AcceptSuggestionsAsync(ExamId, [optikRecordId], user.GetUserId(), user.GetRole()));
+        RunAsync((user, reason) => Matching.AcceptSuggestionsAsync(ExamId, [optikRecordId], user.GetUserId(), user.GetRole(), reason));
 
     private Task AcceptAllAsync() =>
-        RunAsync(user => Matching.AcceptSuggestionsAsync(ExamId, null, user.GetUserId(), user.GetRole()));
+        RunAsync((user, reason) => Matching.AcceptSuggestionsAsync(ExamId, null, user.GetUserId(), user.GetRole(), reason));
 
     private Task RejectAsync(int optikRecordId) =>
-        RunAsync(user => Matching.RejectSuggestionAsync(ExamId, optikRecordId, user.GetUserId(), user.GetRole()));
+        RunAsync((user, reason) => Matching.RejectSuggestionAsync(ExamId, optikRecordId, user.GetUserId(), user.GetRole(), reason));
 
-    private async Task RunAsync(Func<ClaimsPrincipal, Task<ExamFileStatus>> action)
+    private async Task RunAsync(Func<ClaimsPrincipal, string, Task<ExamFileStatus>> action)
     {
+        var reason = await AskReasonAsync();
+        if (reason is null)
+            return;
         _busy = true;
-        var status = await action((await AuthState).User);
+        var status = await action((await AuthState).User, reason);
         if (status != ExamFileStatus.Ok)
             Snackbar.Add("İşlem yapılamadı.", Severity.Error);
         await LoadAsync();

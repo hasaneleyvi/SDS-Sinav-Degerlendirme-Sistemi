@@ -1,0 +1,112 @@
+@page "/sinav/{ExamId:int}/not-gecmisi"
+@attribute [Authorize(Roles = RoleNames.Instructors + "," + RoleNames.Admin)]
+@inject IGradeHistoryService History
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+@* Yetki sunucuda (GradeHistoryService): sınavın sorumlu/yardımcı eğitmeni, bölüm başkanı (kendi bölümü),
+   Dekanlık (sadece görüntüleme). Geri alma: sınavı düzenleyebilen kullanıcı ve dönem açık. *@
+
+<PageTitle>Not Değişiklik Geçmişi - SDS</PageTitle>
+
+<MudBreadcrumbs Items="Breadcrumbs" />
+
+@if (_result is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_result.Status == ExamFileStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Sınav bulunamadı.</MudAlert>
+}
+else if (!_result.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu sınavın not geçmişini görme yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.overline" Class="mud-text-secondary">@_result.ExamTitle</MudText>
+    <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Not Değişiklik Geçmişi</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+        Sınav tamamlandıktan sonra yapılan her not değişikliği: eski ve yeni değer, nihai puan, kullanıcı, tarih ve gerekçe.
+        Tekil değişiklikler (bonus, manuel puan, soru puanı) değer hâlâ aynıysa geri alınabilir; toplu yeniden puanlama
+        (cevap anahtarı, iptal, eşleştirme, proje dosyası) satırları geri alınamaz — Sınavı Düzenle ile tekrar değiştirilir.
+    </MudText>
+
+    @if (!_result.CanEdit)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" Icon="@Icons.Material.Outlined.Lock">
+            Sadece görüntüleme: geri alma için sınavın eğitmeni olmalı ve dönem açık olmalıdır.
+        </MudAlert>
+    }
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
+        <MudTextField T="string" @bind-Value="_search" Placeholder="Numara, ad, kullanıcı veya gerekçe ara" Immediate="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 24rem;" />
+        <MudSpacer />
+        <MudText Typo="Typo.body2">@FilteredRows.Count kayıt</MudText>
+    </MudStack>
+
+    @if (_result.CanEdit)
+    {
+        <GradeHistoryTable Rows="FilteredRows" Busy="_busy" OnRevert="RevertAsync" />
+    }
+    else
+    {
+        <GradeHistoryTable Rows="FilteredRows" />
+    }
+}
+
+@code {
+    [Parameter]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private GradeHistoryResult? _result;
+    private string _search = string.Empty;
+    private bool _busy;
+
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _result is { Ok: true, CourseId: > 0 } r && _role != UserRole.Admin
+            ? [new("Derslerim", "/derslerim"), new("Ders", $"/dersler/{r.CourseId}"), new("Not Değişiklik Geçmişi", null, disabled: true)]
+            : [new("Not Değişiklik Geçmişi", null, disabled: true)];
+
+    private UserRole _role;
+
+    private List<GradeHistoryRow> FilteredRows => _result!.Rows
+        .Where(r => TextSearch.Matches(_search, r.StudentNumber, r.StudentName, r.UserName, r.Reason))
+        .ToList();
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _role = user.GetRole();
+        _result = await History.GetHistoryAsync(ExamId, null, user.GetUserId(), _role);
+    }
+
+    private async Task RevertAsync(GradeHistoryRow row)
+    {
+        var line = new ChangeReasonDialog.Line(row.StudentNumber, row.StudentName,
+            GradeHistoryService.FieldName(row.Field, row.QuestionNo), ExamLabels.Points(row.NewValue), ExamLabels.Points(row.OldValue));
+        var reason = await ChangeReasonDialog.AskAsync(Dialogs, [line],
+            "Alan eski değerine döner; puanlar ve istatistikler yeniden hesaplanır. Geri alma da geçmişe yeni bir satır olarak yazılır.",
+            "Değişikliği Geri Al", "Geri Al");
+        if (reason is null)
+            return;
+
+        _busy = true;
+        var user = (await AuthState).User;
+        var result = await History.RevertAsync(row.Id, reason, user.GetUserId(), user.GetRole());
+        _busy = false;
+        if (result.Ok)
+            Snackbar.Add("Değişiklik geri alındı.", Severity.Success);
+        else
+            Snackbar.Add(result.Errors.Count > 0 ? string.Join(" ", result.Errors) : "Geri alma yetkiniz yok veya dönem kapalı.", Severity.Error);
+        await LoadAsync();
+    }
+}

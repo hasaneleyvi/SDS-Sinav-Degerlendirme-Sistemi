@@ -398,15 +398,28 @@ else
         _state is { Status: ExamFileStatus.Ok } &&
         Letters.All(l => _state.SavedBooklets.Contains(l));
 
+    // Tamamlanmış sınavda cevap anahtarı / iptal değişikliği toplu yeniden puanlamadır: tek gerekçe (Vazgeç → null)
+    private async Task<string?> AskReasonAsync() => EditMode
+        ? await ChangeReasonDialog.AskAsync(Dialogs, message:
+            "Kayıttan sonra sınav yeniden puanlanır. Nihai puanı değişen her öğrenci için bu gerekçeyle bir kayıt yazılır " +
+            "(toplu işlem: tek tek geri alınamaz).")
+        : string.Empty;
+
+    // "3 öğrencinin notu değişti" (sadece tamamlanmış sınavda anlamlı)
+    private string ChangedText(int changed) => EditMode ? $" {changed} öğrencinin notu değişti." : string.Empty;
+
     private async Task SaveAsync(string letter)
     {
+        var reason = await AskReasonAsync();
+        if (reason is null)
+            return;
         _busy = true;
         _errors = [];
         var edit = _booklets[letter];
         var user = (await AuthState).User;
         var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple);
         var result = await AnswerKeys.SaveBookletAsync(
-            ExamId, settings, letter, edit.Answers, _dynamic ? null : edit.Points, user.GetUserId(), user.GetRole());
+            ExamId, settings, letter, edit.Answers, _dynamic ? null : edit.Points, user.GetUserId(), user.GetRole(), reason);
         _busy = false;
 
         if (!result.Ok)
@@ -416,7 +429,7 @@ else
         }
 
         Snackbar.Add(result.Rescored
-            ? $"Kitapçık {letter} kaydedildi; puanlar yeniden hesaplandı."
+            ? $"Kitapçık {letter} kaydedildi; puanlar yeniden hesaplandı.{ChangedText(result.ChangedStudents)}"
             : $"Kitapçık {letter} kaydedildi", Severity.Success);
 
         // Ekran sunucudan yeniden yüklenir. Diğer kitapçıklardaki (veya bu kitapçıktaki) kaydedilmemiş
@@ -486,11 +499,14 @@ else
 
     private async Task SaveCancellationsAsync()
     {
+        var reason = await AskReasonAsync();
+        if (reason is null)
+            return;
         _busy = true;
         _errors = [];
         var cancelled = Letters.ToDictionary(l => l, l => (IReadOnlyCollection<int>)CancelledNumbers(l));
         var user = (await AuthState).User;
-        var result = await Cancellations.SaveAsync(ExamId, cancelled, _cancelMethod, user.GetUserId(), user.GetRole());
+        var result = await Cancellations.SaveAsync(ExamId, cancelled, _cancelMethod, user.GetUserId(), user.GetRole(), reason);
         _busy = false;
 
         if (!result.Ok)
@@ -499,7 +515,7 @@ else
             return;
         }
 
-        Snackbar.Add(result.Rescored ? "İptaller kaydedildi; puanlar yeniden hesaplandı." : "İptaller kaydedildi.", Severity.Success);
+        Snackbar.Add(result.Rescored ? $"İptaller kaydedildi; puanlar yeniden hesaplandı.{ChangedText(result.ChangedStudents)}" : "İptaller kaydedildi.", Severity.Success);
         await LoadAsync();
         _cancelWarnings = result.Warnings.Count > 0
             ? ["İptaller kitapçık soru eşleştirmesiyle (Adım 5) çelişiyor:", .. result.Warnings]

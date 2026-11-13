@@ -93,7 +93,7 @@ public interface IOpenEndedExamService
     Task<GradeEntryState> GetGradeEntryAsync(int examId, int userId, UserRole role);
 
     /// <summary>Soru bazlı notları kaydeder (öncekilerin yerine); ham puan = soru puanları toplamı.</summary>
-    Task<OpenEndedResult> SaveGradesAsync(int examId, IReadOnlyList<GradeInput> rows, int userId, UserRole role);
+    Task<OpenEndedResult> SaveGradesAsync(int examId, IReadOnlyList<GradeInput> rows, int userId, UserRole role, string? reason = null);
 
     /// <summary>Doldurulmuş Excel şablonunu okur ve sınıf listesiyle eşleştirir (kaydetmez).</summary>
     Task<GradeImportResult> ImportGradesAsync(int examId, ExamUploadFile file, int userId, UserRole role);

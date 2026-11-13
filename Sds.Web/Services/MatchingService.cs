@@ -4,8 +4,12 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public class MatchingService(AppDbContext db, IExamService examService, IScoringService scoring) : IMatchingService
+public class MatchingService(AppDbContext db, IExamService examService, IScoringService scoring,
+    IGradeHistoryService? history = null) : IMatchingService
 {
+    // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
+
     /// <summary>
     /// Optik satırlarını sınıf listesiyle eşleştirir (veritabanı yok).
     /// 1) Birebir aynı numara → Exact. 2) Aynı uzunlukta, sadece ilk VEYA sadece son hanesi farklı
@@ -121,35 +125,44 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
     }
 
     public async Task<ExamFileStatus> AcceptSuggestionsAsync(
-        int examId, IReadOnlyCollection<int>? optikRecordIds, int userId, UserRole role)
+        int examId, IReadOnlyCollection<int>? optikRecordIds, int userId, UserRole role, string? reason = null)
     {
         var status = await CheckAccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok) return status;
+        // Tamamlanmış sınavda eşleştirme değişikliği toplu yeniden puanlamadır: gerekçe zorunlu
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null) return ExamFileStatus.Invalid;
 
         var query = db.StudentMatches.Where(m => m.ExamId == examId && !m.Confirmed);
         if (optikRecordIds is not null)
             query = query.Where(m => optikRecordIds.Contains(m.OptikRecordId));
         await query.ExecuteUpdateAsync(s => s.SetProperty(m => m.Confirmed, true));
-        await ScoresChangedAsync(examId, userId, role);
+        await ScoresChangedAsync(examId, userId, role, scope);
         return ExamFileStatus.Ok;
     }
 
-    public async Task<ExamFileStatus> RejectSuggestionAsync(int examId, int optikRecordId, int userId, UserRole role)
+    public async Task<ExamFileStatus> RejectSuggestionAsync(int examId, int optikRecordId, int userId, UserRole role, string? reason = null)
     {
         var status = await CheckAccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok) return status;
+        // Tamamlanmış sınavda eşleştirme değişikliği toplu yeniden puanlamadır: gerekçe zorunlu
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null) return ExamFileStatus.Invalid;
 
         await db.StudentMatches
             .Where(m => m.ExamId == examId && m.OptikRecordId == optikRecordId && !m.Confirmed)
             .ExecuteDeleteAsync();
-        await ScoresChangedAsync(examId, userId, role);
+        await ScoresChangedAsync(examId, userId, role, scope);
         return ExamFileStatus.Ok;
     }
 
-    public async Task<ExamFileStatus> SetIgnoredAsync(int examId, int optikRecordId, bool ignored, int userId, UserRole role)
+    public async Task<ExamFileStatus> SetIgnoredAsync(int examId, int optikRecordId, bool ignored, int userId, UserRole role, string? reason = null)
     {
         var status = await CheckAccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok) return status;
+        // Tamamlanmış sınavda eşleştirme değişikliği toplu yeniden puanlamadır: gerekçe zorunlu
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null) return ExamFileStatus.Invalid;
 
         // Sadece eşleşmesi olmayan öğrenci satırı göz ardı edilebilir
         if (await db.StudentMatches.AnyAsync(m => m.ExamId == examId && m.OptikRecordId == optikRecordId))
@@ -158,15 +171,17 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
             .Where(r => r.ExamId == examId && r.Id == optikRecordId && !r.IsKeyLine)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.IsIgnored, ignored));
         if (updated == 0) return ExamFileStatus.NotFound;
-        await ScoresChangedAsync(examId, userId, role);
+        await ScoresChangedAsync(examId, userId, role, scope);
         return ExamFileStatus.Ok;
     }
 
-    public async Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role)
+    public async Task<ExamFileStatus> SaveDecisionsAsync(int examId, ManualDecisions decisions, int userId, UserRole role, string? reason = null)
     {
         var status = await CheckAccessAsync(examId, userId, role);
         if (status != ExamFileStatus.Ok) return status;
         if (decisions.IsEmpty) return ExamFileStatus.Ok;
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null) return ExamFileStatus.Invalid;
 
         var records = await db.OptikRecords
             .Where(r => r.ExamId == examId && !r.IsKeyLine)
@@ -192,7 +207,7 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
             Confirmed = true
         }));
         await db.SaveChangesAsync();   // tek SaveChanges = tek işlem: hepsi kaydedilir ya da hiçbiri
-        await ScoresChangedAsync(examId, userId, role);
+        await ScoresChangedAsync(examId, userId, role, scope);
         return ExamFileStatus.Ok;
     }
 
@@ -233,6 +248,21 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
                 Errors = ["Bekleyen öneri veya eşleşmeyen optik satırı var."]
             };
 
+        // Tamamlanmış sınavda puanlar her eşleştirme değişikliğinden hemen sonra (gerekçeyle) yeniden hesaplandı;
+        // İleri'de tekrar puanlanmaz, böylece gerekçesiz not değişikliği oluşmaz.
+        var completed = await db.Exams.AnyAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
+        if (completed && await db.ExamScores.AnyAsync(s => s.ExamId == examId))
+        {
+            var scores = await db.ExamScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync();
+            return new ScoringResult
+            {
+                Status = ExamFileStatus.Ok,
+                AttendedCount = scores.Count(s => s.Attended),
+                AbsentCount = scores.Count(s => !s.Attended),
+                WarningCount = scores.Count(s => s.Warning != null)
+            };
+        }
+
         var result = await scoring.ScoreExamAsync(examId, userId, role);
         if (!result.Ok) return result;
 
@@ -251,11 +281,15 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
     // Eşleşme değişince eski puanlar geçersizdir. Taslak sınavda silinir (Adım 3'te İleri ile hesaplanır);
     // tamamlanmış sınavda (düzenleme modu) hemen yeniden hesaplanır, böylece Adım 4-5 hiç puansız kalmaz.
     // ScoreAdjustment (bonus, manuel puan, proje notu) ayrı tabloda olduğu için iki durumda da korunur.
-    private async Task ScoresChangedAsync(int examId, int userId, UserRole role)
+    // Tamamlanmış sınavda nihai puanı değişen her öğrenci not geçmişine yazılır (scope: işlemden önceki notlar).
+    private async Task ScoresChangedAsync(int examId, int userId, UserRole role, GradeChangeScope scope)
     {
         var completed = await db.Exams.AnyAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
         if (completed)
+        {
             await scoring.ScoreExamAsync(examId, userId, role);
+            await _history.CompleteAsync(scope, GradeChangeKind.Matching, userId);
+        }
         else
             await db.ExamScores.Where(s => s.ExamId == examId).ExecuteDeleteAsync();
     }

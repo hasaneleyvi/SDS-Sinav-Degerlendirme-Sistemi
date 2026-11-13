@@ -8,8 +8,12 @@ namespace Sds.Web.Services;
 /// İptal edilen sorular (Adım 2). İptal işaretleri kitapçık başına AnswerKeyItem.IsCancelled'da,
 /// yöntem Exam.CancelMethod'da tutulur. Her işlemde sunucuda ders eğitmeni kontrolü yapılır.
 /// </summary>
-public class CancelledQuestionService(AppDbContext db, IExamService examService, IScoringService scoring) : ICancelledQuestionService
+public class CancelledQuestionService(AppDbContext db, IExamService examService, IScoringService scoring,
+    IGradeHistoryService? history = null) : ICancelledQuestionService
 {
+    // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
+    private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
+
     /// <summary>
     /// İptalleri doğrular (veritabanı yok): numaralar 1..N, her kitapçıkta iptal sayısı aynı,
     /// en az bir soru iptal dışı kalmalı. Listede olmayan kitapçık = 0 iptal.
@@ -73,7 +77,7 @@ public class CancelledQuestionService(AppDbContext db, IExamService examService,
 
     public async Task<CancelSaveResult> SaveAsync(
         int examId, IReadOnlyDictionary<string, IReadOnlyCollection<int>> cancelled, CancelMethod method,
-        int userId, UserRole role)
+        int userId, UserRole role, string? reason = null)
     {
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
@@ -88,6 +92,11 @@ public class CancelledQuestionService(AppDbContext db, IExamService examService,
         var errors = Validate(exam.BookletCount, exam.QuestionCount, cancelled);
         if (errors.Count > 0)
             return Invalid([.. errors]);
+
+        // Tamamlanmış sınavda iptal değişikliği toplu yeniden puanlamadır: tek gerekçe zorunlu
+        var scope = await _history.BeginAsync(examId, reason);
+        if (scope.Error is not null)
+            return Invalid(scope.Error);
 
         var items = await db.AnswerKeyItems.Where(k => k.ExamId == examId).ToListAsync();
         foreach (var item in items)
@@ -105,14 +114,16 @@ public class CancelledQuestionService(AppDbContext db, IExamService examService,
                 return new CancelSaveResult { Status = result.Status, Errors = result.Errors };
             rescored = true;
         }
+        var changed = await _history.CompleteAsync(scope, GradeChangeKind.CancelledQuestions, userId);
 
-        var map = (await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
+        var map =(await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
             .GroupBy(m => m.Booklet)
             .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.QuestionNo, m => m.AQuestionNo));
         return new CancelSaveResult
         {
             Status = ExamFileStatus.Ok,
             Rescored = rescored,
+            ChangedStudents = changed,
             Warnings = FindMapConflicts(cancelled, map)
         };
     }
