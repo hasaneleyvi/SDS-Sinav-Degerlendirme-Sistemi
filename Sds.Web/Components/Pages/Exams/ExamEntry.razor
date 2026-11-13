@@ -34,7 +34,7 @@ else if (_result.Course!.IsReadOnly)
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@closedCourse.Code · @closedCourse.TermName</MudText>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@closedCourse.Name</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-        @ExamLabels.ExamTypeName(closedExam.ExamType) · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)
+        @closedExam.Name · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)
     </MudText>
     <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@TermClosedText.Message</MudAlert>
     @if (closedExam.Status == ExamStatus.Tamamlandi)
@@ -60,7 +60,7 @@ else
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@course.Code · @course.TermName</MudText>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-        @ExamLabels.ExamTypeName(exam.ExamType) · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
+        @exam.Name · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
     </MudText>
 
     @if (EditMode)
@@ -90,7 +90,8 @@ else
             <MudStep Title="@steps[1]" Completed="_keyReady" Disabled="@(ReachableIndex < 1)">
                 @if (_openEnded)
                 {
-                    <StepQuestions ExamId="ExamId" Locked="EditMode" OnSavedChanged="OnQuestionsSavedAsync" />
+                    <StepQuestions ExamId="ExamId" Locked="EditMode" OnSavedChanged="OnQuestionsSavedAsync"
+                                   SingleGrade="@(exam.ExamType is ExamType.Proje or ExamType.Odev or ExamType.Uygulama)" />
                 }
                 else
                 {
@@ -160,7 +161,7 @@ else
     private List<BreadcrumbItem> Breadcrumbs =>
         _result is { Exam: { } exam, Course: { } course }
             ? [new("Derslerim", $"/derslerim?donem={course.TermId}"), new(course.Name, $"/dersler/{course.Id}"),
-               new(ExamLabels.ExamTypeName(exam.ExamType), null, disabled: true)]
+               new(exam.Name, null, disabled: true)]
             : [new("Derslerim", "/derslerim")];
     private int _activeIndex;
     // Ulaşılan en ileri adım (0 tabanlı) = Exam.CurrentStep - 1. Geri dönmek bunu küçültmez.
@@ -237,7 +238,7 @@ else
         var parameters = new DialogParameters<DeleteExamDialog>
         {
             { x => x.ExamId, exam.Id },
-            { x => x.ExamTitle, ExamLabels.ExamTypeName(exam.ExamType) }
+            { x => x.ExamTitle, exam.Name }
         };
         var dialog = await DialogService.ShowAsync<DeleteExamDialog>("Sınavı Sil", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });

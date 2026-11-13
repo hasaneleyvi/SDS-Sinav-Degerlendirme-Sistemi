@@ -58,7 +58,7 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 ### Kabul Kriterleri (Yönerge Bölüm 8, metin aynen)
 "Teslimde aşağıdakiler gösterilmelidir (testlerde mümkün olduğunca gerçek öğrenci verisi yerine sentetik örnek veri kullanılır):"
 
-Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak).
+Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak; Görev 23-A sonrası güncellendi).
 
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
@@ -68,14 +68,14 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 itibarıyla koda bakılarak
 | 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
 | 5 | Yapay zekânın yanlış ayrıştırdığı cevap anahtarı düzeltilebilir. | 🟡 | Cevap anahtarı elle girilip düzenlenebiliyor (`AnswerKeyService`); AI ayrıştırma ve `IAiService` henüz yok. | 26 |
 | 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir. Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
-| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Optik ayarları ve öğrenme çıktıları sürümsüz ❌. Tüm ekranlar (analiz raporu, dönem değerlendirme) için yansıma: kontrol edilmeli. | 22, 24, 25 |
+| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Değerlendirme planı (varsayılan: dönemin kuralında; derse özel: dersin kendisinde, ders döneme bağlı) dönem bazında saklanır; kapalı dönemde ne varsayılan ne derse özel plan değişir; aktif dönemin varsayılan planı değişince geçmiş dönemin Dönem Değerlendirmesi aynı kalır (demo 63,20 / %82,5) — testle doğrulandı ✅ (Görev 23-A). Bonus düzeltmesi Dönem Değerlendirme'ye yansıyor (test) ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Optik ayarları ve öğrenme çıktıları sürümsüz ❌. Analiz raporu için yansıma: kontrol edilmeli. | 22, 23-A, 24, 25 |
 | 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ❌ | AI önerisi yok. | 28 |
 | 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | Sadece OBİS notlu Excel (`/sinav/{id}/excel`) var; analiz raporu sadece ekranda. PDF (QuestPDF) ve Word yok. Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
 
 ## Hocanın ilk istekleri (yönergeden önce; çelişirse yönerge geçerli)
 - E-posta + şifre girişi, ilk girişte şifre değişimi, şifre sıfırlama talepleri.
 - Akademik dönemler; geçmiş notlar ve analizler saklanır.
-- Ders içinde Vize/Final/Bütünleme + Dönem Değerlendirme (en az 2 sınav sonra).
+- Ders içinde Vize/Final/Bütünleme + Dönem Değerlendirme (en az 2 sınav sonra). (Görev 23-A ile yönergeye göre genişletildi: plandaki tüm bileşenler tamamlanınca açılır.)
 - Çoktan seçmeli (optik) ve açık uçlu (soru bazlı puan) sınav.
 - 5 adımlı sihirbaz: Dosya Yükleme → Cevap Anahtarı (çoklu kitapçık, iptal soru) → Veri Eşleştirme (hatalı numara önerisi) → Not Düzenleme (bonus, proje notu) → Öğrenme Çıktıları (kitapçık soru eşleştirme).
 - Analiz raporu, resmi Excel formu (TF-BM-SBA-01/02), OBİS için notlu Excel, PDF.
@@ -90,7 +90,8 @@ Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core,
 | Bölümler, başkan atama | ✔ | — | — | — |
 | Dönem ekleme / Aktif Yap | ✔ | — | — | — |
 | Dönem listesi, Dersleri Aktar | tüm bölümler | kendi bölümü | — | — |
-| Optik ayarları, Notlandırma Kuralları | düzenler | sadece görür (kilitli) | — | — |
+| Optik ayarları, Notlandırma Kuralları (varsayılan değerlendirme planı dahil) | düzenler | sadece görür (kilitli) | — | — |
+| Derse özel değerlendirme planı (BELİRSİZ, bizim yorumumuz) | — | görür (sorumlusu olduğu derste değiştirir) | dersin SORUMLUSU ise değiştirir | sadece görür |
 | Kullanıcılar, şifre talepleri | tüm bölümler | kendi bölümü (Dekanlık ve başkan hariç) | — | — |
 | Derse sorumlu eğitmen atama | tüm dersler | kendi bölümü | — | — |
 | Yardımcı ekle / kaldır | — | kendi bölümü | dersin sorumlusu ise | ✘ |
@@ -139,6 +140,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - 13-11-2026: Görev 22-A (9ae4d98): İşlem kaydı (AuditLog, `IAuditService` tek yer; giriş/çıkış, şifre, kullanıcı, bölüm, dönem, ders eğitmeni, yardımcı, notlandırma, optik, sınav oluştur/tamamla/düzenle/sil, OBİS Excel) + hata kaydı (ErrorLog; HTTP: `ErrorLogExceptionHandler` + /Error, Blazor: `SdsErrorBoundary` MainLayout'ta). /yonetim/islem-kayitlari ve /yonetim/hata-kayitlari (sadece Dekanlık). Migration: AddAuditAndErrorLogs. Test sayısı: 525.
 - Görev 22-B (69c4968): Not değişikliği geçmişi (GradeChangeLog, `IGradeHistoryService` tek yer: BeginAsync → işlem → CompleteAsync), zorunlu gerekçe (sunucuda), "Değişiklik Gerekçesi" penceresi (`ChangeReasonDialog`), Adım 4'te geçmiş ikonu + Not Geçmişi penceresi, /sinav/{id}/not-gecmisi (ders kartı ⋮ → Not Değişiklik Geçmişi, Geri Al), İşlem Kayıtları'ndan Geçmiş bağlantısı. Migration: AddGradeChangeLogs. Test sayısı: 549.
 - Görev 22-C: İşlem Kayıtları'nda not değişikliği satırlarına açıklamadan ayrı, belirgin "Not Geçmişi" butonu (ikon + primary renk) → /sinav/{id}/not-gecmisi (tarayıcı testi düzeltmesi).
+- 13-11-2026: Görev 23-A: Ders değerlendirme planı. Bileşenler: Ara Sınav (enum adı `Vize`), Final, Bütünleme, Proje, Ödev, Uygulama, Kısa Sınav (`ExamType`, yeni değerler sona eklendi) + `Exam.Sequence` (Kısa Sınav 1, 2). Varsayılan plan Notlandırma Kuralları'nda (`DefaultPlanItem`, GradingRule'a bağlı; eski Vize/Final sütunları migration'da plan satırına taşındı), derse özel plan (`CoursePlanItem`), ders sayfasında "Değerlendirme Planı" bölümü (Derse özel plan oluştur / Planı Düzenle / Varsayılana dön, `AssessmentPlanDialog` + `AssessmentPlanEditor`), kartlar plana göre, Dönem Değerlendirme plana göre (her satır bir sütun). Açık uçlu soru adımında "Tek soru (toplam puan)" kısayolu. Kurallar tek yerde: `AssessmentPlans` (saf), servis: `AssessmentPlanService`. Migration: AddAssessmentPlans. Demo: Veri Bilimi derse özel plan (Ara Sınav 30, Kısa Sınav 1 10, Proje 20, Final 40), Devre Analizi Final 100. Test sayısı: 572.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -161,10 +163,18 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - Tamamlanmış sınavda Adım 3 "İleri" yeniden puanlama yapmaz (puanlar her eşleştirme değişikliğinde gerekçeyle zaten yeniden hesaplanır).
 - **Geri alma kuralı (Görev 22-B):** Not Değişiklik Geçmişi'nde sadece TEKİL satırlar (bonus, manuel puan, soru puanı) geri alınabilir; gerekçe zorunlu; alan eski değere döner, puan ve istatistikler okunurken yeniden hesaplanır; geri alma yeni bir satırdır (`RevertedLogId` dolu) + işlem kaydı. Alan hâlâ o kaydın YeniDeger'ine eşit değilse geri alınamaz ("Bu değer sonradan tekrar değişti"). Toplu yeniden puanlama satırları (cevap anahtarı, iptal, eşleştirme, proje dosyası) geri alınamaz — Sınavı Düzenle ile tekrar değiştirilir. Geri alma satırı ve zaten geri alınmış satır tekrar geri alınamaz.
 - Not geçmişini görme: sınavın sorumlu ve yardımcı eğitmeni, bölüm başkanı (kendi bölümü) ve Dekanlık (tüm sınavlar, sadece görüntüleme; İşlem Kayıtları'ndaki "Geçmiş" bağlantısı). Geri alma: sınavı düzenleyebilen kullanıcı (`GetExamForEditAsync`). Not geçmişi sınav silinince silinir; silme işleminin kendisi işlem kaydında kalır.
+- **Değerlendirme planı (Görev 23-A):** Kurallar `AssessmentPlans` içinde (arayüz ve sunucu aynı `Validate`). Plan = bileşen + sıra no + ağırlık; toplam %100, ağırlık 1–100, aynı bileşen + sıra no bir kez, en fazla bir Final, Bütünleme plana EKLENEMEZ. Plan Final içeriyorsa Bütünleme kartı vardır ve Final'in yerine aynı ağırlıkla geçer (puanı varsa düşük olsa bile); Final yoksa Bütünleme kartı ve sınavı yok.
+  - Dersin planı = derse özel satırlar varsa onlar, yoksa dersin döneminin varsayılan planı (`AssessmentPlanService.GetEffectivePlanAsync`). Plan dönem bazında saklanır (ders döneme bağlı; varsayılan plan dönemin kuralında) → arşiv etkilenmez.
+  - Sınav sadece plandaki bir yere (bileşen + sıra no) girilir; sunucuda `CreateExamAsync` → `NotInPlan`. Sınavı olan satırı silen plan değişikliği (derse özel kaydet, Varsayılana dön, Dekanlık'ın varsayılan plan değişikliği) reddedilir: "Bu bileşenin sınavı var; önce sınavı silin."
+  - **BELİRSİZ (bizim yorumumuz):** derse özel planı sadece dersin SORUMLU öğretim elemanı değiştirir; yardımcı ve bölüm başkanı (sorumlusu değilse) sadece görür. Hoca farklı isterse `AssessmentPlanService.ChangeAsync` içindeki sorumlu kontrolü değişir.
+  - Her derse özel plan değişikliği işlem kaydına: `AuditAction.AssessmentPlanChanged`, "Değerlendirme planı değişti: ders: eski (varsayılan/derse özel) → yeni". Varsayılan plan değişikliği `GradingRuleChanged` ile.
+  - Dönem Değerlendirme: Ortalama = Σ(puan × ağırlık)/100, 2 ondalığa kesilir; Girmedi = 0 ("G"); kart, plandaki tüm satırların sınavı Tamamlandı olunca açılır (Final için Final veya Büt); kapalıyken eksik bileşenleri yazar.
+  - Etiket: "Ara Sınav" (eski "Vize"). Kısa Sınav ve Ödev her zaman numaralı ("Kısa Sınav 1"); diğerleri sadece 2. satırdan itibaren ("Ara Sınav 2") — `ExamLabels.ExamName`. Dosya adlarında `ExamLabels.FileKey` (eski adlar Vize/Final/Butunleme aynı).
+  - Ders aktarımında (Dersleri Aktar) derse özel plan kopyalanmaz; yeni dönemde ders varsayılan planla başlar.
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Kalan görevler (bu sırayla)
-1. Görev 23: Ders değerlendirme planı (tüm bileşenler, ders bazında ağırlık) + karma sınav + Dönem Analiz Raporu + önceki dönemlerle karşılaştırma.
+1. Görev 23-B: Karma sınav (çoktan seçmeli + açık uçlu aynı sınavda). Görev 23-C: Dönem Analiz Raporu + önceki dönemlerle karşılaştırma. (23-A tamamlandı.)
 2. Görev 24: Bologna aktarımı (sahte sağlayıcı) + öğrenme çıktısı sürümleme.
 3. Görev 25: Optik çift işaret + çoklu şablon.
 4. Görev 26: AI-1 cevap anahtarı ayrıştırma.

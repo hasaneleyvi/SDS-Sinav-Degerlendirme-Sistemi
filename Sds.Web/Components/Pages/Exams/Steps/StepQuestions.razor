@@ -22,9 +22,12 @@ else
             <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged" Label="Maksimum Puan"
                              Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
-        <MudItem xs="12" sm="4" Class="d-flex align-center">
+        <MudItem xs="12" sm="4" Class="d-flex align-center flex-wrap gap-2">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
                        OnClick="Distribute" Disabled="Locked">Eşit Dağıt</MudButton>
+            @* Proje / Ödev / Uygulama gibi tek notlu bileşenler: 1 soru, puanı = maksimum puan *@
+            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.LooksOne"
+                       OnClick="SingleQuestion" Disabled="Locked">Tek soru (toplam puan)</MudButton>
         </MudItem>
     </MudGrid>
 
@@ -91,6 +94,10 @@ else
     [Parameter]
     public bool Locked { get; set; }
 
+    /// <summary>Tek notlu bileşen (Proje, Ödev, Uygulama): soru kaydedilmemişse 1 soru ile başlar.</summary>
+    [Parameter]
+    public bool SingleGrade { get; set; }
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
@@ -123,8 +130,17 @@ else
             _count = _state.Questions.Count;
             _points = _state.Questions.Select(q => q.MaxPoints).ToList();
         }
+        else if (SingleGrade)
+            SingleQuestion();
         else
             Distribute();
+    }
+
+    // Kısayol: 1 soru, puanı maksimum puan (not doğrudan "toplam puan" olarak girilir)
+    private void SingleQuestion()
+    {
+        _count = 1;
+        _points = [_maxScore];
     }
 
     private void OnCountChanged(int value)

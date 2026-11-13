@@ -425,7 +425,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         {
             Status = ExamFileStatus.Ok,
             // Enum adı: dosya adında Türkçe karakter olmasın
-            FileName = $"NotSablonu_{access.Course!.Code}_{access.Exam.ExamType}.xlsx",
+            FileName = $"NotSablonu_{access.Course!.Code}_{ExamLabels.FileKey(access.Exam.ExamType, access.Exam.Sequence)}.xlsx",
             Content = CreateTemplate(students, questions)
         };
     }

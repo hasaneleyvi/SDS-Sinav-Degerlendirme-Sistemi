@@ -8,10 +8,32 @@ public static class ExamLabels
 {
     public static string ExamTypeName(ExamType type) => type switch
     {
-        ExamType.Vize => "Vize",
+        ExamType.Vize => "Ara Sınav",
         ExamType.Final => "Final",
-        _ => "Bütünleme"
+        ExamType.Butunleme => "Bütünleme",
+        ExamType.Proje => "Proje",
+        ExamType.Odev => "Ödev",
+        ExamType.Uygulama => "Uygulama",
+        _ => "Kısa Sınav"
     };
+
+    /// <summary>
+    /// Sıra no gösterilir mi: Kısa Sınav ve Ödev her zaman numaralıdır (Kısa Sınav 1); diğer bileşenler
+    /// sadece 2. ve sonraki satırda (Ara Sınav, Ara Sınav 2). Tek kural: plan, kartlar, sihirbaz ve kayıtlar aynı adı gösterir.
+    /// </summary>
+    public static bool ShowsSequence(ExamType type, int sequence) =>
+        type is ExamType.KisaSinav or ExamType.Odev || sequence > 1;
+
+    /// <summary>Bileşen + (gerekirse) sıra no: "Ara Sınav", "Kısa Sınav 1", "Proje".</summary>
+    public static string ExamName(ExamType type, int sequence) =>
+        ShowsSequence(type, sequence) ? $"{ExamTypeName(type)} {sequence}" : ExamTypeName(type);
+
+    /// <summary>
+    /// Dosya adında kullanılan bileşen anahtarı (Türkçe karakter yok): "Vize", "Final", "KisaSinav1".
+    /// Eski dosya adları (Vize, Final, Butunleme) aynı kalır.
+    /// </summary>
+    public static string FileKey(ExamType type, int sequence) =>
+        ShowsSequence(type, sequence) ? $"{type}{sequence}" : type.ToString();
 
     public static string FormatName(ExamFormat format) =>
         format == ExamFormat.CoktanSecmeli ? "Çoktan Seçmeli" : "Açık Uçlu";

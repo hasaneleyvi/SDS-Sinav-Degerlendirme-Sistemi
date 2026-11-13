@@ -100,6 +100,7 @@ else
 builder.Services.AddScoped<TemporaryPasswordMailer>();
 builder.Services.AddScoped<GradingRuleService>();
 builder.Services.AddScoped<TermEvaluationService>();
+builder.Services.AddScoped<AssessmentPlanService>();
 
 var app = builder.Build();
 

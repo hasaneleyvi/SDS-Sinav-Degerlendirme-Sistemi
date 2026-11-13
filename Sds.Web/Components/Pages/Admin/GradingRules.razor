@@ -8,7 +8,7 @@
 <MudBreadcrumbs Items="_breadcrumbs" />
 <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Notlandırma Kuralları</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-    Dönem değerlendirmesinde kullanılan sınav ağırlıkları ve harf notu aralıkları. Her dönemin kendi kuralı vardır;
+    Dönem değerlendirmesinde kullanılan varsayılan değerlendirme planı (bileşen + ağırlık) ve harf notu aralıkları. Her dönemin kendi kuralı vardır;
     yeni dönem eklenirken aktif dönemin kuralları kopyalanır.
 </MudText>
 
@@ -51,20 +51,12 @@ else
         @* Ağırlıklar *@
         <MudItem xs="12" md="5">
             <MudPaper Outlined="true" Class="pa-4 sds-full-height">
-                <MudText Typo="Typo.h6" Class="mb-3">Sınav Ağırlıkları</MudText>
-                <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap">
-                    <MudNumericField T="int" @bind-Value="_midterm" Label="Vize %" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="0" Max="100" ReadOnly="Locked" Style="max-width: 130px;" />
-                    <MudNumericField T="int" @bind-Value="_final" Label="Final %" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="0" Max="100" ReadOnly="Locked" Style="max-width: 130px;" />
-                </MudStack>
-                <MudText Typo="Typo.body2" Class="mt-2" Color="@(_midterm + _final == 100 ? Color.Default : Color.Error)">
-                    Toplam: %@(_midterm + _final)
+                <MudText Typo="Typo.h6" Class="mb-1">Varsayılan Değerlendirme Planı</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+                    Derse özel planı olmayan dersler bu planı kullanır. Dersin sorumlu öğretim elemanı ders sayfasından
+                    derse özel plan oluşturabilir.
                 </MudText>
-                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text" Class="mt-3 px-0">
-                    Bütünleme, Final'in yerine aynı ağırlıkla geçer (ayrı ağırlığı yoktur). Öğrencinin Bütünleme puanı varsa,
-                    Final'den düşük olsa bile Bütünleme kullanılır.
-                </MudAlert>
+                <AssessmentPlanEditor @bind-Plan="_plan" ReadOnly="Locked" />
             </MudPaper>
         </MudItem>
 
@@ -153,14 +145,13 @@ else
     private UserRole _role;
     private int _userId;
     private GradingRulePage? _page;
-    private int _midterm;
-    private int _final;
+    private IReadOnlyList<PlanComponent> _plan = [];
     private List<LetterEdit> _letters = [];
     private bool _busy;
     private string? _serverError;
 
     private List<LetterBound> Bounds => _letters.Select(l => new LetterBound(l.Letter, l.MinScore)).ToList();
-    private GradingRuleData FormData => new(_midterm, _final, Bounds);
+    private GradingRuleData FormData => new(_plan, Bounds);
 
     // Kapalı dönem veya düzenleme yetkisi yok (bölüm başkanı): form sadece görüntülenir
     private bool Locked => _page is null || _page.IsReadOnly || !_page.CanEdit;
@@ -184,8 +175,7 @@ else
 
     private void Fill(GradingRuleData rule)
     {
-        _midterm = rule.MidtermPercent;
-        _final = rule.FinalPercent;
+        _plan = rule.Plan.ToList();
         _letters = rule.Letters.Select(l => new LetterEdit(l.Letter, l.MinScore)).ToList();
     }
 

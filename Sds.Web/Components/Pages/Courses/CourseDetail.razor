@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = RoleNames.Instructors)]
 @inject CourseService CourseService
 @inject IExamService Exams
+@inject AssessmentPlanService Plans
 @inject IDialogService DialogService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -76,22 +77,70 @@ else
         <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
     }
 
+    @* Değerlendirme planı: dersin özel planı veya dönemin varsayılan planı. Sadece sorumlu öğretim elemanı değiştirir. *@
+    @if (_plan is { Ok: true } plan)
+    {
+        <MudPaper Outlined="true" Class="pa-4 mb-4">
+            <div class="d-flex align-center flex-wrap gap-2 mb-2">
+                <MudIcon Icon="@Icons.Material.Outlined.Balance" Size="Size.Small" Color="Color.Primary" />
+                <MudText Typo="Typo.h6">Değerlendirme Planı</MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0"
+                         Color="@(plan.IsCustom ? Color.Primary : Color.Default)">@(plan.IsCustom ? "Derse özel plan" : "Varsayılan plan")</MudChip>
+                <MudSpacer />
+                @if (plan.CanEdit)
+                {
+                    @if (plan.IsCustom)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit"
+                                   OnClick="@(() => OpenPlanDialogAsync(plan.Plan))">Planı Düzenle</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Restore"
+                                   OnClick="ResetPlanAsync">Varsayılana dön</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ContentCopy"
+                                   OnClick="@(() => OpenPlanDialogAsync(plan.DefaultPlan))">Derse özel plan oluştur</MudButton>
+                    }
+                }
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+                @foreach (var item in plan.Plan)
+                {
+                    <MudChip T="string" Size="Size.Small" Class="ma-0">@item.Label · %@item.WeightPercent</MudChip>
+                }
+            </div>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                @(AssessmentPlans.HasFinal(plan.Plan)
+                    ? "Bütünleme, Final'in yerine aynı ağırlıkla geçer."
+                    : "Planda Final yok: Bütünleme sınavı girilmez.")
+                @if (!plan.CanEdit && !Closed)
+                {
+                    @(" Planı sadece dersin sorumlu öğretim elemanı değiştirebilir.")
+                }
+            </MudText>
+        </MudPaper>
+    }
+
     <div class="exam-grid">
         <MudGrid Spacing="3" Class="mb-4">
-            @foreach (var type in new[] { ExamType.Vize, ExamType.Final, ExamType.Butunleme })
+            @foreach (var card in Cards)
             {
-                var exam = _exams.FirstOrDefault(e => e.ExamType == type);
+                var exam = _exams.FirstOrDefault(e => e.Slot == card.Slot);
                 <MudItem xs="12" sm="6" md="3">
                     @* Üstteki ince şerit durum rengindedir *@
                     <MudCard Elevation="0" Class="@($"exam-card {StripeClass(exam)}")">
                         <MudCardHeader>
                             <CardHeaderAvatar>
                                 <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">
-                                    <MudIcon Icon="@ExamIcon(type)" Size="Size.Small" />
+                                    <MudIcon Icon="@ExamIcon(card.Slot.Component)" Size="Size.Small" />
                                 </MudAvatar>
                             </CardHeaderAvatar>
                             <CardHeaderContent>
-                                <MudText Typo="Typo.h6">@ExamLabels.ExamTypeName(type)</MudText>
+                                <MudText Typo="Typo.h6">@card.Title</MudText>
+                                @if (card.Note is not null)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@card.Note</MudText>
+                                }
                             </CardHeaderContent>
                             <CardHeaderActions>
                                 @if (exam is not null)
@@ -144,8 +193,8 @@ else
                             @if (exam is null)
                             {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                           StartIcon="@Icons.Material.Filled.Add" Disabled="Closed"
-                                           OnClick="@(() => StartNewExamAsync(type))">Yeni Sınav Girişi</MudButton>
+                                           StartIcon="@Icons.Material.Filled.Add" Disabled="@(Closed || card.OutOfPlan)"
+                                           OnClick="@(() => StartNewExamAsync(card.Slot))">Yeni Sınav Girişi</MudButton>
                             }
                             else if (exam.Status == ExamStatus.Taslak)
                             {
@@ -188,7 +237,10 @@ else
                         else
                         {
                             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                                En az iki sınav tamamlandığında açılır.
+                                Plandaki tüm bileşenler tamamlandığında açılır.
+                            </MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                Eksik: @string.Join(", ", MissingComponents)
                             </MudText>
                         }
                     </MudCardContent>
@@ -315,8 +367,29 @@ else
     private List<ExamInfo> _exams = [];
     private string? _errorMessage;
 
-    // Dönem değerlendirmesi: Vize tamamlandı + (Final veya Bütünleme tamamlandı); kural serviste (sayfa da aynısını kontrol eder)
-    private bool TermEvaluationEnabled => TermEvaluationService.IsAvailable(_exams);
+    private CoursePlanView? _plan;
+    private IReadOnlyList<PlanComponent> PlanItems => _plan?.Plan ?? [];
+
+    // Dönem değerlendirmesi: plandaki her bileşen tamamlandı (Final için Final veya Bütünleme); kural serviste (sayfa da aynısını kontrol eder)
+    private List<string> MissingComponents => AssessmentPlans.MissingComponents(PlanItems, _exams);
+    private bool TermEvaluationEnabled => _plan is { Ok: true } && MissingComponents.Count == 0;
+
+    /// <summary>Bir sınav kartı: plan satırı (ağırlıkla), Bütünleme (planda Final varsa) veya plan dışı kalmış eski sınav.</summary>
+    private sealed record ExamCard(ExamSlot Slot, string Title, string? Note, bool OutOfPlan);
+
+    private IEnumerable<ExamCard> Cards
+    {
+        get
+        {
+            foreach (var item in PlanItems)
+                yield return new ExamCard(item.Slot, $"{item.Label} · %{item.WeightPercent}", null, false);
+            if (AssessmentPlans.HasFinal(PlanItems))
+                yield return new ExamCard(AssessmentPlans.MakeupSlot, AssessmentPlans.MakeupSlot.Label, "Final'in yerine geçer", false);
+            // Plan değişikliği sınavı olan satırı silmeye izin vermez; yine de plan dışı bir sınav varsa kaybolmasın
+            foreach (var exam in _exams.Where(e => !AssessmentPlans.AllowsSlot(PlanItems, e.Slot)))
+                yield return new ExamCard(exam.Slot, exam.Name, "Planda yok", true);
+        }
+    }
 
     // Derslerim › Ders adı
     private List<BreadcrumbItem> Breadcrumbs =>
@@ -328,7 +401,11 @@ else
     {
         ExamType.Vize => Icons.Material.Outlined.EditNote,
         ExamType.Final => Icons.Material.Outlined.Assignment,
-        _ => Icons.Material.Outlined.Replay
+        ExamType.Butunleme => Icons.Material.Outlined.Replay,
+        ExamType.Proje => Icons.Material.Outlined.Lightbulb,
+        ExamType.Odev => Icons.Material.Outlined.MenuBook,
+        ExamType.Uygulama => Icons.Material.Outlined.Science,
+        _ => Icons.Material.Outlined.Quiz
     };
 
     // Şerit rengi: girilmedi = gri, taslak = turuncu, tamamlandı = yeşil
@@ -348,6 +425,7 @@ else
         if (_result.Status == CourseAccessStatus.Allowed)
         {
             _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), _role);
+            _plan = await Plans.GetCoursePlanAsync(Id, user.GetUserId(), _role);
             _instructors = await CourseService.GetCourseInstructorsAsync(Id, user.GetUserId(), _role);
             _canManageAssistants = await CourseService.CanManageAssistantsAsync(Id, user.GetUserId(), _role);
         }
@@ -360,7 +438,7 @@ else
         var parameters = new DialogParameters<DeleteExamDialog>
         {
             { x => x.ExamId, exam.Id },
-            { x => x.ExamTitle, ExamLabels.ExamTypeName(exam.ExamType) }
+            { x => x.ExamTitle, exam.Name }
         };
         var dialog = await DialogService.ShowAsync<DeleteExamDialog>("Sınavı Sil", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
@@ -400,12 +478,53 @@ else
         await OnParametersSetAsync();
     }
 
-    private async Task StartNewExamAsync(ExamType type)
+    // "Derse özel plan oluştur" (varsayılan planın kopyası) ve "Planı Düzenle" aynı pencereyi kullanır
+    private async Task OpenPlanDialogAsync(IReadOnlyList<PlanComponent> initialPlan)
+    {
+        if (_result?.Course is not { } course)
+            return;
+        var user = (await AuthState).User;
+        var parameters = new DialogParameters<AssessmentPlanDialog>
+        {
+            { x => x.CourseId, course.Id },
+            { x => x.CourseTitle, $"{course.Code} {course.Name}" },
+            { x => x.InitialPlan, initialPlan },
+            { x => x.ActorUserId, user.GetUserId() },
+            { x => x.ActorRole, _role }
+        };
+        var dialog = await DialogService.ShowAsync<AssessmentPlanDialog>("Değerlendirme Planı", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var dialogResult = await dialog.Result;
+        if (dialogResult is null || dialogResult.Canceled)
+            return;
+
+        Snackbar.Add("Değerlendirme planı kaydedildi.", Severity.Success);
+        _plan = await Plans.GetCoursePlanAsync(Id, user.GetUserId(), _role);
+    }
+
+    private async Task ResetPlanAsync()
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Varsayılana dön",
+            "Derse özel plan silinecek ve dönemin varsayılan planı kullanılacak. Emin misiniz?",
+            yesText: "Varsayılana dön", cancelText: "Vazgeç");
+        if (confirmed != true)
+            return;
+
+        var user = (await AuthState).User;
+        var result = await Plans.ResetToDefaultAsync(Id, user.GetUserId(), _role);
+        if (result.Ok)
+            Snackbar.Add("Dersin planı varsayılan plana döndü.", Severity.Success);
+        else
+            Snackbar.Add(result.Message, Severity.Warning);
+        _plan = await Plans.GetCoursePlanAsync(Id, user.GetUserId(), _role);
+    }
+
+    private async Task StartNewExamAsync(ExamSlot slot)
     {
         _errorMessage = null;
         var parameters = new DialogParameters<NewExamDialog>
         {
-            { x => x.ExamTitle, ExamLabels.ExamTypeName(type) }
+            { x => x.ExamTitle, slot.Label }
         };
         var dialog = await DialogService.ShowAsync<NewExamDialog>("Yeni Sınav Girişi", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
@@ -414,7 +533,7 @@ else
             return;
 
         var user = (await AuthState).User;
-        var result = await Exams.CreateExamAsync(Id, type, format, user.GetUserId(), user.GetRole());
+        var result = await Exams.CreateExamAsync(Id, slot.Component, format, user.GetUserId(), user.GetRole(), slot.Sequence);
         switch (result.Status)
         {
             case CreateExamStatus.Created:
@@ -424,8 +543,12 @@ else
                 _errorMessage = TermClosedText.Message;
                 break;
             case CreateExamStatus.AlreadyExists:
-                _errorMessage = $"Bu derste {ExamLabels.ExamTypeName(type)} sınavı zaten var.";
+                _errorMessage = $"Bu derste {slot.Label} sınavı zaten var.";
                 _exams = await Exams.GetExamsAsync(Id, user.GetUserId(), user.GetRole());
+                break;
+            case CreateExamStatus.NotInPlan:
+                _errorMessage = $"{slot.Label} dersin değerlendirme planında yok.";
+                await OnParametersSetAsync();
                 break;
             default:
                 _errorMessage = "Bu derse sınav ekleme yetkiniz yok.";

@@ -44,6 +44,7 @@ public sealed class TermEvaluationTests : IDisposable
         services.AddScoped<TermService>();
         services.AddScoped<GradingRuleService>();
         services.AddScoped<TermEvaluationService>();
+        services.AddScoped<AssessmentPlanService>();
         _provider = services.BuildServiceProvider();
         _scope = _provider.CreateScope();
         _db = _scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -106,7 +107,8 @@ public sealed class TermEvaluationTests : IDisposable
 
         Assert.True(result.Ok, result.Status.ToString());
         Assert.True(result.Course!.IsReadOnly);                 // kapalı dönemde de görüntülenir
-        Assert.Equal([ExamType.Vize, ExamType.Final], result.IncludedExams);
+        Assert.Equal([ExamType.Vize, ExamType.Final], result.Plan.Select(p => p.Component));   // varsayılan plan: Ara Sınav 40 + Final 60
+        Assert.False(result.IsCustomPlan);
         Assert.Equal(40, result.StudentCount);
         Assert.Equal(63.20m, result.ClassAverage);
         Assert.Equal(82.5m, result.SuccessRate);
@@ -116,8 +118,8 @@ public sealed class TermEvaluationTests : IDisposable
         {
             var row = rows[no];
             Assert.Equal(name, row.FullName);
-            Assert.Equal(midterm, row.Midterm.Score);
-            Assert.Equal(final, row.Final.Score);
+            Assert.Equal(midterm, row.Cells[0].Score);
+            Assert.Equal(final, row.Cells[1].Score);
             Assert.Equal(average, row.Average);
             Assert.Equal(letter, row.Letter);
         }
@@ -129,7 +131,10 @@ public sealed class TermEvaluationTests : IDisposable
         Expect("233011017", "Hüseyin Özkan", 84, 88, 86.40m, "BA");       // Vize'de hatalı numara (önerilen eşleşme)
         Expect("233011029", "İrem Özçelik", null, null, 0m, "FF");        // iki sınava da girmedi
         Expect("233011036", "Volkan Güler", 80, 96, 89.60m, "AA");
-        Assert.True(rows["233011014"].Final.Absent);
+        Assert.True(rows["233011014"].Cells[1].Absent);
+        // Görev 23-A: plana göre hesapta demo değerleri birebir aynı
+        Assert.Equal(33.60m, rows["233011008"].Average);                  // Elif Özdemir
+        Assert.Equal("FF", rows["233011008"].Letter);
     }
 
     [Fact]
@@ -144,7 +149,7 @@ public sealed class TermEvaluationTests : IDisposable
         var result = await Get<TermEvaluationService>().GetEvaluationAsync(_courseId, _ownerId, Role);
 
         var ahmet = result.Rows.Single(r => r.StudentNumber == "233011001");
-        Assert.Equal(93m, ahmet.Final.Score);
+        Assert.Equal(93m, ahmet.Cells[1].Score);
         Assert.Equal(84.60m, ahmet.Average);
     }
 
@@ -181,7 +186,7 @@ public sealed class TermEvaluationTests : IDisposable
         await SeedVizeAndFinalAsync();
         await CloseTermAsync();
         var rules = Get<GradingRuleService>();
-        var changed = GradeRules.Default with { MidtermPercent = 50, FinalPercent = 50 };
+        var changed = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 50), new(ExamType.Final, 1, 50)] };
 
         // Geçmiş dönemin kuralı değiştirilemez; aktif dönemin kuralı değişse de geçmiş harfler aynı kalır
         Assert.Equal(GradingRuleStatus.TermClosed, (await rules.SaveRuleAsync(_pastTerm.Id, changed, UserRole.Admin)).Status);
@@ -189,7 +194,52 @@ public sealed class TermEvaluationTests : IDisposable
         _db.ChangeTracker.Clear();
 
         var result = await Get<TermEvaluationService>().GetEvaluationAsync(_courseId, _ownerId, Role);
-        Assert.Equal(40, result.Rule.MidtermPercent);
+        Assert.Equal([40, 60], result.Plan.Select(p => p.WeightPercent));
         Assert.Equal(81.60m, result.Rows.Single(r => r.StudentNumber == "233011001").Average);
+        Assert.Equal(63.20m, result.ClassAverage);
+        Assert.Equal(82.5m, result.SuccessRate);
+
+        // Arşiv: kapalı dönemde derse özel plan da oluşturulamaz (sonuçlar değişmez)
+        var plan = await Get<AssessmentPlanService>().SaveCoursePlanAsync(_courseId,
+            [new(ExamType.Vize, 1, 50), new(ExamType.Final, 1, 50)], _ownerId, Role);
+        Assert.Equal(CoursePlanStatus.TermClosed, plan.Status);
+    }
+
+    [Fact]
+    public async Task Course_plan_drives_evaluation_and_missing_component_locks_it()
+    {
+        await SeedVizeAndFinalAsync();
+        var plans = Get<AssessmentPlanService>();
+        var evaluation = Get<TermEvaluationService>();
+
+        // Proje eklendi ama sınavı yok → Dönem Değerlendirme kapalı, eksik bileşen adıyla
+        Assert.True((await plans.SaveCoursePlanAsync(_courseId,
+            [new(ExamType.Vize, 1, 30), new(ExamType.Proje, 1, 20), new(ExamType.Final, 1, 50)], _ownerId, Role)).Ok);
+        _db.ChangeTracker.Clear();
+        var locked = await evaluation.GetEvaluationAsync(_courseId, _ownerId, Role);
+        Assert.Equal(TermEvaluationStatus.NotAvailable, locked.Status);
+        Assert.Equal(["Proje"], locked.Missing);
+        Assert.Empty(locked.Rows);
+
+        // Ara Sınav 50 + Final 50: Ahmet 72 × 0,5 + 88 × 0,5 = 80,00 (BA); Emre 52 × 0,5 + 48 × 0,5 = 50,00 (DC)
+        Assert.True((await plans.SaveCoursePlanAsync(_courseId,
+            [new(ExamType.Vize, 1, 50), new(ExamType.Final, 1, 50)], _ownerId, Role)).Ok);
+        _db.ChangeTracker.Clear();
+        var result = await evaluation.GetEvaluationAsync(_courseId, _ownerId, Role);
+        Assert.True(result.Ok, result.Status.ToString());
+        Assert.True(result.IsCustomPlan);
+        var rows = result.Rows.ToDictionary(r => r.StudentNumber);
+        Assert.Equal(80.00m, rows["233011001"].Average);
+        Assert.Equal("BA", rows["233011001"].Letter);
+        Assert.Equal(50.00m, rows["233011007"].Average);
+        Assert.Equal("DC", rows["233011007"].Letter);
+
+        // Varsayılana dönünce demo değerleri birebir geri gelir
+        Assert.True((await plans.ResetToDefaultAsync(_courseId, _ownerId, Role)).Ok);
+        _db.ChangeTracker.Clear();
+        result = await evaluation.GetEvaluationAsync(_courseId, _ownerId, Role);
+        Assert.False(result.IsCustomPlan);
+        Assert.Equal(81.60m, result.Rows.Single(r => r.StudentNumber == "233011001").Average);
+        Assert.Equal(63.20m, result.ClassAverage);
     }
 }

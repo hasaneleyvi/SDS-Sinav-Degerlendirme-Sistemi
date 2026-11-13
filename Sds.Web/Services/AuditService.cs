@@ -62,6 +62,7 @@ public static class AuditLabels
         AuditAction.ObisExcelDownloaded => "OBİS Excel indirme",
         AuditAction.GradeChanged => "Not değişikliği",
         AuditAction.GradeChangeReverted => "Not değişikliğini geri alma",
+        AuditAction.AssessmentPlanChanged => "Değerlendirme planı değişikliği",
         _ => action.ToString()
     };
 
@@ -167,12 +168,12 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
     {
         var exam = await db.Exams.AsNoTracking()
             .Where(e => e.Id == examId)
-            .Select(e => new { e.CourseId, e.ExamType })
+            .Select(e => new { e.CourseId, e.ExamType, e.Sequence })
             .FirstOrDefaultAsync();
         if (exam is null)
             return ($"Sınav #{examId}", null);
         var (course, department) = await DescribeCourseAsync(exam.CourseId);
-        return ($"{course} · {ExamLabels.ExamTypeName(exam.ExamType)}", department);
+        return ($"{course} · {ExamLabels.ExamName(exam.ExamType, exam.Sequence)}", department);
     }
 
     public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role)

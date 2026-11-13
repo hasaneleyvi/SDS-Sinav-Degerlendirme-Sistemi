@@ -296,7 +296,7 @@ public sealed class AuditLogTests : IDisposable
         var result = await new GradingRuleService(_db).SaveRuleAsync(_term.Id, GradeRules.Default, UserRole.Admin, _dean.Id);
 
         Assert.True(result.Ok);
-        Assert.Contains("Vize %40", (await SingleLogAsync(AuditAction.GradingRuleChanged)).Description);
+        Assert.Contains("Ara Sınav %40, Final %60", (await SingleLogAsync(AuditAction.GradingRuleChanged)).Description);
     }
 
     private sealed class TestEnvironment : Microsoft.Extensions.Hosting.IHostEnvironment
@@ -332,8 +332,8 @@ public sealed class AuditLogTests : IDisposable
         var create = await SingleLogAsync(AuditAction.ExamCreated);
         Assert.Equal(AuditTargets.Exam, create.TargetType);
         Assert.Equal(_bm.Id, create.DepartmentId);
-        Assert.Contains("Vize", create.Description);
-        Assert.Contains("Vize", (await SingleLogAsync(AuditAction.ExamDeleted)).Description);
+        Assert.Contains("Ara Sınav", create.Description);
+        Assert.Contains("Ara Sınav", (await SingleLogAsync(AuditAction.ExamDeleted)).Description);
         await AssertNoSecretsAsync(OwnPassword);
     }
 

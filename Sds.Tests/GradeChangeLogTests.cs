@@ -217,7 +217,7 @@ public sealed class GradeChangeLogTests : IDisposable
 
         // İşlem kaydına özet
         var audit = Assert.Single(await _db.AuditLogs.Where(a => a.Action == AuditAction.GradeChanged).ToListAsync());
-        Assert.Contains("Vize: 1 öğrencinin notu değişti", audit.Description);
+        Assert.Contains("Ara Sınav: 1 öğrencinin notu değişti", audit.Description);
         Assert.Contains(Reason, audit.Description);
     }
 

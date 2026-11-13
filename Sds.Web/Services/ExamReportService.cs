@@ -184,6 +184,7 @@ public class ExamReportService(
             CourseCode = course.Code,
             TermName = course.TermName,
             ExamType = exam.ExamType,
+            ExamSequence = exam.Sequence,
             Format = exam.Format,
             QuestionCount = questionCount,
             MaxScore = exam.MaxScore,

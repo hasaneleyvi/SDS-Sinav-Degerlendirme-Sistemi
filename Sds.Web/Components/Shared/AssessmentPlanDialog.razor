@@ -1,0 +1,73 @@
+@* Derse özel değerlendirme planı ("Derse özel plan oluştur" / "Planı Düzenle"). Yetki ve doğrulama sunucuda da yapılır. *@
+@inject AssessmentPlanService Plans
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Değerlendirme Planı · @CourseTitle</MudText>
+    </TitleContent>
+    <DialogContent>
+        <AssessmentPlanEditor @bind-Plan="_plan" />
+        @if (Errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">
+                @foreach (var error in Errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+        @if (_serverError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_serverError</MudAlert>
+        }
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+            Sınavı girilmiş bir bileşen plandan çıkarılamaz; önce sınavı silin.
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || Errors.Count > 0)" OnClick="SaveAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public int CourseId { get; set; }
+
+    [Parameter]
+    public string CourseTitle { get; set; } = string.Empty;
+
+    /// <summary>Başlangıç planı: dersin planı veya (yeni özel planda) dönemin varsayılan planı.</summary>
+    [Parameter]
+    public IReadOnlyList<PlanComponent> InitialPlan { get; set; } = [];
+
+    [Parameter]
+    public int ActorUserId { get; set; }
+
+    [Parameter]
+    public UserRole ActorRole { get; set; }
+
+    private IReadOnlyList<PlanComponent> _plan = [];
+    private bool _busy;
+    private string? _serverError;
+
+    // Arayüz doğrulaması sunucuyla aynı metot; toplam %100 değilse Kaydet pasif
+    private List<string> Errors => AssessmentPlans.Validate(_plan.ToList());
+
+    protected override void OnInitialized() => _plan = InitialPlan.ToList();
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _serverError = null;
+        var result = await Plans.SaveCoursePlanAsync(CourseId, _plan, ActorUserId, ActorRole);
+        _busy = false;
+        if (result.Ok)
+            MudDialog.Close(DialogResult.Ok(true));
+        else
+            _serverError = result.Message;
+    }
+}

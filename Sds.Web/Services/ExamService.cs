@@ -18,12 +18,12 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
 
         return await db.Exams.AsNoTracking()
             .Where(e => e.CourseId == courseId)
-            .OrderBy(e => e.ExamType)
-            .Select(e => new ExamInfo(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep))
+            .OrderBy(e => e.ExamType).ThenBy(e => e.Sequence)
+            .Select(e => new ExamInfo(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep) { Sequence = e.Sequence })
             .ToListAsync();
     }
 
-    public async Task<CreateExamResult> CreateExamAsync(int courseId, ExamType examType, ExamFormat format, int userId, UserRole role)
+    public async Task<CreateExamResult> CreateExamAsync(int courseId, ExamType examType, ExamFormat format, int userId, UserRole role, int sequence = 1)
     {
         // Yetki kontrolü sunucuda: sadece dersin eğitmeni (veya bölüm başkanı) sınav oluşturabilir
         // Kapalı dönemde yeni sınav girilemez
@@ -35,10 +35,15 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
         if (access.Status == CourseAccessStatus.TermClosed)
             return new CreateExamResult(CreateExamStatus.TermClosed, null);
 
-        if (await db.Exams.AnyAsync(e => e.CourseId == courseId && e.ExamType == examType))
+        // Sınav sadece dersin değerlendirme planındaki bir bileşene girilir (Bütünleme: planda Final olmalı)
+        var plan = await AssessmentPlanService.GetEffectivePlanAsync(db, courseId);
+        if (!AssessmentPlans.AllowsSlot(plan.Items, new ExamSlot(examType, sequence)))
+            return new CreateExamResult(CreateExamStatus.NotInPlan, null);
+
+        if (await db.Exams.AnyAsync(e => e.CourseId == courseId && e.ExamType == examType && e.Sequence == sequence))
             return new CreateExamResult(CreateExamStatus.AlreadyExists, null);
 
-        var exam = new Exam { CourseId = courseId, ExamType = examType, Format = format };
+        var exam = new Exam { CourseId = courseId, ExamType = examType, Sequence = sequence, Format = format };
         db.Exams.Add(exam);
         try
         {
@@ -134,5 +139,5 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
     /// <summary>Tamamlanmış sınav düzenleme modundadır: dosyalar ve soru yapısı kilitlidir.</summary>
     public const string LockedMessage = "Sınav tamamlandı; dosyalar ve soru yapısı değiştirilemez. Dosyaları değiştirmek için sınavı silip yeniden girin.";
 
-    private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep);
+    private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep) { Sequence = e.Sequence };
 }

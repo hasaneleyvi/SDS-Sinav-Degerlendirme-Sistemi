@@ -123,12 +123,23 @@ public static class SeedData
             return course;
         }
 
+        static void AddPlan(Course course, PlanComponent[] plan)
+        {
+            foreach (var item in plan)
+                course.PlanItems.Add(new CoursePlanItem { Course = course, Component = item.Component, Sequence = item.Sequence, WeightPercent = item.WeightPercent });
+        }
+
         var pastCloud = CreateCourse(pastTerm, bm, "3301767", "Bulut Bilişim", 4, instructor1);
+        var dataScience = CreateCourse(term, bm, "3301753", "Veri Bilimi", 4, instructor2);
+        var circuits = CreateCourse(term, eem, "3302101", "Devre Analizi", 2, eemInstructor);
+        // Derse özel değerlendirme planları (Görev 23-A). Bulut Bilişim ve Büyük Veri dönemin varsayılan planını kullanır.
+        AddPlan(dataScience, [new(ExamType.Vize, 1, 30), new(ExamType.KisaSinav, 1, 10), new(ExamType.Proje, 1, 20), new(ExamType.Final, 1, 40)]);
+        AddPlan(circuits, [new(ExamType.Final, 1, 100)]);   // tek final örneği
         db.Courses.AddRange(
             CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1),
-            CreateCourse(term, bm, "3301753", "Veri Bilimi", 4, instructor2),
+            dataScience,
             CreateCourse(term, bm, "3301778", "Büyük Veri Analitiği", 4, head),
-            CreateCourse(term, eem, "3302101", "Devre Analizi", 2, eemInstructor),
+            circuits,
             pastCloud);
 
         for (var i = 0; i < StudentNames.Length; i++)

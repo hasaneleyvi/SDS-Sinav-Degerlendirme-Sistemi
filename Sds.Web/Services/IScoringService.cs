@@ -49,6 +49,9 @@ public class ExamScoresResult
     public ExamFileStatus Status { get; init; }
     public string CourseCode { get; init; } = string.Empty;
     public ExamType ExamType { get; init; }
+    /// <summary>Sıra no (Kısa Sınav 2); ad için ExamName.</summary>
+    public int ExamSequence { get; init; } = 1;
+    public string ExamName => ExamLabels.ExamName(ExamType, ExamSequence);
     public decimal MaxScore { get; init; } = 100;
     /// <summary>Proje notu yüklendiyse oranlar; yoksa null.</summary>
     public ProjectWeights? Project { get; init; }

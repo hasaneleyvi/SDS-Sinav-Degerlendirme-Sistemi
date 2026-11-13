@@ -70,6 +70,7 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
     {
         var rule = await db.GradingRules.AsNoTracking()
             .Include(r => r.Letters)
+            .Include(r => r.PlanItems)
             .FirstOrDefaultAsync(r => r.AcademicTermId == termId);
         return rule is null ? GradeRules.Default : ToData(rule);
     }
@@ -118,18 +119,39 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
         if (errors.Count > 0)
             return new GradingRuleSaveResult { Status = GradingRuleStatus.Invalid, Errors = errors };
 
-        var rule = await db.GradingRules.Include(r => r.Letters).FirstOrDefaultAsync(r => r.AcademicTermId == termId);
+        // Varsayılan planı kullanan derslerde sınavı olan bir bileşen plandan çıkarılamaz (sınav plansız kalırdı)
+        var blocked = await BlockedByDefaultPlanChangeAsync(termId, data.Plan);
+        if (blocked.Count > 0)
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.Invalid, Errors = [AssessmentPlans.BlockedMessage(blocked)] };
+
+        var rule = await db.GradingRules.Include(r => r.Letters).Include(r => r.PlanItems)
+            .FirstOrDefaultAsync(r => r.AcademicTermId == termId);
         if (rule is null)
         {
             rule = new GradingRule { AcademicTermId = termId };
             db.GradingRules.Add(rule);
         }
+        var oldPlan = rule.PlanItems.Count == 0 ? null : AssessmentPlans.Describe(ToPlan(rule.PlanItems));
         Apply(rule, data);
         await db.SaveChangesAsync();
+        var newPlan = AssessmentPlans.Describe(AssessmentPlans.Ordered(data.Plan));
         await _audit.LogAsync(AuditAction.GradingRuleChanged, actorUserId,
-            $"Notlandırma kuralı kaydedildi ({TermLabels.Format(term.Year, term.Semester)}): Vize %{data.MidtermPercent}, Final %{data.FinalPercent}.",
+            $"Notlandırma kuralı kaydedildi ({TermLabels.Format(term.Year, term.Semester)}): varsayılan değerlendirme planı " +
+            (oldPlan is null || oldPlan == newPlan ? newPlan : $"{oldPlan} → {newPlan}") + ".",
             AuditTargets.GradingRule, rule.Id);
         return new GradingRuleSaveResult { Status = GradingRuleStatus.Ok };
+    }
+
+    /// <summary>
+    /// Dönemin derse özel planı OLMAYAN derslerinde, yeni varsayılan plana göre sınavı plansız kalacak yerler.
+    /// </summary>
+    private async Task<List<ExamSlot>> BlockedByDefaultPlanChangeAsync(int termId, IReadOnlyList<PlanComponent> newPlan)
+    {
+        var slots = await db.Exams.AsNoTracking()
+            .Where(e => e.Course.AcademicTermId == termId && !e.Course.PlanItems.Any())
+            .Select(e => new { e.ExamType, e.Sequence })
+            .ToListAsync();
+        return AssessmentPlans.BlockedRemovals(newPlan, slots.Select(s => new ExamSlot(s.ExamType, s.Sequence)));
     }
 
     /// <summary>Yeni bir dönem için kural oluşturur (kaydetmeden; dönemle aynı SaveChanges'te kaydedilir).</summary>
@@ -145,14 +167,22 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
     {
         var active = await db.GradingRules.AsNoTracking()
             .Include(r => r.Letters)
+            .Include(r => r.PlanItems)
             .FirstOrDefaultAsync(r => r.AcademicTerm.IsActive);
         return CreateRule(newTerm, active is null ? GradeRules.Default : ToData(active));
     }
 
+    /// <summary>Veritabanı satırlarından plan (sıralı).</summary>
+    public static List<PlanComponent> ToPlan(IEnumerable<DefaultPlanItem> items) =>
+        AssessmentPlans.Ordered(items.Select(i => new PlanComponent(i.Component, i.Sequence, i.WeightPercent)));
+
     private static void Apply(GradingRule rule, GradingRuleData data)
     {
-        rule.MidtermPercent = data.MidtermPercent;
-        rule.FinalPercent = data.FinalPercent;
+        // Plan satırları baştan yazılır (satırların kendi kimliği önemli değil; sınavlar bileşen + sıra no ile bağlanır)
+        rule.PlanItems.Clear();
+        foreach (var item in data.Plan)
+            rule.PlanItems.Add(new DefaultPlanItem { Component = item.Component, Sequence = item.Sequence, WeightPercent = item.WeightPercent });
+
         var existing = rule.Letters.ToDictionary(l => l.Letter);
         foreach (var bound in data.Letters)
         {
@@ -165,11 +195,12 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
 
     private static GradingRuleData ToData(GradingRule rule)
     {
-        // Sıra GradeRules.LetterOrder'a göre (AA → FF); eksik harf varsa varsayılan kural kullanılır
+        // Plan satırı yoksa (eski veri) varsayılan plan. Harf sırası GradeRules.LetterOrder'a göre (AA → FF);
+        // eksik harf varsa varsayılan harfler kullanılır.
+        IReadOnlyList<PlanComponent> plan = rule.PlanItems.Count == 0 ? AssessmentPlans.Default : ToPlan(rule.PlanItems);
         var byLetter = rule.Letters.ToDictionary(l => l.Letter, l => l.MinScore);
         if (!GradeRules.LetterOrder.All(byLetter.ContainsKey))
-            return GradeRules.Default with { MidtermPercent = rule.MidtermPercent, FinalPercent = rule.FinalPercent };
-        return new GradingRuleData(rule.MidtermPercent, rule.FinalPercent,
-            GradeRules.LetterOrder.Select(l => new LetterBound(l, byLetter[l])).ToList());
+            return GradeRules.Default with { Plan = plan };
+        return new GradingRuleData(plan, GradeRules.LetterOrder.Select(l => new LetterBound(l, byLetter[l])).ToList());
     }
 }

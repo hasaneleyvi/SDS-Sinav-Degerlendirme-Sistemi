@@ -1,10 +1,20 @@
 namespace Sds.Web.Data.Entities;
 
+/// <summary>
+/// Değerlendirme bileşeni (Yönerge Bölüm 3): ara sınav, final, bütünleme, proje, ödev, uygulama, kısa sınav.
+/// Veritabanında adıyla (string) saklanır; yeni değerler SONA eklenir (eski kayıtlar "Vize/Final/Butunleme" aynen kalır).
+/// Bütünleme plana eklenmez: plan Final içeriyorsa Final'in yerine geçer.
+/// </summary>
 public enum ExamType
 {
+    /// <summary>Ara Sınav (eski adıyla Vize).</summary>
     Vize,
     Final,
-    Butunleme
+    Butunleme,
+    Proje,
+    Odev,
+    Uygulama,
+    KisaSinav
 }
 
 public enum ExamFormat
@@ -34,6 +44,8 @@ public class Exam
     public int CourseId { get; set; }
     public Course Course { get; set; } = null!;
     public ExamType ExamType { get; set; }
+    /// <summary>Aynı bileşenden birden fazla varsa sıra no (Kısa Sınav 1, 2...). Eski sınavlar 1.</summary>
+    public int Sequence { get; set; } = 1;
     public ExamFormat Format { get; set; }
     public ExamStatus Status { get; set; } = ExamStatus.Taslak;
     public int CurrentStep { get; set; } = 1;

@@ -37,7 +37,7 @@ else
             <MudText Typo="Typo.overline" Class="mud-text-secondary">@r.CourseCode · @r.TermName</MudText>
             <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Sınav Başarı Analiz Raporu</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                @r.CourseName · @ExamLabels.ExamTypeName(r.ExamType) · @ExamLabels.FormatName(r.Format)
+                @r.CourseName · @r.ExamName · @ExamLabels.FormatName(r.Format)
             </MudText>
         </div>
         <MudButton Class="no-print" Variant="Variant.Filled" Color="Color.Primary"
@@ -75,7 +75,7 @@ else
                 <tr><th>Ders</th><td>@r.CourseName</td></tr>
                 <tr><th>Ders Kodu</th><td>@r.CourseCode</td></tr>
                 <tr><th>Dönem</th><td>@r.TermName</td></tr>
-                <tr><th>Sınav Türü</th><td>@ExamLabels.ExamTypeName(r.ExamType)</td></tr>
+                <tr><th>Sınav Türü</th><td>@r.ExamName</td></tr>
                 <tr><th>Sınav Şekli</th><td>@ExamLabels.FormatName(r.Format)</td></tr>
                 <tr><th>Soru Sayısı</th><td>@r.QuestionCount</td></tr>
                 <tr><th>Maksimum Puan</th><td>@ExamLabels.Points(r.MaxScore)</td></tr>
@@ -328,7 +328,7 @@ else
     private List<BreadcrumbItem> Breadcrumbs =>
         _report is { Ok: true } r
             ? [new("Derslerim", "/derslerim"), new(r.CourseName, $"/dersler/{r.CourseId}"),
-               new($"{ExamLabels.ExamTypeName(r.ExamType)} Analizi", null, disabled: true)]
+               new($"{r.ExamName} Analizi", null, disabled: true)]
             : [new("Derslerim", "/derslerim")];
 
     protected override async Task OnInitializedAsync()

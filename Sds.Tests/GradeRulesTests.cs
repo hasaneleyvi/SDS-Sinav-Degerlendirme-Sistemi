@@ -3,27 +3,10 @@ using Sds.Web.Services;
 
 namespace Sds.Tests;
 
-/// <summary>Notlandırma kuralları (saf): ağırlık doğrulama, harf sınırları, yuvarlamasız harf, ağırlıklı ortalama.</summary>
+/// <summary>Notlandırma kuralları (saf): harf sınırları, yuvarlamasız harf, ağırlıklı ortalama. Plan doğrulaması AssessmentPlanRulesTests'te.</summary>
 public class GradeRulesTests
 {
     private static readonly IReadOnlyList<LetterBound> Default = GradeRules.Default.Letters;
-
-    // ---------- Ağırlıklar ----------
-
-    [Theory]
-    [InlineData(40, 60)]
-    [InlineData(0, 100)]
-    [InlineData(50, 50)]
-    public void Weights_summing_to_100_are_valid(int midterm, int final) =>
-        Assert.Null(GradeRules.ValidateWeights(midterm, final));
-
-    [Theory]
-    [InlineData(40, 50)]
-    [InlineData(50, 60)]
-    [InlineData(-10, 110)]
-    [InlineData(101, -1)]
-    public void Weights_not_summing_to_100_or_out_of_range_are_rejected(int midterm, int final) =>
-        Assert.NotNull(GradeRules.ValidateWeights(midterm, final));
 
     // ---------- Harf sınırları (yuvarlama yok) ----------
 
@@ -53,7 +36,7 @@ public class GradeRulesTests
     public void Default_rule_is_valid_and_matches_table()
     {
         Assert.Empty(GradeRules.Validate(GradeRules.Default));
-        Assert.Equal((40, 60), (GradeRules.Default.MidtermPercent, GradeRules.Default.FinalPercent));
+        Assert.Equal([(ExamType.Vize, 40), (ExamType.Final, 60)], GradeRules.Default.Plan.Select(p => (p.Component, p.WeightPercent)));
         Assert.Equal([88, 80, 73, 66, 60, 50, 0], Default.Select(l => l.MinScore));
     }
 
@@ -113,13 +96,13 @@ public class GradeRulesTests
     [InlineData(0, 0, 0)]
     [InlineData(100, 100, 100)]
     public void Weighted_average_is_midterm_40_final_60(decimal midterm, decimal final, decimal expected) =>
-        Assert.Equal(expected, GradeRules.WeightedAverage(midterm, final, 40, 60));
+        Assert.Equal(expected, GradeRules.WeightedAverage([(midterm, 40), (final, 60)]));
 
     [Fact]
     public void Weighted_average_is_truncated_to_two_decimals_not_rounded_up()
     {
         // 87,99 × 0,4 + 88 × 0,6 = 87,996 → 87,99 (BA); yukarı yuvarlansaydı 88,00 (AA) görünürdü
-        var average = GradeRules.WeightedAverage(87.99m, 88m, 40, 60);
+        var average = GradeRules.WeightedAverage([(87.99m, 40), (88m, 60)]);
         Assert.Equal(87.99m, average);
         Assert.Equal("BA", GradeRules.LetterFor(average, Default));
     }

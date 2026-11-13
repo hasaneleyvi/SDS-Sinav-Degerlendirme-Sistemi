@@ -1,0 +1,128 @@
+@* Değerlendirme planı satırları (bileşen + sıra no + ağırlık). Hem Notlandırma Kuralları (varsayılan plan)
+   hem ders sayfası (derse özel plan) kullanır. Doğrulama sunucuyla aynı metottur: AssessmentPlans.Validate. *@
+
+<MudSimpleTable Dense="true" Elevation="0" Class="mb-2">
+    <thead>
+        <tr>
+            <th>Bileşen</th>
+            <th style="width: 9rem;">Ağırlık (%)</th>
+            @if (!ReadOnly)
+            {
+                <th style="width: 3rem;"></th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @for (var i = 0; i < Plan.Count; i++)
+        {
+            var index = i;
+            var item = Plan[index];
+            <tr>
+                <td>
+                    @if (ReadOnly)
+                    {
+                        @item.Label
+                    }
+                    else
+                    {
+                        <div class="d-flex align-center gap-2">
+                            <MudSelect T="ExamType" Value="item.Component" ValueChanged="v => ChangeComponentAsync(index, v)"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 10rem;"
+                                       aria-label="@($"{index + 1}. satır bileşeni")">
+                                @foreach (var component in AssessmentPlans.PlannableComponents)
+                                {
+                                    <MudSelectItem T="ExamType" Value="component">@ExamLabels.ExamTypeName(component)</MudSelectItem>
+                                }
+                            </MudSelect>
+                            @* Aynı bileşenden birden fazla satırda sıra no (Kısa Sınav 1, 2) *@
+                            @if (ExamLabels.ShowsSequence(item.Component, item.Sequence))
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@item.Sequence</MudChip>
+                            }
+                        </div>
+                    }
+                </td>
+                <td>
+                    <MudNumericField T="int" Value="item.WeightPercent" ValueChanged="v => ChangeWeightAsync(index, v)"
+                                     Immediate="true" Min="0" Max="100" ReadOnly="ReadOnly"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     aria-label="@($"{item.Label} ağırlığı")" />
+                </td>
+                @if (!ReadOnly)
+                {
+                    <td>
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
+                                       aria-label="@($"{item.Label} satırını sil")" OnClick="() => RemoveAsync(index)" />
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+
+@if (!ReadOnly)
+{
+    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small"
+               OnClick="AddAsync">Satır Ekle</MudButton>
+}
+
+<MudText Typo="Typo.body2" Class="mt-2" Color="@(Total == 100 ? Color.Default : Color.Error)">
+    Toplam: <b>%@Total</b>@(Total == 100 ? "" : " — toplam %100 olmalıdır")
+</MudText>
+
+<MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text" Class="mt-2 px-0">
+    @if (AssessmentPlans.HasFinal(Plan))
+    {
+        @:Bütünleme plana eklenmez: Final'in yerine aynı ağırlıkla geçer. Öğrencinin Bütünleme puanı varsa, Final'den düşük olsa bile Bütünleme kullanılır.
+    }
+    else
+    {
+        @:Planda Final yok: Bütünleme sınavı girilmez.
+    }
+</MudAlert>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanComponent> Plan { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<PlanComponent>> PlanChanged { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    private int Total => AssessmentPlans.Total(Plan);
+
+    // Satırlar değişmez kayıt (record); her değişiklikte yeni liste üst bileşene verilir
+    private Task UpdateAsync(List<PlanComponent> plan) => PlanChanged.InvokeAsync(plan);
+
+    private Task ChangeComponentAsync(int index, ExamType component)
+    {
+        var plan = Plan.ToList();
+        var others = plan.Where((_, i) => i != index);
+        // Sıra no: bu bileşenin diğer satırlarından sonraki numara (Kısa Sınav 1 varsa → 2)
+        plan[index] = plan[index] with { Component = component, Sequence = AssessmentPlans.NextSequence(others, component) };
+        return UpdateAsync(plan);
+    }
+
+    private Task ChangeWeightAsync(int index, int weight)
+    {
+        var plan = Plan.ToList();
+        plan[index] = plan[index] with { WeightPercent = weight };
+        return UpdateAsync(plan);
+    }
+
+    private Task AddAsync()
+    {
+        var plan = Plan.ToList();
+        plan.Add(new PlanComponent(ExamType.KisaSinav, AssessmentPlans.NextSequence(plan, ExamType.KisaSinav), 0));
+        return UpdateAsync(plan);
+    }
+
+    private Task RemoveAsync(int index)
+    {
+        var plan = Plan.ToList();
+        plan.RemoveAt(index);
+        return UpdateAsync(plan);
+    }
+}

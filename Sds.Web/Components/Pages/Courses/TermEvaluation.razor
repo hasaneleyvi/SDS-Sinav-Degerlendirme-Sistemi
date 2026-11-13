@@ -21,20 +21,22 @@ else if (_result.Status == TermEvaluationStatus.Forbidden)
 else if (_result.Status == TermEvaluationStatus.NotAvailable)
 {
     <MudAlert Severity="Severity.Info">
-        Dönem değerlendirmesi, Vize ve (Final veya Bütünleme) tamamlandığında açılır.
+        Dönem değerlendirmesi, değerlendirme planındaki tüm bileşenler tamamlandığında açılır
+        (Final için Final veya Bütünleme). Eksik: @string.Join(", ", _result.Missing).
     </MudAlert>
 }
 else
 {
     var course = _result.Course!;
-    var rule = _result.Rule;
     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-0 mb-1">@course.Code</MudChip>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Değerlendirme</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">@course.Name · @course.TermName</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Ağırlıklar: Vize %@rule.MidtermPercent · Final %@rule.FinalPercent
-        (Bütünleme, Final'in yerine aynı ağırlıkla geçer) ·
-        Hesaba katılan sınavlar: @string.Join(", ", _result.IncludedExams.Select(ExamLabels.ExamTypeName))
+        @(_result.IsCustomPlan ? "Derse özel plan" : "Varsayılan plan"): @AssessmentPlans.Describe(_result.Plan)
+        @if (_result.HasMakeup)
+        {
+            @(" (Bütünleme, Final'in yerine aynı ağırlıkla geçer)")
+        }
     </MudText>
 
     @if (course.IsReadOnly)
@@ -69,10 +71,17 @@ else
             <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.RowNo">No</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.StudentNumber" InitialDirection="SortDirection.Ascending">Öğrenci No</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.FullName">Ad Soyad</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Midterm.Score ?? -1">Vize</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Final.Score ?? -1">Final</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Makeup.Score ?? -1">Büt.</MudTableSortLabel></MudTh>
-            <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Effective.Value">Etkin Sınav</MudTableSortLabel></MudTh>
+            @* Her plan satırı bir sütun (başlıkta ağırlık); planda Final varsa Büt. sütunu *@
+            @for (var i = 0; i < _result.Plan.Count; i++)
+            {
+                var index = i;
+                var item = _result.Plan[index];
+                <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Cells[index].Score ?? -1">@item.Label (%@item.WeightPercent)</MudTableSortLabel></MudTh>
+            }
+            @if (_result.HasMakeup)
+            {
+                <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Makeup.Score ?? -1">Büt.</MudTableSortLabel></MudTh>
+            }
             <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Average">Ağırlıklı Ort.</MudTableSortLabel></MudTh>
             <MudTh><MudTableSortLabel T="TermGradeRow" SortBy="r => r.Average">Harf</MudTableSortLabel></MudTh>
         </HeaderContent>
@@ -80,13 +89,28 @@ else
             <MudTd DataLabel="No">@context.RowNo</MudTd>
             <MudTd DataLabel="Öğrenci No">@context.StudentNumber</MudTd>
             <MudTd DataLabel="Ad Soyad">@context.FullName</MudTd>
-            <MudTd DataLabel="Vize">@CellText(context.Midterm)</MudTd>
-            <MudTd DataLabel="Final">@CellText(context.Final)</MudTd>
-            <MudTd DataLabel="Büt.">@CellText(context.Makeup)</MudTd>
-            <MudTd DataLabel="Etkin Sınav">
-                <span class="mud-text-secondary">@(context.EffectiveExam == ExamType.Butunleme ? "Büt." : "Final")</span>
-                @CellText(context.Effective)
-            </MudTd>
+            @for (var i = 0; i < _result.Plan.Count; i++)
+            {
+                // Döngü değişkeni hücre içeriğinde (sonradan çalışan RenderFragment) kullanılacağı için yerel kopya şart
+                var cell = context.Cells[i];
+                var item = _result.Plan[i];
+                // Bütünleme kullanıldıysa Final puanı üstü çizili gösterilir (hesaba katılmaz)
+                var replaced = item.Component == ExamType.Final && context.UsedMakeup;
+                <MudTd DataLabel="@item.Label" Style="@(replaced ? "text-decoration: line-through; opacity: 0.6;" : null)">@CellText(cell)</MudTd>
+            }
+            @if (_result.HasMakeup)
+            {
+                <MudTd DataLabel="Büt.">
+                    @if (context.UsedMakeup)
+                    {
+                        <b>@CellText(context.Makeup)</b>
+                    }
+                    else
+                    {
+                        @CellText(context.Makeup)
+                    }
+                </MudTd>
+            }
             <MudTd DataLabel="Ağırlıklı Ort."><b>@ExamLabels.TwoDecimals(context.Average)</b></MudTd>
             <MudTd DataLabel="Harf"><LetterChip Letter="@context.Letter" /></MudTd>
         </RowTemplate>
@@ -95,6 +119,7 @@ else
         </NoRecordsContent>
     </MudTable>
     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+        Ortalama = Σ (puan × ağırlık) / 100 · Üstü çizili Final = yerine Bütünleme kullanıldı ·
         G = Girmedi (0 olarak hesaplanır) · — = öğrenci bu sınavın listesinde yok veya sınav tamamlanmadı (0) ·
         Ortalama 2 ondalığa kesilir, harf notunda yuvarlama yapılmaz.
     </MudText>

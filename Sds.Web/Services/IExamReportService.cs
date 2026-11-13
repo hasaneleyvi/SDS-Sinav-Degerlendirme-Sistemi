@@ -66,6 +66,9 @@ public class ExamReport
     public string CourseCode { get; init; } = string.Empty;
     public string TermName { get; init; } = string.Empty;
     public ExamType ExamType { get; init; }
+    /// <summary>Sıra no (Kısa Sınav 2); ad için ExamName.</summary>
+    public int ExamSequence { get; init; } = 1;
+    public string ExamName => ExamLabels.ExamName(ExamType, ExamSequence);
     public ExamFormat Format { get; init; }
     public int QuestionCount { get; init; }
     public decimal MaxScore { get; init; }

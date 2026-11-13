@@ -314,12 +314,12 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (outcome is null)
             return [];
 
-        var types = await db.OutcomeQuestions.AsNoTracking()
+        var slots = await db.OutcomeQuestions.AsNoTracking()
             .Where(q => q.LearningOutcomeId == outcomeId && q.ExamId != exceptExamId)
-            .Select(q => q.Exam.ExamType)
+            .Select(q => new { q.Exam.ExamType, q.Exam.Sequence })
             .Distinct()
             .ToListAsync();
-        return types.OrderBy(t => t).Select(ExamLabels.ExamTypeName).ToList();
+        return slots.OrderBy(s => s.ExamType).ThenBy(s => s.Sequence).Select(s => ExamLabels.ExamName(s.ExamType, s.Sequence)).ToList();
     }
 
     public async Task<OutcomeOperationResult> DeleteOutcomeAsync(int outcomeId, int userId, UserRole role)

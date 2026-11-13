@@ -243,6 +243,62 @@ namespace Sds.Web.Migrations
                     b.ToTable("CourseInstructors");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.CoursePlanItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Component")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WeightPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId", "Component", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("CoursePlanItems");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.DefaultPlanItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Component")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GradingRuleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("WeightPercent")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GradingRuleId", "Component", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("DefaultPlanItems");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.Department", b =>
                 {
                     b.Property<int>("Id")
@@ -374,13 +430,18 @@ namespace Sds.Web.Migrations
                     b.Property<int>("QuestionCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Sequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CourseId", "ExamType")
+                    b.HasIndex("CourseId", "ExamType", "Sequence")
                         .IsUnique();
 
                     b.ToTable("Exams");
@@ -554,12 +615,6 @@ namespace Sds.Web.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("AcademicTermId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("FinalPercent")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("MidtermPercent")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -1010,6 +1065,28 @@ namespace Sds.Web.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.CoursePlanItem", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Course", "Course")
+                        .WithMany("PlanItems")
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.DefaultPlanItem", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.GradingRule", "GradingRule")
+                        .WithMany("PlanItems")
+                        .HasForeignKey("GradingRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GradingRule");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.Department", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Faculty", "Faculty")
@@ -1212,6 +1289,8 @@ namespace Sds.Web.Migrations
             modelBuilder.Entity("Sds.Web.Data.Entities.Course", b =>
                 {
                     b.Navigation("CourseInstructors");
+
+                    b.Navigation("PlanItems");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.Faculty", b =>
@@ -1222,6 +1301,8 @@ namespace Sds.Web.Migrations
             modelBuilder.Entity("Sds.Web.Data.Entities.GradingRule", b =>
                 {
                     b.Navigation("Letters");
+
+                    b.Navigation("PlanItems");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.User", b =>

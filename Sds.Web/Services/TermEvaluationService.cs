@@ -1,3 +1,4 @@
+using Sds.Web.Data;
 using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
@@ -19,12 +20,12 @@ public record TermExamCell(bool Listed, decimal? Score)
 
 public record TermStudent(string StudentNumber, string FullName);
 
-/// <param name="EffectiveExam">Hesapta kullanılan sınav: Final veya (puanı varsa) Bütünleme.</param>
+/// <param name="Cells">Plan satırlarıyla aynı sırada hücreler (Final sütununda Final'in kendi puanı).</param>
+/// <param name="Makeup">Bütünleme hücresi (planda Final yoksa NotListed).</param>
+/// <param name="UsedMakeup">Bütünleme puanı var: Final yerine Bütünleme hesaba katıldı.</param>
 public record TermGradeRow(
     int RowNo, string StudentNumber, string FullName,
-    TermExamCell Midterm, TermExamCell Final, TermExamCell Makeup,
-    ExamType EffectiveExam,
-    TermExamCell Effective,
+    IReadOnlyList<TermExamCell> Cells, TermExamCell Makeup, bool UsedMakeup,
     decimal Average, string Letter)
 {
     public bool Passed => GradeRules.IsPassing(Letter);
@@ -35,7 +36,7 @@ public enum TermEvaluationStatus
     Ok,
     NotFound,
     Forbidden,
-    /// <summary>Vize ve (Final veya Bütünleme) henüz tamamlanmadı.</summary>
+    /// <summary>Planın tüm bileşenleri henüz tamamlanmadı (bkz. Missing).</summary>
     NotAvailable
 }
 
@@ -44,9 +45,15 @@ public class TermEvaluationResult
     public TermEvaluationStatus Status { get; init; }
     public CourseSummary? Course { get; init; }
     public GradingRuleData Rule { get; init; } = GradeRules.Default;
+    /// <summary>Hesapta kullanılan plan (sütunlar bu sırada).</summary>
+    public IReadOnlyList<PlanComponent> Plan { get; init; } = [];
+    /// <summary>Derse özel plan mı (değilse dönemin varsayılan planı).</summary>
+    public bool IsCustomPlan { get; init; }
+    /// <summary>Planda Final var: Bütünleme sütunu gösterilir.</summary>
+    public bool HasMakeup => AssessmentPlans.HasFinal(Plan);
+    /// <summary>NotAvailable ise tamamlanmamış bileşenler (örn. "Proje", "Final").</summary>
+    public List<string> Missing { get; init; } = [];
     public List<TermGradeRow> Rows { get; init; } = [];
-    /// <summary>Hesaba katılan (tamamlanmış) sınav türleri.</summary>
-    public List<ExamType> IncludedExams { get; init; } = [];
     public int StudentCount => Rows.Count;
     /// <summary>Tüm öğrencilerin ağırlıklı ortalamalarının ortalaması (2 ondalık); öğrenci yoksa null.</summary>
     public decimal? ClassAverage { get; init; }
@@ -56,18 +63,16 @@ public class TermEvaluationResult
 }
 
 /// <summary>
-/// Dönem Değerlendirmesi: dersin tamamlanmış Vize, Final ve Bütünleme puanlarından ağırlıklı ortalama ve harf notu.
+/// Dönem Değerlendirmesi: dersin değerlendirme planına göre ağırlıklı ortalama ve harf notu.
+/// Her plan satırı bir sütundur; Bütünleme puanı varsa Final'in yerine geçer (düşük olsa bile).
 /// Puanlar Adım 4'teki son puandır (ScoreRow.DisplayScore: bonus, manuel düzeltme ve proje dahil).
-/// Hesaplama <see cref="Calculate"/> içinde (saf, veritabanı yok); kurallar <see cref="GradeRules"/> içinde.
+/// Hesaplama <see cref="Calculate"/> içinde (saf, veritabanı yok); kurallar <see cref="GradeRules"/> ve <see cref="AssessmentPlans"/> içinde.
 /// </summary>
-public class TermEvaluationService(CourseService courses, IExamService exams, IScoringService scoring, GradingRuleService rules)
+public class TermEvaluationService(AppDbContext db, CourseService courses, IExamService exams, IScoringService scoring, GradingRuleService rules)
 {
-    /// <summary>Kart/sayfa açılma koşulu: Vize tamamlandı VE (Final veya Bütünleme tamamlandı).</summary>
-    public static bool IsAvailable(IEnumerable<ExamInfo> courseExams)
-    {
-        var completed = courseExams.Where(e => e.Status == ExamStatus.Tamamlandi).Select(e => e.ExamType).ToHashSet();
-        return completed.Contains(ExamType.Vize) && (completed.Contains(ExamType.Final) || completed.Contains(ExamType.Butunleme));
-    }
+    /// <summary>Kart/sayfa açılma koşulu: plandaki her satırın sınavı tamamlandı (Final için Final veya Bütünleme).</summary>
+    public static bool IsAvailable(IEnumerable<PlanComponent> plan, IEnumerable<ExamInfo> courseExams) =>
+        AssessmentPlans.MissingComponents(plan, courseExams).Count == 0;
 
     public async Task<TermEvaluationResult> GetEvaluationAsync(int courseId, int userId, UserRole role)
     {
@@ -79,35 +84,42 @@ public class TermEvaluationService(CourseService courses, IExamService exams, IS
             return new TermEvaluationResult { Status = TermEvaluationStatus.Forbidden };
 
         var course = access.Course!;
+        var plan = await AssessmentPlanService.GetEffectivePlanAsync(db, courseId);
         var courseExams = await exams.GetExamsAsync(courseId, userId, role);
-        if (!IsAvailable(courseExams))
-            return new TermEvaluationResult { Status = TermEvaluationStatus.NotAvailable, Course = course };
+        var missing = AssessmentPlans.MissingComponents(plan.Items, courseExams);
+        if (missing.Count > 0)
+        {
+            return new TermEvaluationResult
+            {
+                Status = TermEvaluationStatus.NotAvailable, Course = course, Plan = plan.Items, IsCustomPlan = plan.IsCustom, Missing = missing
+            };
+        }
 
-        // Sadece tamamlanmış sınavlar hesaba katılır (taslak sınavın puanları kesin değildir)
+        // Sadece planın izin verdiği ve tamamlanmış sınavlar hesaba katılır (taslak sınavın puanları kesin değildir)
         var names = new Dictionary<string, string>();
-        var byType = new Dictionary<ExamType, TermExamScores>();
-        foreach (var exam in courseExams.Where(e => e.Status == ExamStatus.Tamamlandi))
+        var bySlot = new Dictionary<ExamSlot, TermExamScores>();
+        foreach (var exam in courseExams.Where(e => e.Status == ExamStatus.Tamamlandi && AssessmentPlans.AllowsSlot(plan.Items, e.Slot)))
         {
             var scores = await scoring.GetScoresAsync(exam.Id, userId, role);
             if (!scores.Ok)
                 return new TermEvaluationResult { Status = TermEvaluationStatus.Forbidden };
             foreach (var row in scores.Rows)
                 names.TryAdd(row.StudentNumber, row.FullName);
-            byType[exam.ExamType] = new TermExamScores(scores.Rows.ToDictionary(r => r.StudentNumber, r => r.DisplayScore));
+            bySlot[exam.Slot] = new TermExamScores(scores.Rows.ToDictionary(r => r.StudentNumber, r => r.DisplayScore));
         }
 
         var rule = await rules.GetRuleAsync(course.TermId);
         var students = names.Select(n => new TermStudent(n.Key, n.Value)).ToList();
-        var rows = Calculate(students, byType.GetValueOrDefault(ExamType.Vize), byType.GetValueOrDefault(ExamType.Final),
-            byType.GetValueOrDefault(ExamType.Butunleme), rule);
+        var rows = Calculate(students, plan.Items, bySlot, rule.Letters);
 
         return new TermEvaluationResult
         {
             Status = TermEvaluationStatus.Ok,
             Course = course,
             Rule = rule,
+            Plan = plan.Items,
+            IsCustomPlan = plan.IsCustom,
             Rows = rows,
-            IncludedExams = byType.Keys.Order().ToList(),
             ClassAverage = ClassAverage(rows),
             SuccessRate = SuccessRate(rows)
         };
@@ -115,33 +127,33 @@ public class TermEvaluationService(CourseService courses, IExamService exams, IS
 
     /// <summary>
     /// Saf hesaplama. Öğrenci listesi öğrenci numarasına göre sıralanır.
-    /// Etkin sınav: Bütünleme puanı varsa (düşük olsa bile) Bütünleme, yoksa Final.
+    /// Ortalama = Σ (puan × ağırlık / 100); Final satırında Bütünleme puanı varsa (düşük olsa bile) Bütünleme kullanılır.
     /// Girmedi ve listede olmayan = 0. Ortalama ve harf <see cref="GradeRules"/> ile hesaplanır.
     /// </summary>
     public static List<TermGradeRow> Calculate(
         IReadOnlyCollection<TermStudent> students,
-        TermExamScores? midterm, TermExamScores? final, TermExamScores? makeup,
-        GradingRuleData rule)
+        IReadOnlyList<PlanComponent> plan,
+        IReadOnlyDictionary<ExamSlot, TermExamScores> scores,
+        IReadOnlyList<LetterBound> letters)
     {
+        var hasFinal = AssessmentPlans.HasFinal(plan);
         return students
             .GroupBy(s => s.StudentNumber)
             .Select(g => g.First())
             .OrderBy(s => s.StudentNumber, StringComparer.Ordinal)
             .Select((student, index) =>
             {
-                var midtermCell = Cell(midterm, student.StudentNumber);
-                var finalCell = Cell(final, student.StudentNumber);
-                var makeupCell = Cell(makeup, student.StudentNumber);
+                var cells = plan.Select(p => Cell(scores.GetValueOrDefault(p.Slot), student.StudentNumber)).ToList();
+                var makeup = hasFinal ? Cell(scores.GetValueOrDefault(AssessmentPlans.MakeupSlot), student.StudentNumber) : TermExamCell.NotListed;
+                var useMakeup = makeup.Score is not null;
 
-                var useMakeup = makeupCell.Score is not null;
-                var effective = useMakeup ? makeupCell : finalCell;
-                var average = GradeRules.WeightedAverage(midtermCell.Value, effective.Value, rule.MidtermPercent, rule.FinalPercent);
-                var letter = GradeRules.LetterFor(average, rule.Letters);
+                var parts = plan.Select((p, i) =>
+                    (p.Component == ExamType.Final && useMakeup ? makeup.Value : cells[i].Value, p.WeightPercent));
+                var average = GradeRules.WeightedAverage(parts);
+                var letter = GradeRules.LetterFor(average, letters);
 
                 return new TermGradeRow(index + 1, student.StudentNumber, student.FullName,
-                    midtermCell, finalCell, makeupCell,
-                    useMakeup ? ExamType.Butunleme : ExamType.Final, effective,
-                    average, letter);
+                    cells, makeup, useMakeup, average, letter);
             })
             .ToList();
     }

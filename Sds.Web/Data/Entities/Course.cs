@@ -15,4 +15,7 @@ public class Course
     public Department Department { get; set; } = null!;
 
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
+
+    /// <summary>Derse özel değerlendirme planı. Boşsa dönemin varsayılan planı kullanılır.</summary>
+    public List<CoursePlanItem> PlanItems { get; set; } = [];
 }

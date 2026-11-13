@@ -230,6 +230,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             Status = ExamFileStatus.Ok,
             CourseCode = access.Course!.Code,
             ExamType = access.Exam!.ExamType,
+            ExamSequence = access.Exam.Sequence,
             MaxScore = exam.MaxScore,
             Project = project,
             Rows = rows

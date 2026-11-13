@@ -46,8 +46,8 @@ public class ExcelExportService(IScoringService scoring) : IExcelExportService
         return new ExcelFileResult
         {
             Status = ExamFileStatus.Ok,
-            // Enum adı kullanılır (Vize, Final, Butunleme): dosya adında Türkçe karakter olmasın
-            FileName = $"SinavSonuclari_{scores.CourseCode}_{scores.ExamType}.xlsx",
+            // Enum adı kullanılır (Vize, Final, KisaSinav1...): dosya adında Türkçe karakter olmasın
+            FileName = $"SinavSonuclari_{scores.CourseCode}_{ExamLabels.FileKey(scores.ExamType, scores.ExamSequence)}.xlsx",
             Content = CreateObisWorkbook(scores.Rows)
         };
     }

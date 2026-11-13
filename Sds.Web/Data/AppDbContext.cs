@@ -26,6 +26,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<QuestionScore> QuestionScores => Set<QuestionScore>();
     public DbSet<GradingRule> GradingRules => Set<GradingRule>();
     public DbSet<LetterGradeThreshold> LetterGradeThresholds => Set<LetterGradeThreshold>();
+    public DbSet<DefaultPlanItem> DefaultPlanItems => Set<DefaultPlanItem>();
+    public DbSet<CoursePlanItem> CoursePlanItems => Set<CoursePlanItem>();
     public DbSet<Faculty> Faculties => Set<Faculty>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -98,8 +100,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<Exam>(e =>
         {
-            // Bir derste aynı sınav türünden (Vize/Final/Bütünleme) yalnızca bir tane olabilir
-            e.HasIndex(x => new { x.CourseId, x.ExamType }).IsUnique();
+            // Bir derste aynı bileşen + sıra no'dan (örn. Kısa Sınav 2) yalnızca bir sınav olabilir
+            e.HasIndex(x => new { x.CourseId, x.ExamType, x.Sequence }).IsUnique();
+            e.Property(x => x.Sequence).HasDefaultValue(1);
             e.Property(x => x.ExamType).HasConversion<string>();
             e.Property(x => x.Format).HasConversion<string>();
             e.Property(x => x.Status).HasConversion<string>();
@@ -194,6 +197,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.AcademicTermId).IsUnique();
             e.HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Değerlendirme planı satırları: varsayılan (dönemin kuralına bağlı) ve derse özel. Bileşen + sıra no benzersiz.
+        modelBuilder.Entity<DefaultPlanItem>(e =>
+        {
+            e.HasIndex(x => new { x.GradingRuleId, x.Component, x.Sequence }).IsUnique();
+            e.Property(x => x.Component).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(x => x.GradingRule).WithMany(r => r.PlanItems).HasForeignKey(x => x.GradingRuleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CoursePlanItem>(e =>
+        {
+            e.HasIndex(x => new { x.CourseId, x.Component, x.Sequence }).IsUnique();
+            e.Property(x => x.Component).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(x => x.Course).WithMany(c => c.PlanItems).HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<LetterGradeThreshold>(e =>
