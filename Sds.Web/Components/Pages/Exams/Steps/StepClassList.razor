@@ -117,7 +117,17 @@ else
         _fileNames = state.ClassListFileNames;
     }
 
-    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
+    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files)
+    {
+        _lists = files?.ToList() ?? [];
+        if (_lists.Any(f => !f.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)))
+        {
+            _lists = [];
+            _errors = ["Sınıf listesi .xlsx olmalıdır."];
+        }
+        else
+            _errors = [];
+    }
 
     private void StartReplace()
     {

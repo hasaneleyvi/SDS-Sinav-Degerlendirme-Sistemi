@@ -183,6 +183,14 @@ else
         _preview = null;
         if (file is null)
             return;
+        // "Tüm dosyalar" seçilerek accept filtresi aşılabilir: uzantıyı burada da denetle
+        if (!file.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            _optik = null;
+            _errors = ["Optik dosyası .txt olmalıdır."];
+            return;
+        }
+        _errors = [];
         try
         {
             // Tarayıcı akışı 5 MB'tan büyükse okurken IOException atar (+1: sınırı sunucu servisinde de kontrol ediyoruz)
@@ -213,7 +221,17 @@ else
         _preview = await ExamFiles.PreviewOptikAsync(ExamId, new MemoryStream(_optikBytes), _templateId, user.GetUserId(), user.GetRole());
     }
 
-    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
+    private void OnListsSelected(IReadOnlyList<IBrowserFile>? files)
+    {
+        _lists = files?.ToList() ?? [];
+        if (_lists.Any(f => !f.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)))
+        {
+            _lists = [];
+            _errors = ["Sınıf listesi .xlsx olmalıdır."];
+        }
+        else
+            _errors = [];
+    }
 
     private void StartReplace()
     {
