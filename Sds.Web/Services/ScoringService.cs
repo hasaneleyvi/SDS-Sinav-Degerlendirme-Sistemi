@@ -9,8 +9,9 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
     public const string BookletWarning = "Kitapçık türü okunamadı";
 
     /// <summary>
-    /// Bir optik satırını puanlar (veritabanı yok). Boş / boşluk / '*' = boş cevap;
-    /// doğru şıklardan biri işaretlenmişse doğru (çoklu doğru dahil); diğerleri yanlış (ceza yok).
+    /// Bir optik satırını puanlar (veritabanı yok). Kayıtlı (standart) karakterlere göre (kural: OptikMarks):
+    /// boşluk = boş, '*' = çift işaret, A–E dışı = geçersiz — üçü de 0 puan ve ayrı sayılır;
+    /// doğru şıklardan biri işaretlenmişse doğru (çoklu doğru dahil); diğer şıklar yanlış (ceza yok).
     /// İptal edilen sorular Doğru/Yanlış/Boş sayımına girmez. Puanı yönteme göre:
     /// FullPoints → herkese verilir; Redistribute → kalan soruların puanı oranlı artırılır
     /// (toplam aynı kalır: 25 × 4 = 100, 1 iptal → 24 × 4,1667 = 100).
@@ -25,7 +26,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         if (effective.Length == 0 || !keys.TryGetValue(effective, out var key))
             return new ScoreOutcome(effective.Length == 0 ? null : effective, 0, 0, 0, 0, BookletWarning);
 
-        int correct = 0, wrong = 0, blank = 0;
+        int correct = 0, wrong = 0, blank = 0, doubles = 0, invalid = 0;
         decimal total = 0, cancelledPoints = 0;
         foreach (var question in key)
         {
@@ -34,10 +35,15 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 cancelledPoints += question.Points;
                 continue;
             }
+            var kind = MarkAt(answers, question.QuestionNo);
             var c = AnswerAt(answers, question.QuestionNo);
-            if (c is null)
+            if (kind == MarkKind.Blank)
                 blank++;
-            else if (question.CorrectAnswers.Contains(c.Value))
+            else if (kind == MarkKind.Double)
+                doubles++;
+            else if (kind == MarkKind.Invalid)
+                invalid++;
+            else if (question.CorrectAnswers.Contains(c!.Value))
             {
                 correct++;
                 total += question.Points;
@@ -52,7 +58,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 : ScaleToAllPoints(total, key);
 
         var raw = Math.Min(Math.Round(total, 2, MidpointRounding.AwayFromZero), maxScore);
-        return new ScoreOutcome(effective, correct, wrong, blank, raw, null);
+        return new ScoreOutcome(effective, correct, wrong, blank, raw, null) { DoubleCount = doubles, InvalidCount = invalid };
     }
 
     // "Puanı diğer sorulara dağıt": kazanılan × (tüm puan / iptal dışı puan). Yuvarlama en sonda yapılır,
@@ -80,15 +86,18 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
     }
 
     /// <summary>
-    /// Sorunun işaretlenen şıkkı (büyük harf). Boş / boşluk / '*' veya cevap dizisi kısaysa null.
-    /// Puanlama ve soru analizi aynı kuralı kullanır.
+    /// Sorunun işaretlenen geçerli şıkkı (A–E, büyük harf). Boş, çift, geçersiz veya cevap dizisi kısaysa null
+    /// (hangisi olduğu için MarkAt). Puanlama ve soru analizi aynı kuralı kullanır.
     /// </summary>
     public static char? AnswerAt(string answers, int questionNo)
     {
-        var index = questionNo - 1;
-        var c = index >= 0 && index < answers.Length ? char.ToUpperInvariant(answers[index]) : ' ';
-        return char.IsWhiteSpace(c) || c == '*' ? null : c;
+        var c = OptikMarks.StoredAt(answers, questionNo);
+        return OptikMarks.Classify(c) == MarkKind.Answer ? char.ToUpperInvariant(c) : null;
     }
+
+    /// <summary>Sorudaki işaretin türü: cevap / boş / çift / geçersiz (kural: OptikMarks.Classify).</summary>
+    public static MarkKind MarkAt(string answers, int questionNo) =>
+        OptikMarks.Classify(OptikMarks.StoredAt(answers, questionNo));
 
     /// <summary>
     /// Sınav puanı (projeden önce): ManuelPuan ?? min(HamPuan + Bonus, MaxPuan), en az 0; 2 ondalık.
@@ -194,6 +203,8 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 CorrectCount = outcome?.CorrectCount ?? 0,
                 WrongCount = outcome?.WrongCount ?? 0,
                 BlankCount = outcome?.BlankCount ?? 0,
+                DoubleCount = outcome?.DoubleCount ?? 0,
+                InvalidCount = outcome?.InvalidCount ?? 0,
                 RawScore = mixed ? MixedExam.RawScore(outcome?.RawScore, openPoints, exam.MaxScore) : outcome!.RawScore,
                 Warning = outcome?.Warning
             });
@@ -253,6 +264,8 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 return new ScoreRow(c.StudentNumber, c.FullName, true, s.Booklet, s.CorrectCount, s.WrongCount,
                     s.BlankCount, s.RawScore, s.Warning, adjusted)
                 {
+                    DoubleCount = s.DoubleCount,
+                    InvalidCount = s.InvalidCount,
                     Bonus = a?.Bonus ?? 0,
                     ManualScore = a?.ManualScore,
                     ManualNote = a?.ManualNote,
@@ -283,6 +296,51 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
     /// <summary>Sınavda proje notu oranları kayıtlıysa döner.</summary>
     public static ProjectWeights? GetProjectWeights(Exam exam) =>
         exam.ExamWeightPercent is int e && exam.ProjectWeightPercent is int p ? new ProjectWeights(e, p) : null;
+
+    public async Task<MarkIssuesResult> GetMarkIssuesAsync(int examId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForUserAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new MarkIssuesResult { Status = ExamFileService.MapStatus(access.Status) };
+
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        // Puanlanan öğrenciler: ExamScore'da optik satırı olan girenler (sınıf listesindeki adla)
+        var rows = await db.ExamScores.AsNoTracking()
+            .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null)
+            .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new { s.StudentNumber, r.Booklet, r.Answers })
+            .ToListAsync();
+        var names = await db.ClassListEntries.AsNoTracking()
+            .Where(c => c.ExamId == examId)
+            .ToDictionaryAsync(c => c.StudentNumber, c => c.FullName);
+
+        return new MarkIssuesResult
+        {
+            Status = ExamFileStatus.Ok,
+            Issues = FindMarkIssues(rows.Select(r => (r.StudentNumber, names.GetValueOrDefault(r.StudentNumber) ?? string.Empty, r.Booklet, r.Answers)),
+                exam.QuestionCount)
+        };
+    }
+
+    /// <summary>
+    /// Çift ve geçersiz işaretler (veritabanı yok): her öğrencinin 1..questionCount soruları, öğrenci no ve soru sırasıyla.
+    /// Karakter: kayıtlı karakter (çiftte '*', geçersizde dosyadaki karakter).
+    /// </summary>
+    public static List<MarkIssue> FindMarkIssues(
+        IEnumerable<(string StudentNumber, string FullName, string Booklet, string Answers)> students, int questionCount)
+    {
+        var issues = new List<MarkIssue>();
+        foreach (var s in students.OrderBy(s => s.StudentNumber, StringComparer.Ordinal))
+        {
+            for (var q = 1; q <= questionCount; q++)
+            {
+                var stored = OptikMarks.StoredAt(s.Answers, q);
+                var kind = OptikMarks.Classify(stored);
+                if (kind is MarkKind.Double or MarkKind.Invalid)
+                    issues.Add(new MarkIssue(s.StudentNumber, s.FullName, q, s.Booklet, kind, stored.ToString()));
+            }
+        }
+        return issues;
+    }
 
     public async Task<bool> HasScoresAsync(int examId, int userId, UserRole role)
     {

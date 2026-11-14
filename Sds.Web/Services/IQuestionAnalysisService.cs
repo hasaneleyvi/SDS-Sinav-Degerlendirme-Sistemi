@@ -23,6 +23,10 @@ public record QuestionStat(
 {
     /// <summary>İptal edilen soru: sayımlar boş, En Zor/En Kolay özetlerine girmez.</summary>
     public bool IsCancelled { get; init; }
+    /// <summary>Çift işaretleyen öğrenci sayısı (Yanlış'a dahil değil).</summary>
+    public int DoubleCount { get; init; }
+    /// <summary>Geçersiz karakterli öğrenci sayısı (Yanlış'a dahil değil).</summary>
+    public int InvalidCount { get; init; }
 }
 
 /// <summary>Bir kitapçığın soru analizi; Hardest / Easiest en fazla 3 soru.</summary>
@@ -35,6 +39,8 @@ public class QuestionAnalysisResult
     public ExamFileStatus Status { get; init; }
     /// <summary>Cevap anahtarı olan her kitapçık (A, B, ...), öğrencisi olmasa da.</summary>
     public List<BookletAnalysis> Booklets { get; init; } = [];
+    /// <summary>Herhangi bir soruda geçersiz işaret var mı (tablo ve Excel'de "Geçersiz" sütunu sadece o zaman).</summary>
+    public bool HasInvalid => Booklets.Any(b => b.Questions.Any(q => q.InvalidCount > 0));
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 

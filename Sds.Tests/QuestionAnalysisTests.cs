@@ -11,8 +11,8 @@ public class QuestionAnalysisTests
     [Fact]
     public void Counts_correct_wrong_and_blank_per_question()
     {
-        // Soru 1 (doğru A): A, A, B, boş ('*'), boş (kısa dizi)
-        var result = QuestionAnalysisService.Analyze("A", Key("A"), ["A", "a", "B", "*", ""]);
+        // Soru 1 (doğru A): A, A, B, boş (boşluk), boş (kısa dizi) — '*' artık çift işarettir (Görev 25, OptikDoubleMarkTests)
+        var result = QuestionAnalysisService.Analyze("A", Key("A"), ["A", "a", "B", " ", ""]);
 
         var q = Assert.Single(result.Questions);
         Assert.Equal(5, result.StudentCount);

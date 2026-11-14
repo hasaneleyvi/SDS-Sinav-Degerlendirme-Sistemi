@@ -1,7 +1,7 @@
 namespace Sds.Web.Data.Entities;
 
 /// <summary>
-/// Optik form dosyasındaki sütun konumları (tek satırlık ayar tablosu).
+/// Optik form dosyasındaki sütun konumları ve işaret karakterleri.
 /// Başlangıç indeksleri 0 tabanlıdır.
 /// </summary>
 public class OptikFormSetting
@@ -17,4 +17,9 @@ public class OptikFormSetting
     public int AnswersLength { get; set; }
     /// <summary>true ise cevap alanının ilk karakteri kitapçık harfidir.</summary>
     public bool BookletInFirstChar { get; set; } = true;
+
+    /// <summary>Boş sayılan karakterler (boşluk her zaman boştur), örn. " -". Kural: Services/OptikMarks.</summary>
+    public string BlankChars { get; set; } = " -";
+    /// <summary>Çift işaret karakteri (tek karakter), örn. "*".</summary>
+    public string DoubleMarkChar { get; set; } = "*";
 }

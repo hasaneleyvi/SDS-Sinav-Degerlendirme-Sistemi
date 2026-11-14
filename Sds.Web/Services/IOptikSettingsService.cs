@@ -26,6 +26,11 @@ public class OptikSettingsForm
     public int AnswersStart { get; set; }
     public int QuestionCount { get; set; }
 
+    /// <summary>Boş sayılan karakterler (boşluk her zaman boştur, burada yazılmaz), örn. "-".</summary>
+    public string BlankChars { get; set; } = "-";
+    /// <summary>Çift işaret karakteri, örn. "*".</summary>
+    public string DoubleMarkChar { get; set; } = OptikMarks.DefaultDoubleChar;
+
     public int BookletColumn => AnswersStart - 1;
 
     public OptikSettingsForm Copy() => (OptikSettingsForm)MemberwiseClone();

@@ -3,7 +3,26 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 /// <summary>Tek öğrencinin puanlama sonucu.</summary>
-public record ScoreOutcome(string? Booklet, int CorrectCount, int WrongCount, int BlankCount, decimal RawScore, string? Warning);
+public record ScoreOutcome(string? Booklet, int CorrectCount, int WrongCount, int BlankCount, decimal RawScore, string? Warning)
+{
+    /// <summary>Çift işaretli soru sayısı (0 puan).</summary>
+    public int DoubleCount { get; init; }
+    /// <summary>Geçersiz karakterli soru sayısı (0 puan).</summary>
+    public int InvalidCount { get; init; }
+}
+
+/// <summary>Adım 4 uyarı listesinin bir satırı: öğrencinin kendi kitapçığındaki soru no ve dosyadaki karakter.</summary>
+public record MarkIssue(string StudentNumber, string FullName, int QuestionNo, string Booklet, MarkKind Kind, string Character);
+
+public class MarkIssuesResult
+{
+    public ExamFileStatus Status { get; init; }
+    public List<MarkIssue> Issues { get; init; } = [];
+    public int StudentCount => Issues.Select(i => i.StudentNumber).Distinct().Count();
+    public int DoubleCount => Issues.Count(i => i.Kind == MarkKind.Double);
+    public int InvalidCount => Issues.Count(i => i.Kind == MarkKind.Invalid);
+    public bool Ok => Status == ExamFileStatus.Ok;
+}
 
 public class ScoringResult
 {
@@ -27,6 +46,10 @@ public record ScoreRow(
     int CorrectCount, int WrongCount, int BlankCount, decimal? RawScore, string? Warning,
     decimal? AdjustedScore)
 {
+    /// <summary>Çift işaretli soru sayısı.</summary>
+    public int DoubleCount { get; init; }
+    /// <summary>Geçersiz karakterli soru sayısı.</summary>
+    public int InvalidCount { get; init; }
     /// <summary>Toplam bonus (0 = yok).</summary>
     public decimal Bonus { get; init; }
     /// <summary>İtiraz sonrası elle girilen sınav puanı.</summary>
@@ -80,6 +103,11 @@ public interface IScoringService
 
     /// <summary>Sınavın puanlarını yeniden hesaplar (önce eski ExamScore kayıtlarını siler).</summary>
     Task<ScoringResult> ScoreExamAsync(int examId, int userId, UserRole role);
+
+    /// <summary>
+    /// Puanlanan (onaylı eşleşmesi olan, giren) öğrencilerin çift ve geçersiz işaretleri (Adım 4 uyarı kutusu).
+    /// </summary>
+    Task<MarkIssuesResult> GetMarkIssuesAsync(int examId, int userId, UserRole role);
 
     /// <summary>Sınav için hesaplanmış puan var mı?</summary>
     Task<bool> HasScoresAsync(int examId, int userId, UserRole role);

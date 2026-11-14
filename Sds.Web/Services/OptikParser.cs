@@ -54,7 +54,11 @@ public class OptikParser : IOptikParser
                 continue;
             }
 
-            var answers = answerField.Select(c => c == ' ' ? (char?)null : c).ToList();
+            // Şablonun boş/çift karakterleri standart karakterlere çevrilir (kural: OptikMarks); boş = null
+            var answers = answerField
+                .Select(c => OptikMarks.Normalize(c, setting.BlankChars, setting.DoubleMarkChar))
+                .Select(c => c == OptikMarks.StoredBlank ? (char?)null : c)
+                .ToList();
             var number = studentNo.Trim();
             if (!seenNumbers.Add(number))
                 result.Warnings.Add($"Satır {lineNumber}: {number} numarası dosyada birden fazla kez geçiyor.");

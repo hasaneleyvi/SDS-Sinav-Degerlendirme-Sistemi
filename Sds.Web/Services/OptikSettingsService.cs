@@ -75,6 +75,8 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
             setting.AnswersStart = values.AnswersStart;
             setting.AnswersLength = values.AnswersLength;
             setting.BookletInFirstChar = values.BookletInFirstChar;
+            setting.BlankChars = values.BlankChars;
+            setting.DoubleMarkChar = values.DoubleMarkChar;
         }
         await db.SaveChangesAsync();
         await _audit.LogAsync(AuditAction.OptikSettingsChanged, actorUserId,
@@ -122,8 +124,17 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         return Preview(stream, form, role);
     }
 
-    /// <summary>Negatif/0 değer, 1000. sütunu aşan alan ve çakışan alanlar için Türkçe hata listesi.</summary>
+    /// <summary>
+    /// Negatif/0 değer, 1000. sütunu aşan alan, çakışan alanlar ve işaret karakterleri (OptikMarks.Validate) için Türkçe hata listesi.
+    /// </summary>
     public static List<string> Validate(OptikSettingsForm form)
+    {
+        var errors = OptikMarks.Validate(form.BlankChars, form.DoubleMarkChar);
+        errors.AddRange(ValidatePositions(form));
+        return errors;
+    }
+
+    private static List<string> ValidatePositions(OptikSettingsForm form)
     {
         var errors = new List<string>();
         var fields = Fields(form);
@@ -187,7 +198,9 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         NameLength = form.NameLength,
         AnswersStart = (form.HasBooklet ? form.BookletColumn : form.AnswersStart) - 1,
         AnswersLength = form.QuestionCount + (form.HasBooklet ? 1 : 0),
-        BookletInFirstChar = form.HasBooklet
+        BookletInFirstChar = form.HasBooklet,
+        BlankChars = OptikMarks.NormalizeBlankChars(form.BlankChars),
+        DoubleMarkChar = (form.DoubleMarkChar ?? string.Empty).Trim()
     };
 
     public static OptikSettingsForm FromEntity(OptikFormSetting setting) => new()
@@ -199,6 +212,8 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         NameLength = setting.NameLength,
         HasBooklet = setting.BookletInFirstChar,
         AnswersStart = setting.AnswersStart + 1 + (setting.BookletInFirstChar ? 1 : 0),
-        QuestionCount = ExamFileService.AnswerLength(setting)
+        QuestionCount = ExamFileService.AnswerLength(setting),
+        BlankChars = new string((setting.BlankChars ?? OptikMarks.DefaultBlankChars).Where(c => !char.IsWhiteSpace(c)).ToArray()),
+        DoubleMarkChar = string.IsNullOrEmpty(setting.DoubleMarkChar) ? OptikMarks.DefaultDoubleChar : setting.DoubleMarkChar
     };
 }

@@ -198,6 +198,21 @@ app.MapGet("/sinav/{examId:int}/excel", async (int examId, HttpContext context, 
     };
 }).RequireAuthorization();
 
+// Adım 4 Soru Analizi Excel (Görev 25-A): ekrandaki tabloyla aynı nesneden; yetki kontrolü serviste (görüntüleme)
+app.MapGet("/sinav/{examId:int}/soru-analizi/excel", async (int examId, HttpContext context, IQuestionAnalysisService analysis, IExamService exams) =>
+{
+    var user = context.User;
+    var result = await analysis.GetAnalysisAsync(examId, user.GetUserId(), user.GetRole());
+    if (!result.Ok)
+        return result.Status == ExamFileStatus.NotFound ? Results.NotFound() : Results.Forbid();
+    var access = await exams.GetExamForUserAsync(examId, user.GetUserId(), user.GetRole());
+    var exam = access.Exam!;
+    var title = $"{access.Course!.Code} {access.Course.Name} · {ExamLabels.ExamName(exam.ExamType, exam.Sequence)} · Soru Analizi";
+    return Results.File(QuestionAnalysisExcel.Create(result, title),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        QuestionAnalysisExcel.FileName(access.Course.Code, exam.ExamType, exam.Sequence));
+}).RequireAuthorization();
+
 // Dönem Analiz Raporu Excel indirme (GET): giriş zorunlu; yetki ve "Dönem Değerlendirme açık mı" kontrolü serviste
 app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, HttpContext context, TermAnalysisService analysis, IAuditService audit) =>
 {

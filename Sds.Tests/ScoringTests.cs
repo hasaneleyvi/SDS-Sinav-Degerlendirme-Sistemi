@@ -17,8 +17,8 @@ public class ScoringTests
     {
         var keys = Keys(("A", Key(20, "A", "B", "C", "D", "E")));
 
-        // 1 doğru, 2 yanlış, 3 doğru, 4 boş ('*'), 5 boş (boşluk)
-        var result = ScoringService.Score("A", "AEC* ", keys, 1, 100);
+        // 1 doğru, 2 yanlış, 3 doğru, 4 boş (boşluk), 5 boş (kısa dizi) — '*' artık çift işarettir (Görev 25, OptikDoubleMarkTests)
+        var result = ScoringService.Score("A", "AEC ", keys, 1, 100);
 
         Assert.Equal(2, result.CorrectCount);
         Assert.Equal(1, result.WrongCount);

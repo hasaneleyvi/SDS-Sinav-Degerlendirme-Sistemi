@@ -81,10 +81,24 @@ else
                     <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
                     <td>@End(_form.AnswersStart, _form.QuestionCount)</td>
-                    <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı. Boş cevap boşluk karakteridir.</MudText></td>
+                    <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı.</MudText></td>
                 </tr>
             </tbody>
         </MudSimpleTable>
+
+        @* Görev 25-A: boş ve çift işaret karakterleri (kural: OptikMarks) *@
+        <MudGrid Spacing="2" Class="mt-2">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="_form.BlankChars" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
+                              Label="Boş işaret karakterleri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="10"
+                              HelperText="Boşluk her zaman boş sayılır; buraya ek karakterleri yazın (varsayılan: -)." />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="_form.DoubleMarkChar" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
+                              Label="Çift işaret karakteri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="1"
+                              HelperText="Optik okuyucunun birden fazla işaretlenen soruya yazdığı karakter (varsayılan: *). Çift ve A–E dışı karakter 0 puandır." />
+            </MudItem>
+        </MudGrid>
 
         @if (errors.Count > 0)
         {
@@ -184,7 +198,7 @@ else
                         }
                     </tbody>
                 </MudSimpleTable>
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">Boş cevaplar · ile gösterilir.</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Boş cevaplar · ile, çift işaretler * ile gösterilir.</MudText>
 
                 @if (_preview.Warnings.Count > 0)
                 {

@@ -114,6 +114,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        // Optik şablonu işaret karakterleri (Görev 25-A); mevcut kayıtlar varsayılanı alır (boşluk ve '-', çift '*')
+        modelBuilder.Entity<OptikFormSetting>(e =>
+        {
+            e.Property(x => x.BlankChars).HasMaxLength(20).HasDefaultValue(" -");
+            e.Property(x => x.DoubleMarkChar).HasMaxLength(1).HasDefaultValue("*");
+        });
+
         // Sınav silinirse ona bağlı dosya ve anahtar kayıtları da silinir
         modelBuilder.Entity<OptikRecord>(e =>
         {

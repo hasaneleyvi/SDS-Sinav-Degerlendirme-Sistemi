@@ -15,6 +15,39 @@ else if (!_result.Ok)
 }
 else
 {
+    @if (_marks is { Issues.Count: > 0 } marks)
+    {
+        @* Görev 25-A: çift ve geçersiz işaretler 0 puan; öğretim elemanı listeden kontrol eder *@
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            <MudText Typo="Typo.body2">
+                <b>@marks.StudentCount öğrencide @marks.DoubleCount çift işaret, @marks.InvalidCount geçersiz işaret</b> bulundu.
+                Bu sorular 0 puan sayıldı (boş da yanlış da sayılmaz).
+            </MudText>
+        </MudAlert>
+        <MudExpansionPanels Class="mb-6" Elevation="0" Outlined="true">
+            <MudExpansionPanel Text="@($"Çift / geçersiz işaret listesi ({marks.Issues.Count})")">
+                <MudSimpleTable Dense="true" Striped="true" Elevation="0">
+                    <thead>
+                        <tr><th>Öğrenci No</th><th>Ad Soyad</th><th>Soru No</th><th>Kitapçık</th><th>Karakter</th><th>Durum</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var issue in marks.Issues)
+                        {
+                            <tr>
+                                <td>@issue.StudentNumber</td>
+                                <td>@issue.FullName</td>
+                                <td>@issue.QuestionNo</td>
+                                <td>@(string.IsNullOrEmpty(issue.Booklet) ? "-" : issue.Booklet)</td>
+                                <td style="font-family: monospace;">@issue.Character</td>
+                                <td>@OptikMarks.KindName(issue.Kind)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+
     <MudText Typo="Typo.h6" Class="mb-2">Özet İstatistikler</MudText>
     <MudGrid Spacing="2" Class="mb-6">
         @foreach (var (label, value, icon, color) in StatCards)
@@ -104,6 +137,11 @@ else
                 <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.CorrectCount : -1">Doğru</MudTableSortLabel></MudTh>
                 <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.WrongCount : -1">Yanlış</MudTableSortLabel></MudTh>
                 <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.BlankCount : -1">Boş</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.DoubleCount : -1">Çift</MudTableSortLabel></MudTh>
+                @if (HasInvalid)
+                {
+                    <MudTh><MudTableSortLabel T="ScoreRow" SortBy="r => r.Attended ? r.InvalidCount : -1">Geçersiz</MudTableSortLabel></MudTh>
+                }
             }
             @if (Mixed)
             {
@@ -144,6 +182,11 @@ else
                     <MudTd>@context.CorrectCount</MudTd>
                     <MudTd>@context.WrongCount</MudTd>
                     <MudTd>@context.BlankCount</MudTd>
+                    <MudTd>@context.DoubleCount</MudTd>
+                    @if (HasInvalid)
+                    {
+                        <MudTd>@context.InvalidCount</MudTd>
+                    }
                 }
                 @if (Mixed)
                 {
@@ -231,6 +274,11 @@ else
                     <MudTd>-</MudTd>
                     <MudTd>-</MudTd>
                     <MudTd>-</MudTd>
+                    <MudTd>-</MudTd>
+                    @if (HasInvalid)
+                    {
+                        <MudTd>-</MudTd>
+                    }
                 }
                 @if (Mixed)
                 {
@@ -276,6 +324,9 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private ExamScoresResult? _result;
+    // Çift / geçersiz işaret listesi (Görev 25-A); açık uçlu sınavda yok
+    private MarkIssuesResult? _marks;
+    private bool HasInvalid => _result?.Rows.Any(r => r.InvalidCount > 0) == true;
     private ScoreStatistics _stats = new(0, 0, 0, 0, 0, 0);
     private string _search = string.Empty;
     private bool _busy;
@@ -307,6 +358,7 @@ else
     private async Task LoadAsync()
     {
         _result = await Scoring.GetScoresAsync(ExamId, _userId, _role);
+        _marks = OpenEnded ? null : await Scoring.GetMarkIssuesAsync(ExamId, _userId, _role);
         _stats = Statistics.Calculate(_result.Rows);
         _distribution = Statistics.CalculateDistribution(_result.Rows);
         var attended = _result.Rows.Where(r => r.Attended).Select(r => r.StudentNumber).ToHashSet();

@@ -94,11 +94,26 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return null;
 
         var mark = ScoringService.AnswerAt(student.Answers, questionNo);
-        var status = question.IsCancelled ? AnswerStatus.Cancelled
-            : mark is null ? AnswerStatus.Blank
-            : question.CorrectAnswers.Contains(mark.Value) ? AnswerStatus.Correct
-            : AnswerStatus.Wrong;
-        return new AQuestionResult(question, mark, status);
+        return new AQuestionResult(question, mark, StatusOf(question, student.Answers));
+    }
+
+    /// <summary>
+    /// Bir sorunun durumu (iptal / boş / çift / geçersiz / doğru / yanlış) — puanlama (ScoringService.Score) ile aynı kural.
+    /// Sadece Doğru başarılı sayılır; çift ve geçersiz 0 puandır.
+    /// </summary>
+    public static AnswerStatus StatusOf(AnswerKeyQuestion question, string answers)
+    {
+        if (question.IsCancelled)
+            return AnswerStatus.Cancelled;
+        return ScoringService.MarkAt(answers, question.QuestionNo) switch
+        {
+            MarkKind.Blank => AnswerStatus.Blank,
+            MarkKind.Double => AnswerStatus.Double,
+            MarkKind.Invalid => AnswerStatus.Invalid,
+            _ => question.CorrectAnswers.Contains(ScoringService.AnswerAt(answers, question.QuestionNo)!.Value)
+                ? AnswerStatus.Correct
+                : AnswerStatus.Wrong
+        };
     }
 
     /// <summary>

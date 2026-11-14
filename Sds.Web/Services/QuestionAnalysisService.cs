@@ -51,7 +51,10 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
             }
 
             var marks = answers.Select(a => ScoringService.AnswerAt(a, question.QuestionNo)).ToList();
-            var blank = marks.Count(m => m is null);
+            var kinds = answers.Select(a => ScoringService.MarkAt(a, question.QuestionNo)).ToList();
+            var blank = kinds.Count(k => k == MarkKind.Blank);
+            var doubles = kinds.Count(k => k == MarkKind.Double);
+            var invalid = kinds.Count(k => k == MarkKind.Invalid);
             var correct = marks.Count(m => m is not null && question.CorrectAnswers.Contains(m.Value));
             var rate = Percent(correct, n);
 
@@ -70,7 +73,11 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
                 .FirstOrDefault();
 
             questions.Add(new QuestionStat(question.QuestionNo, question.CorrectAnswers,
-                correct, n - correct - blank, blank, rate, options, mostWrong, Difficulty(rate)));
+                correct, n - correct - blank - doubles - invalid, blank, rate, options, mostWrong, Difficulty(rate))
+            {
+                DoubleCount = doubles,
+                InvalidCount = invalid
+            });
         }
 
         // Öğrenci yoksa oranlar anlamsız; özet boş kalır

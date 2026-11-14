@@ -13,6 +13,10 @@ public class ExamScore
     public int CorrectCount { get; set; }
     public int WrongCount { get; set; }
     public int BlankCount { get; set; }
+    /// <summary>Çift işaretli soru sayısı (0 puan; Görev 25-A).</summary>
+    public int DoubleCount { get; set; }
+    /// <summary>Geçersiz karakterli soru sayısı (0 puan; Görev 25-A).</summary>
+    public int InvalidCount { get; set; }
     /// <summary>Ham puan (2 ondalık); sınava girmeyen için null.</summary>
     public decimal? RawScore { get; set; }
     public string? Warning { get; set; }

@@ -296,6 +296,10 @@ else
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Kitapçık: @(score.Booklet ?? "-")</MudChip>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">D/Y/B: @score.CorrectCount / @score.WrongCount / @score.BlankCount</MudChip>
+                    @if (score.DoubleCount > 0 || score.InvalidCount > 0)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Secondary">Çift: @score.DoubleCount · Geçersiz: @score.InvalidCount</MudChip>
+                    }
                 }
             </div>
 
@@ -475,6 +479,7 @@ else
         AnswerStatus.Correct => Color.Success,
         AnswerStatus.Wrong => Color.Error,
         AnswerStatus.Blank => Color.Warning,
+        AnswerStatus.Double or AnswerStatus.Invalid => Color.Secondary,
         _ => Color.Default
     };
 
@@ -483,6 +488,8 @@ else
         AnswerStatus.Correct => "Doğru",
         AnswerStatus.Wrong => "Yanlış",
         AnswerStatus.Blank => "Boş",
+        AnswerStatus.Double => "Çift işaret",
+        AnswerStatus.Invalid => "Geçersiz",
         _ => "İptal"
     };
 }

@@ -37,7 +37,11 @@ public enum AnswerStatus
     Correct,
     Wrong,
     Blank,
-    Cancelled
+    Cancelled,
+    /// <summary>Çift işaret (0 puan).</summary>
+    Double,
+    /// <summary>Geçersiz karakter (0 puan).</summary>
+    Invalid
 }
 
 /// <summary>

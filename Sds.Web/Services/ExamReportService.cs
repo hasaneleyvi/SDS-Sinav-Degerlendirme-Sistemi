@@ -35,13 +35,13 @@ public class ExamReportService(
         if (!map.ContainsKey(letter))
             return null;
 
+        // Kayıtlı karakter aynen taşınır: boş / çift / geçersiz ayrımı A sırasında da korunur
         var result = new char[questionCount];
         for (var a = 1; a <= questionCount; a++)
         {
-            var mark = LearningOutcomeService.FromAQuestionNo(map, letter, a) is int questionNo
-                ? ScoringService.AnswerAt(answers, questionNo)
-                : null;
-            result[a - 1] = mark ?? ' ';
+            result[a - 1] = LearningOutcomeService.FromAQuestionNo(map, letter, a) is int questionNo
+                ? OptikMarks.StoredAt(answers, questionNo)
+                : OptikMarks.StoredBlank;
         }
         return new string(result);
     }
@@ -129,12 +129,11 @@ public class ExamReportService(
             .Select(q =>
             {
                 var mark = ScoringService.AnswerAt(answers, q.QuestionNo);
-                var status = q.IsCancelled ? AnswerStatus.Cancelled
-                    : mark is null ? AnswerStatus.Blank
-                    : q.CorrectAnswers.Contains(mark.Value) ? AnswerStatus.Correct
-                    : AnswerStatus.Wrong;
+                var status = LearningOutcomeService.StatusOf(q, answers);
+                // Çift / geçersizde dosyadaki (kayıtlı) karakter gösterilir
+                char? shown = status is AnswerStatus.Double or AnswerStatus.Invalid ? OptikMarks.StoredAt(answers, q.QuestionNo) : mark;
                 return new StudentQuestionRow(q.QuestionNo, LearningOutcomeService.ToAQuestionNo(map, letter, q.QuestionNo),
-                    mark, q.CorrectAnswers, status);
+                    shown, q.CorrectAnswers, status);
             })
             .ToList();
     }

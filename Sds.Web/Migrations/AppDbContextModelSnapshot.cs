@@ -500,7 +500,13 @@ namespace Sds.Web.Migrations
                     b.Property<int>("CorrectCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("DoubleCount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("InvalidCount")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("OptikRecordId")
@@ -721,8 +727,22 @@ namespace Sds.Web.Migrations
                     b.Property<int>("AnswersStart")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BlankChars")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue(" -");
+
                     b.Property<bool>("BookletInFirstChar")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("DoubleMarkChar")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(1)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("*");
 
                     b.Property<int>("ExamTypeStart")
                         .HasColumnType("INTEGER");
