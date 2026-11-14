@@ -153,3 +153,21 @@ Bileşenler: Ara Sınav %40 — 38/40 girdi, ortalama 62,74, geçme %92,1 · Fin
 40 öğrenci · ortalama 62,00 · geçme %85,0 · AA 1 · BA 3 · BB 5 · CB 7 · CC 8 · DC 10 · FF 6.
 Elle kontrol: Ahmet Yılmaz Ara Sınav 88, Final 72 → 88×0,4 + 72×0,6 = 78,40.
 Bu dönemin ÖÇ3 metni farklıdır: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." (bu dönemde "ölçeklenebilir ve güvenli…") → "Değişen çıktı tanımları" bölümünde ÖÇ3 "Metni değişti".
+
+## AI/soru-kitapcigi-A.pdf ve AI/soru-kitapcigi-A.docx (Görev 26: yapay zekâ ile cevap anahtarı)
+Bulut Bilişim (3301767) Ara Sınavı A kitapçığının **öğretim elemanı nüshası** (doğru cevaplar her sorunun altında "Cevap: X").
+İki dosyanın içeriği aynıdır (PDF: PdfPig ile, Word: DocumentFormat.OpenXml ile üretildi; Türkçe karakterli). 25 soru, 5 seçenek, her soru 4 puan.
+Doğru cevaplar `optik-ornek.txt` **A anahtarıyla aynıdır**: `ABEEEADEDBEACCABCACDAEBEB`.
+
+Kasıtlı durumlar:
+
+| Soru | Dosyada | Yapay zekâ (demo) | Doğrusu | Öğretim elemanı |
+|---|---|---|---|---|
+| 7 | Sadece "7. (4 puan)" + görsel (soru, seçenekler ve cevap görselin içinde) | **Okunamadı**, cevap boş (uydurulmaz), sarı satır | **D** | D girer (zorunlu) → "AI: (okunamadı) → Öğretim elemanı: D" |
+| 14 | "Cevap: D ya da C" | **Düşük güven**, öneri **D** | **C** | C yapar → "AI: D → Öğretim elemanı: C" |
+| Başlık | "Öğretim Elemanı: Dr. Öğr. Üyesi Şükrü Aydoğan - E-posta: saydogan@selcuk.edu.tr" | gönderilmeden önce maskelenir | | "[AD SOYAD]", "[E-POSTA]" → **2 öğe** (1 e-posta, 0 numara, 1 ad soyad) |
+
+- Önerilen anahtar (düzeltmeden önce): `ABEEEA_EDBEACDABCACDAEBEB` (`_` = boş) → 23 okundu, 1 düşük güven, 1 okunamadı.
+- S7 = D ve S14 = C yapılıp onaylanınca anahtar `optik-ornek.txt` A anahtarıyla aynı olur. B kitapçığı optik dosyasındaki anahtar satırından
+  kaydedilir → puanlar değişmez: Ahmet Yılmaz **72**, Ayşe Demir **52**, ortalama **62,74** (`AiAnswerKeyTests`).
+- Ders kodu `3301767` (7 hane) ve "2026-2027" maskelenmez (sadece 9 haneli sayılar).
