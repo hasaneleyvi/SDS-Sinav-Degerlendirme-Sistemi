@@ -459,7 +459,7 @@ public sealed class TermAnalysisTests : IDisposable
         for (var i = 0; i < report.Outcomes.Count; i++)
         {
             Assert.Equal(report.Outcomes[i].Label, outcomes.Cell(top + 1 + i, 1).GetString());
-            Assert.Equal(report.Outcomes[i].Rate, (decimal)outcomes.Cell(top + 1 + i, 6).GetDouble());
+            Assert.Equal(report.Outcomes[i].Rate, (decimal)outcomes.Cell(top + 1 + i, 8).GetDouble());
         }
 
         // Karşılaştırma (Tamamlanmadı dahil) + değişen çıktı

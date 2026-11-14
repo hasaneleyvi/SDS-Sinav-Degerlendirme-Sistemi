@@ -564,6 +564,9 @@ namespace Sds.Web.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("CourseId")
                         .HasColumnType("INTEGER");
 
@@ -853,6 +856,11 @@ namespace Sds.Web.Migrations
 
                     b.Property<int>("AcademicTermId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("OutcomeThresholdPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(50);
 
                     b.HasKey("Id");
 

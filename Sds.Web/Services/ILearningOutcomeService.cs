@@ -70,8 +70,19 @@ public class OutcomeMatrixState
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
-/// <summary>Bir çıktının başarı oranı (yüzde, 1 ondalık). Sorusu yoksa Rate null. Label: ekrandaki etiket (ÖÇ1…), Text: çıktı metni.</summary>
-public record OutcomeSuccess(int OutcomeId, string Label, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate, string Text = "");
+/// <summary>
+/// Bir çıktının başarı oranı (yüzde, 1 ondalık). Sorusu yoksa Rate null. Label: ekrandaki etiket (ÖÇ1…), Text: çıktı metni.
+/// Görev 27: ağırlıklı toplam puan, durum (Ölçüldü / Ölçülmedi / Yetersiz veri), kullanılan eşik ve "Nasıl hesaplandı?" ayrıntısı.
+/// </summary>
+public record OutcomeSuccess(int OutcomeId, string Label, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate, string Text = "")
+{
+    /// <summary>Σ (soru puanı × ağırlık / 100) — çıktının sınavdaki ağırlıklı toplam puanı.</summary>
+    public decimal WeightedTotal { get; init; }
+    public OutcomeMeasureStatus Status { get; init; } = OutcomeMeasureStatus.Olculmedi;
+    /// <summary>Kullanılan başarı eşiği (%).</summary>
+    public int ThresholdPercent { get; init; } = OutcomeAnalysis.DefaultThresholdPercent;
+    public IReadOnlyList<OutcomeQuestionDetail> Details { get; init; } = [];
+}
 
 /// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
 public record StudentAnswers(string Booklet, string Answers);
@@ -116,6 +127,9 @@ public interface ILearningOutcomeService
     /// <summary>Sınavı "Tamamlandı" yapar (kitapçık eşleştirmesi gerekiyorsa kaydedilmiş olmalı).</summary>
     Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role);
 
-    /// <summary>Her çıktının başarı oranı (kayıtlı puanlar, kitapçık eşleştirmesi dikkate alınır).</summary>
-    Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role);
+    /// <summary>
+    /// Her çıktının başarı oranı (kayıtlı puanlar, kitapçık eşleştirmesi ve soru–çıktı ağırlıkları dikkate alınır; hesap
+    /// <see cref="OutcomeAnalysis"/>). thresholdPercent: geçici eşik (sınav analiz sayfası); null → dönemin Notlandırma Kuralları eşiği.
+    /// </summary>
+    Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role, int? thresholdPercent = null);
 }

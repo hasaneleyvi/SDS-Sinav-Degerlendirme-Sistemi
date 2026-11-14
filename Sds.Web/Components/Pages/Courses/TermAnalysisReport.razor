@@ -123,39 +123,69 @@ else
         </MudSimpleTable>
     </MudPaper>
 
-    @* 5. Öğrenme çıktıları (dönem) *@
+    @* 5. Öğrenme çıktıları (dönem) — Görev 27: ağırlıklı hesap, eşik, durum ve "Nasıl hesaplandı?" *@
     <MudText Typo="Typo.h6" Class="mb-1">Öğrenme Çıktıları</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
-        Dönemdeki tüm tamamlanmış sınavlarda çıktıya bağlı sorulardan, bağlı soruların puanının en az %50'sini alan öğrenci başarılı sayılır;
-        sınavlar birleştirilerek hesaplanır.
+        Dönemdeki tüm tamamlanmış sınavlarda: öğrencinin ÖÇ puanı = Σ (alınan puan × ağırlık) / Σ (soru puanı × ağırlık);
+        ÖÇ puanı ≥ <b>%@r.OutcomeThresholdPercent</b> (dönemin başarı eşiği, Notlandırma Kuralları) olan öğrenci başarılı.
+        Sınavlar birleştirilir (başarılı ve ölçülen öğrenci sayıları toplanır). "Yetersiz veri": @OutcomeAnalysis.MinStudents ölçümden az.
     </MudText>
-    <MudPaper Outlined="true" Class="mb-6 report-block">
+    <MudPaper Outlined="true" Class="mb-6 report-block" Style="overflow-x: auto;">
         <MudSimpleTable Dense="true" Elevation="0">
             <thead>
-                <tr><th>ÖÇ</th><th>Öğrenme Çıktısı</th><th>Ölçüldüğü Sınavlar</th><th>Başarı</th></tr>
+                <tr>
+                    <th>ÖÇ</th><th>Öğrenme Çıktısı</th><th>Ölçüldüğü Sınavlar</th><th>Ölçen soru sayısı</th><th>Toplam puan (ağırlıklı)</th>
+                    <th>Başarılı / Ölçülen</th><th>Başarı</th><th>Durum</th><th class="no-print"></th>
+                </tr>
             </thead>
             <tbody>
                 @foreach (var o in r.Outcomes)
                 {
+                    var outcome = o;
                     <tr>
                         <td>@o.Label</td>
                         <td>@o.Text@if (o.Retired) { <span class="mud-text-secondary"> (eski sürüm)</span> }</td>
                         <td>@(o.Measured ? string.Join(", ", o.MeasuredIn) : "—")</td>
+                        <td>@o.QuestionCount</td>
+                        <td>@(o.QuestionCount > 0 ? ExamLabels.Points(o.WeightedTotal) : "—")</td>
+                        <td>@(o.Measured ? $"{o.Successful} / {o.Total}" : "—")</td>
+                        <td>@(o.Measured ? $"%{ExamLabels.Points(o.Rate!.Value)}" : "—")</td>
                         <td>
-                            @if (o.Measured)
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     Color="@(o.Status == OutcomeMeasureStatus.Olculdu ? Color.Default : Color.Warning)">@OutcomeAnalysis.StatusName(o.Status)</MudChip>
+                        </td>
+                        <td class="no-print">
+                            @if (o.Parts.Count > 0)
                             {
-                                <span>%@ExamLabels.Points(o.Rate!.Value) (@o.Successful / @o.Total)</span>
-                            }
-                            else
-                            {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Ölçülmedi / Yetersiz veri</MudChip>
+                                <MudButton Size="Size.Small" Variant="Variant.Text"
+                                           EndIcon="@(_expanded.Contains(o.Label) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                           OnClick="() => Toggle(outcome.Label)">Nasıl hesaplandı?</MudButton>
                             }
                         </td>
                     </tr>
+                    @if (o.Parts.Count > 0 && _expanded.Contains(o.Label))
+                    {
+                        <tr>
+                            <td colspan="9" style="background: var(--mud-palette-background-gray);">
+                                @foreach (var part in outcome.Parts)
+                                {
+                                    var p = part;
+                                    <OutcomeCalculationDetails Title="@($"{p.Exam}: {p.Successful} / {p.Total}{(p.Rate is { } pr ? $" (%{ExamLabels.Points(pr)})" : "")}")"
+                                                               Details="p.Details" ShowFormula="false" Threshold="r.OutcomeThresholdPercent"
+                                                               QuestionLabel="@(q => ExamLabels.QuestionLabel(q, p.OpenFrom))" />
+                                }
+                                <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">
+                                    @OutcomeAnalysis.Formula; ÖÇ puanı ≥ %@r.OutcomeThresholdPercent ise başarılı.
+                                    Dönem: @string.Join(" + ", outcome.Parts.Select(p => $"{p.Successful}/{p.Total}")) =
+                                    @outcome.Successful / @outcome.Total@(outcome.Rate is { } rate ? $" = %{ExamLabels.Points(rate)}" : "").
+                                </MudText>
+                            </td>
+                        </tr>
+                    }
                 }
                 @if (r.Outcomes.Count == 0)
                 {
-                    <tr><td colspan="4">Bu ders için öğrenme çıktısı tanımlı değil.</td></tr>
+                    <tr><td colspan="9">Bu ders için öğrenme çıktısı tanımlı değil.</td></tr>
                 }
             </tbody>
         </MudSimpleTable>
@@ -239,6 +269,15 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private TermAnalysis? _report;
+
+    // Görev 27: açık "Nasıl hesaplandı?" satırları
+    private readonly HashSet<string> _expanded = [];
+
+    private void Toggle(string label)
+    {
+        if (!_expanded.Remove(label))
+            _expanded.Add(label);
+    }
 
     // Derslerim › Ders adı › Dönem Analiz Raporu
     private List<BreadcrumbItem> Breadcrumbs =>

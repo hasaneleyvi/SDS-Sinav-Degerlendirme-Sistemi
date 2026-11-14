@@ -1,0 +1,73 @@
+@* Görev 27: bir çıktının "Nasıl hesaplandı?" ayrıntısı (Yönerge §5: başarının hangi sorulardan nasıl hesaplandığı görülebilir).
+   Sınav Başarı Analiz Raporu ve Dönem Analiz Raporu aynı bileşeni kullanır; sayılar OutcomeAnalysis'ten gelir (hesap burada yok). *@
+
+@if (!string.IsNullOrEmpty(Title))
+{
+    <MudText Typo="Typo.caption" Class="d-block"><b>@Title</b></MudText>
+}
+<MudSimpleTable Dense="true" Elevation="0" Bordered="true" Class="mb-1" Style="font-size: 0.8rem;">
+    <thead>
+        <tr>
+            <th>Soru</th><th>Rol</th><th>Ağırlık</th><th>Soru puanı</th><th>Katkı (tam puan × ağırlık)</th>
+            <th>Ort. alınan</th><th>Ort. katkı</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var d in Details)
+        {
+            <tr>
+                <td>@QuestionLabel(d.QuestionNo)@(d.Cancelled ? " (iptal)" : "")</td>
+                <td>@OutcomeWeights.RoleName(d.Role)</td>
+                <td>%@d.WeightPercent</td>
+                <td>@ExamLabels.Points(d.MaxPoints)</td>
+                <td>@ExamLabels.Points(d.WeightedMax)</td>
+                <td>@ExamLabels.Points(d.AverageEarned)</td>
+                <td>@ExamLabels.Points(d.WeightedAverage)</td>
+            </tr>
+        }
+        <tr>
+            <td colspan="4"><b>Toplam</b></td>
+            <td><b>@ExamLabels.Points(Details.Sum(d => d.WeightedMax))</b></td>
+            <td></td>
+            <td><b>@ExamLabels.Points(Details.Sum(d => d.WeightedAverage))</b></td>
+        </tr>
+    </tbody>
+</MudSimpleTable>
+@if (ShowFormula)
+{
+    <MudText Typo="Typo.caption" Class="d-block mud-text-secondary">
+        @OutcomeAnalysis.Formula (sadece öğrencinin değerlendirilen soruları; iptal edilen soru hesaba girmez).
+        Öğrencinin ÖÇ puanı ≥ %@Threshold ise başarılı.
+        @if (Total > 0)
+        {
+            @($"Başarılı {Successful} / {Total} öğrenci = %{ExamLabels.Points(Rate ?? 0)}.")
+        }
+    </MudText>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<OutcomeQuestionDetail> Details { get; set; } = [];
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public int Successful { get; set; }
+
+    [Parameter]
+    public int Total { get; set; }
+
+    [Parameter]
+    public decimal? Rate { get; set; }
+
+    [Parameter]
+    public int Threshold { get; set; } = OutcomeAnalysis.DefaultThresholdPercent;
+
+    [Parameter]
+    public bool ShowFormula { get; set; } = true;
+
+    /// <summary>Soru etiketi ("7" veya karmada "S26").</summary>
+    [Parameter]
+    public Func<int, string> QuestionLabel { get; set; } = q => q.ToString();
+}

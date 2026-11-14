@@ -14,8 +14,6 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     private readonly IAuditService _audit = audit ?? new AuditService(db);
 
     public const int MaxTextLength = 500;
-    /// <summary>Başarı eşiği: çıktıya bağlı soruların toplam puanının en az %50'si.</summary>
-    public const decimal SuccessThreshold = 0.5m;
 
     /// <summary>A dışındaki kitapçık harfleri: 3 kitapçık → B, C.</summary>
     public static IEnumerable<string> OtherBooklets(int bookletCount) =>
@@ -146,10 +144,10 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     }
 
     /// <summary>
-    /// Bir çıktının başarısı (veritabanı yok). aQuestions: çıktıya bağlı A soru numaraları.
+    /// Bir çıktının başarısı (veritabanı yok). aQuestions: çıktıya bağlı A soru numaraları (her biri ağırlık %100 sayılır).
     /// Her öğrenci için bu soruların kendi kitapçığındaki karşılıkları ResultForAQuestion ile
     /// değerlendirilir; bu soruların toplam puanının en az %50'sini alan öğrenci başarılıdır.
-    /// İptal edilen sorular hesaba girmez; kitapçığı çevrilemeyen öğrenci sayılmaz.
+    /// İptal edilen sorular hesaba girmez; kitapçığı çevrilemeyen öğrenci sayılmaz. Hesap: <see cref="OutcomeAnalysis.Calculate"/>.
     /// </summary>
     public static (int Successful, int Total) CalculateOutcomeSuccess(
         IReadOnlyCollection<int> aQuestions,
@@ -157,27 +155,10 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         IReadOnlyDictionary<string, Dictionary<int, int>> map,
         IEnumerable<StudentAnswers> students)
     {
-        int successful = 0, total = 0;
-        foreach (var student in students)
-        {
-            decimal possible = 0, earned = 0;
-            foreach (var a in aQuestions.Distinct())
-            {
-                // İptal edilen soru (öğrencinin kitapçığında) başarı hesabına girmez
-                if (ResultForAQuestion(student, a, keys, map) is not { } result || result.Status == AnswerStatus.Cancelled)
-                    continue;
-                possible += result.Question.Points;
-                if (result.Status == AnswerStatus.Correct)
-                    earned += result.Question.Points;
-            }
-            if (possible <= 0)
-                continue;
-
-            total++;
-            if (earned >= possible * SuccessThreshold)
-                successful++;
-        }
-        return (successful, total);
+        var max = aQuestions.Count == 0 ? 0 : aQuestions.Max();
+        var result = OutcomeAnalysis.Calculate(FullWeight(aQuestions), OutcomeAnalysis.MultipleChoicePoints(keys, map, students, max),
+            new Dictionary<int, decimal>(), OutcomeAnalysis.DefaultThresholdPercent);
+        return (result.Successful, result.Total);
     }
 
     /// <summary>
@@ -190,20 +171,9 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         IReadOnlyDictionary<int, decimal> maxPoints,
         IEnumerable<IReadOnlyDictionary<int, decimal>> students)
     {
-        var linked = questions.Where(maxPoints.ContainsKey).Distinct().ToList();
-        var possible = linked.Sum(q => maxPoints[q]);
-        if (possible <= 0)
-            return (0, 0);
-
-        int successful = 0, total = 0;
-        foreach (var student in students)
-        {
-            total++;
-            var earned = linked.Sum(q => student.TryGetValue(q, out var p) ? p : 0);
-            if (earned >= possible * SuccessThreshold)
-                successful++;
-        }
-        return (successful, total);
+        var result = OutcomeAnalysis.Calculate(FullWeight(questions), OutcomeAnalysis.OpenEndedPoints(maxPoints, students),
+            maxPoints, OutcomeAnalysis.DefaultThresholdPercent);
+        return (result.Successful, result.Total);
     }
 
     /// <summary>
@@ -219,41 +189,15 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         IReadOnlyDictionary<int, decimal> openMaxPoints,
         IEnumerable<MixedStudentResult> students)
     {
-        var keyA = keys.TryGetValue("A", out var a) ? a.ToDictionary(q => q.QuestionNo) : [];
-        int successful = 0, total = 0;
-        foreach (var student in students)
-        {
-            decimal possible = 0, earned = 0;
-            foreach (var q in questions.Distinct())
-            {
-                if (q <= mcCount)
-                {
-                    if (student.Answers is { } answers)
-                    {
-                        if (ResultForAQuestion(answers, q, keys, map) is not { } result || result.Status == AnswerStatus.Cancelled)
-                            continue;
-                        possible += result.Question.Points;
-                        if (result.Status == AnswerStatus.Correct)
-                            earned += result.Question.Points;
-                    }
-                    else if (keyA.TryGetValue(q, out var question) && !question.IsCancelled)
-                        possible += question.Points;   // optik yok: ÇS bölümü 0
-                }
-                else if (openMaxPoints.TryGetValue(q, out var max))
-                {
-                    possible += max;
-                    earned += student.OpenScores.TryGetValue(q, out var p) ? p : 0;
-                }
-            }
-            if (possible <= 0)
-                continue;
-
-            total++;
-            if (earned >= possible * SuccessThreshold)
-                successful++;
-        }
-        return (successful, total);
+        var result = OutcomeAnalysis.Calculate(FullWeight(questions),
+            OutcomeAnalysis.MixedPoints(mcCount, keys, map, openMaxPoints, students),
+            openMaxPoints, OutcomeAnalysis.DefaultThresholdPercent);
+        return (result.Successful, result.Total);
     }
+
+    // Eski çağrılar: her soru tek çıktılı (ağırlık %100)
+    private static List<OutcomeLink> FullWeight(IEnumerable<int> questions) =>
+        questions.Distinct().Select(q => new OutcomeLink(0, q)).ToList();
 
     // ---------- Bölüm A ----------
 
@@ -590,6 +534,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         var firstCompletion = exam.Status != ExamStatus.Tamamlandi;
         exam.Status = ExamStatus.Tamamlandi;
+        exam.CompletedAt ??= DateTime.UtcNow;
         exam.CurrentStep = MixedExam.StepCount(exam.Format);
         await db.SaveChangesAsync();
         // Düzenleme modunda tekrar "Tamamla": değişiklikler zaten kendi kayıtlarıyla yazıldı
@@ -612,55 +557,60 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     // ---------- Çıktı başarı oranı ----------
 
-    public async Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role)
+    public async Task<List<OutcomeSuccess>?> GetOutcomeSuccessAsync(int examId, int userId, UserRole role, int? thresholdPercent = null)
     {
         var access = await examService.GetExamForUserAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return null;
 
-        var links = await db.OutcomeQuestions.AsNoTracking()
-            .Where(q => q.ExamId == examId)
-            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
-            .ToListAsync();
-        var items = await OutcomesForExamAsync(access.Exam!.CourseId, examId);
+        var exam = await db.Exams.AsNoTracking().Include(e => e.Course).FirstAsync(e => e.Id == examId);
+        // Eşik: geçici değer (sınav analiz sayfası) veya sınavın döneminin Notlandırma Kuralları eşiği
+        var threshold = thresholdPercent is int t and >= 1 and <= 100
+            ? t
+            : await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+        var links = await LoadLinksAsync(db, examId);
+        var items = await OutcomesForExamAsync(exam.CourseId, examId);
 
-        // Her çıktı: bağlı soruları varsa verilen hesapla (başarılı, toplam); yoksa ölçülmedi
-        List<OutcomeSuccess> Build(Func<List<int>, (int Successful, int Total)> calculate) =>
-            items.Select(o =>
-            {
-                var questions = links.Where(l => l.LearningOutcomeId == o.Id).Select(l => l.QuestionNo).Order().ToList();
-                if (questions.Count == 0)
-                    return new OutcomeSuccess(o.Id, o.Label, questions, 0, 0, null, o.Text);
-                var (successful, total) = calculate(questions);
-                return new OutcomeSuccess(o.Id, o.Label, questions, successful, total, Rate(successful, total), o.Text);
-            }).ToList();
-
-        // Açık uçlu sınav: öğretim üyesinin girdiği soru puanlarıyla hesaplanır
-        if (access.Exam.Format == ExamFormat.AcikUcLu)
-        {
-            var maxPoints = await db.ExamQuestions.AsNoTracking()
-                .Where(q => q.ExamId == examId)
-                .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
-            var scores = await QuestionAnalysisService.LoadOpenEndedScoresAsync(db, examId);
-            return Build(questions => CalculateOpenEndedOutcomeSuccess(questions, maxPoints, scores));
-        }
-
+        // Öğrenci × soru puanları ve soru tam puanları (sınav türüne göre); hesap tek yerde: OutcomeAnalysis.Calculate
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
-        var map = await LoadMapAsync(db, examId);
-
-        // Karma: ÇS soruları optik cevaplarıyla, açık uçlu sorular girilen puanlarla (tüm girenler)
-        if (access.Exam.Format == ExamFormat.Karma)
+        var keyA = keys.TryGetValue("A", out var a) ? a : [];
+        var questionMax = keyA.Where(q => !q.IsCancelled).ToDictionary(q => q.QuestionNo, q => q.Points);
+        var cancelled = keyA.Where(q => q.IsCancelled).Select(q => q.QuestionNo).ToHashSet();
+        List<IReadOnlyDictionary<int, QuestionPoints>> students;
+        if (MixedExam.HasOpenEnded(exam.Format))
         {
-            var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
             var openMax = await db.ExamQuestions.AsNoTracking()
                 .Where(q => q.ExamId == examId)
                 .ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
-            var mixedStudents = await LoadMixedStudentsAsync(db, examId);
-            return Build(questions => CalculateMixedOutcomeSuccess(questions, exam.QuestionCount, keys, map, openMax, mixedStudents));
+            foreach (var (q, max) in openMax)
+                questionMax[q] = max;
+            // Açık uçlu: öğretim üyesinin girdiği soru puanları; karma: ÇS optikten + açık uçlu girilen puan (tüm girenler)
+            students = exam.Format == ExamFormat.AcikUcLu
+                ? OutcomeAnalysis.OpenEndedPoints(openMax, await QuestionAnalysisService.LoadOpenEndedScoresAsync(db, examId))
+                : OutcomeAnalysis.MixedPoints(exam.QuestionCount, keys, await LoadMapAsync(db, examId), openMax,
+                    await LoadMixedStudentsAsync(db, examId));
+        }
+        else
+        {
+            students = OutcomeAnalysis.MultipleChoicePoints(keys, await LoadMapAsync(db, examId),
+                await LoadStudentAnswersAsync(db, examId), exam.QuestionCount);
         }
 
-        var students = await LoadStudentAnswersAsync(db, examId);
-        return Build(questions => CalculateOutcomeSuccess(questions, keys, map, students));
+        return items.Select(o =>
+        {
+            var own = links.Where(l => l.OutcomeId == o.Id).OrderBy(l => l.QuestionNo).ToList();
+            var questions = own.Select(l => l.QuestionNo).ToList();
+            if (own.Count == 0)
+                return new OutcomeSuccess(o.Id, o.Label, questions, 0, 0, null, o.Text) { ThresholdPercent = threshold };
+            var result = OutcomeAnalysis.Calculate(own, students, questionMax, threshold, cancelled);
+            return new OutcomeSuccess(o.Id, o.Label, questions, result.Successful, result.Total, result.Rate, o.Text)
+            {
+                WeightedTotal = result.WeightedTotal,
+                Status = OutcomeAnalysis.StatusOf(questions.Count, result.Total),
+                ThresholdPercent = threshold,
+                Details = result.Details
+            };
+        }).ToList();
     }
 
     /// <summary>
@@ -695,9 +645,6 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
                 open.TryGetValue(s.StudentNumber, out var scores) ? scores : new Dictionary<int, decimal>()))
             .ToList();
     }
-
-    private static decimal? Rate(int successful, int total) =>
-        total == 0 ? null : Math.Round(successful * 100m / total, 1, MidpointRounding.AwayFromZero);
 
     public const string RetiredMessage = "Bu, öğrenme çıktısının eski bir sürümü; değiştirilemez (tamamlanmış sınavların analizi bu sürüme bağlı).";
 

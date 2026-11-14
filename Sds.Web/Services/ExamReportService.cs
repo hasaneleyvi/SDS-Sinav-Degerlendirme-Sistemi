@@ -160,13 +160,13 @@ public class ExamReportService(
 
     // ---------- Rapor ----------
 
-    public async Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role)
+    public async Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role, int? outcomeThresholdPercent = null)
     {
         var (status, access) = await CheckAccessAsync(examId, userId, role);
         if (status != ExamReportStatus.Ok)
             return new ExamReport { Status = status };
 
-        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var exam = await db.Exams.AsNoTracking().Include(e => e.Course).FirstAsync(e => e.Id == examId);
         var course = access!.Course!;
         var scores = await scoring.GetScoresAsync(examId, userId, role);
         var optikSetting = exam.OptikFormSettingId is int settingId
@@ -206,6 +206,8 @@ public class ExamReportService(
             questionCount += open.Questions.Count;
         }
         var mixed = MixedExam.IsMixed(exam.Format);
+        var defaultThreshold = await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+        var outcomeRows = await LoadOutcomesAsync(examId, userId, role, outcomeThresholdPercent);
 
         return new ExamReport
         {
@@ -239,18 +241,31 @@ public class ExamReportService(
             MostMissed = MostMissed(questions),
             Options = options,
             Students = scores.Rows.Where(r => r.Attended).Select(r => new ReportStudent(r.StudentNumber, r.FullName)).ToList(),
-            Outcomes = await LoadOutcomesAsync(examId, exam.CourseId, userId, role)
+            Outcomes = outcomeRows,
+            OutcomeThresholdPercent = outcomeRows.FirstOrDefault()?.ThresholdPercent ?? defaultThreshold,
+            DefaultOutcomeThresholdPercent = defaultThreshold
         };
     }
 
-    private async Task<List<OutcomeReportRow>> LoadOutcomesAsync(int examId, int courseId, int userId, UserRole role)
+    // Görev 27: sınavın tüm çıktıları (sorusu olmayan "Ölçülmedi"), ağırlıklı hesap ve "Nasıl hesaplandı?" ayrıntısı (tek hesap: OutcomeAnalysis)
+    private async Task<List<OutcomeReportRow>> LoadOutcomesAsync(int examId, int userId, UserRole role, int? thresholdPercent)
     {
-        var success = await outcomes.GetOutcomeSuccessAsync(examId, userId, role) ?? [];
-        // Sadece bu sınavda en az bir soruyla ilişkilendirilmiş çıktılar
+        var success = await outcomes.GetOutcomeSuccessAsync(examId, userId, role, thresholdPercent) ?? [];
+        // "Ölçülmedi" satırı: sadece sınav İLK tamamlandığında var olan ve başka sürümü bu sınavda ölçülmemiş çıktılar.
+        // Sonradan eklenen çıktı / yeni sürüm eski raporu değiştirmez (Kabul Kriteri 3). Tamamlanma zamanı bilinmeyen eski sınav:
+        // sadece ölçülen çıktılar (önceki davranış).
+        var completedAt = await db.Exams.Where(e => e.Id == examId).Select(e => e.CompletedAt).FirstAsync();
+        var ids = success.Select(o => o.OutcomeId).ToList();
+        var info = await db.LearningOutcomes.AsNoTracking().Where(o => ids.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, o => (o.Code, o.CreatedAt));
+        var measuredCodes = success.Where(o => o.QuestionNos.Count > 0).Select(o => info[o.OutcomeId].Code).ToHashSet();
         return success
-            .Where(o => o.QuestionNos.Count > 0)
-            .Select(o => new OutcomeReportRow(o.Label, o.Text,
-                o.QuestionNos, o.SuccessfulCount, o.StudentCount, o.Rate))
+            .Where(o => o.QuestionNos.Count > 0
+                        || (completedAt is DateTime done && info[o.OutcomeId].CreatedAt <= done && !measuredCodes.Contains(info[o.OutcomeId].Code)))
+            .Select(o => new OutcomeReportRow(o.Label, o.Text, o.QuestionNos, o.SuccessfulCount, o.StudentCount, o.Rate)
+            {
+                WeightedTotal = o.WeightedTotal, Status = o.Status, ThresholdPercent = o.ThresholdPercent, Details = o.Details
+            })
             .ToList();
     }
 

@@ -18,6 +18,20 @@ public static class TermAnalysisExcel
     /// <summary>Üst bilgi satır sayısı (tablo başlığı bundan 2 satır sonra başlar).</summary>
     public const int HeaderRows = 8;
 
+    /// <summary>Öğrenme Çıktıları sayfasının sütunları (Görev 27).</summary>
+    public static readonly string[] OutcomeHeaders =
+        ["ÖÇ", "Metin", "Ölçüldüğü sınavlar", "Ölçen soru sayısı", "Toplam puan (ağırlıklı)", "Başarılı", "Ölçülen", "Başarı (%)", "Durum"];
+
+    /// <summary>"Nasıl hesaplandı?" tablosunun sütunları: her satır bir çıktının bir sınavdaki bir sorusu.</summary>
+    public static readonly string[] OutcomeDetailHeaders =
+        ["ÖÇ", "Sınav", "Soru", "Rol", "Ağırlık (%)", "Soru puanı", "Katkı (tam puan × ağırlık)", "Ort. alınan", "Ort. katkı",
+         "Sınavda başarılı", "Sınavda ölçülen"];
+
+    /// <summary>Eşik ve formül notu (ekrandaki açıklamayla aynı bilgi).</summary>
+    public static string OutcomeNote(TermAnalysis analysis) =>
+        $"Başarı eşiği: %{analysis.OutcomeThresholdPercent} (Notlandırma Kuralları) · {OutcomeAnalysis.Formula}; ÖÇ puanı ≥ eşik → başarılı · " +
+        $"Yetersiz veri: {OutcomeAnalysis.MinStudents} ölçümden az · Sınavlar birleştirilir (başarılı ve ölçülen sayıları toplanır).";
+
     public static byte[] Create(TermAnalysis analysis)
     {
         var h = analysis.Header!;
@@ -60,13 +74,39 @@ public static class TermAnalysisExcel
 
         // 4. Öğrenme çıktıları
         sheet = Start(workbook, OutcomesSheet, h, "Öğrenme Çıktıları (Dönem)");
-        Table(sheet, ["ÖÇ", "Metin", "Ölçüldüğü sınavlar", "Başarılı", "Ölçülen", "Başarı (%)"],
+        Table(sheet, OutcomeHeaders,
             analysis.Outcomes.Select(o => new object?[]
             {
                 o.Label, o.Text, o.Measured ? string.Join(", ", o.MeasuredIn) : null,
+                o.QuestionCount, o.QuestionCount > 0 ? o.WeightedTotal : null,
                 o.Measured ? o.Successful : null, o.Measured ? o.Total : null,
-                o.Measured ? o.Rate : "Ölçülmedi"
+                o.Measured ? o.Rate : null, OutcomeAnalysis.StatusName(o.Status)
             }));
+        // Görev 27: kullanılan eşik ve "Nasıl hesaplandı?" (ekrandaki ile aynı nesneden)
+        var line = HeaderRows + 2 + analysis.Outcomes.Count + 2;
+        sheet.Cell(line, 1).Value = OutcomeNote(analysis);
+        line += 2;
+        sheet.Cell(line, 1).Value = "Nasıl hesaplandı?";
+        sheet.Cell(line, 1).Style.Font.Bold = true;
+        line++;
+        for (var c = 0; c < OutcomeDetailHeaders.Length; c++)
+        {
+            sheet.Cell(line, c + 1).Value = OutcomeDetailHeaders[c];
+            sheet.Cell(line, c + 1).Style.Font.Bold = true;
+        }
+        foreach (var o in analysis.Outcomes)
+            foreach (var part in o.Parts)
+                foreach (var d in part.Details)
+                {
+                    line++;
+                    object?[] values =
+                    [
+                        o.Label, part.Exam, ExamLabels.QuestionLabel(d.QuestionNo, part.OpenFrom), OutcomeWeights.RoleName(d.Role),
+                        d.WeightPercent, d.MaxPoints, d.WeightedMax, d.AverageEarned, d.WeightedAverage, part.Successful, part.Total
+                    ];
+                    for (var c = 0; c < values.Length; c++)
+                        Set(sheet.Cell(line, c + 1), values[c]);
+                }
         Finish(sheet);
 
         // 5. Karşılaştırma (+ değişen çıktı tanımları)

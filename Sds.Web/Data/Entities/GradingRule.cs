@@ -15,6 +15,12 @@ public class GradingRule
     public List<DefaultPlanItem> PlanItems { get; set; } = [];
 
     public List<LetterGradeThreshold> Letters { get; set; } = [];
+
+    /// <summary>
+    /// Öğrenme çıktısı başarı eşiği (%), Dekanlık varsayılanı (Görev 27, Yönerge §5 "eşik ayarlanabilir"): öğrencinin ÖÇ puanı
+    /// (ağırlıklı) bu yüzdenin altında değilse o çıktıda başarılıdır. Dönem bazında → kapalı dönemin sonuçları değişmez.
+    /// </summary>
+    public int OutcomeThresholdPercent { get; set; } = 50;
 }
 
 /// <summary>Bir harf notunun alt sınırı (ortalama ≥ alt sınır). Üst sınır, bir üstteki harfin alt sınırından hesaplanır.</summary>

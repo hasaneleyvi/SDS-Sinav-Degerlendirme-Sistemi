@@ -308,6 +308,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         });
 
         // Yapay zekâ soru–çıktı önerisi (Görev 27): taslak + öğretim elemanı kararı; sınav silinince silinir
+        // Öğrenme çıktısı başarı eşiği (Görev 27): eski kurallar %50 ile başlar (önceki sabit değer)
+        modelBuilder.Entity<GradingRule>().Property(x => x.OutcomeThresholdPercent).HasDefaultValue(50);
+
         modelBuilder.Entity<OutcomeSuggestion>(e =>
         {
             e.HasIndex(x => new { x.ExamId, x.QuestionNo }).IsUnique();

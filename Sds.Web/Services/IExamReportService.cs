@@ -26,8 +26,17 @@ public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, c
 /// <summary>Şık dağılımı satırı (A'ya göre birleştirilmiş): A–E yüzdeleri ve boş yüzdesi.</summary>
 public record OptionDistributionRow(int QuestionNo, string CorrectAnswers, List<OptionShare> Options, decimal BlankPercent, bool IsCancelled);
 
-/// <summary>Raporda bir öğrenme çıktısı: metni, ilişkili A soruları ve başarı oranı (sorusu yoksa null).</summary>
-public record OutcomeReportRow(string Label, string Text, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate);
+/// <summary>
+/// Raporda bir öğrenme çıktısı: metni, ilişkili A soruları ve başarı oranı (sorusu yoksa null). Görev 27: ağırlıklı toplam puan,
+/// durum (Ölçüldü / Ölçülmedi / Yetersiz veri), kullanılan eşik ve "Nasıl hesaplandı?" ayrıntısı (soru, rol, ağırlık, katkı).
+/// </summary>
+public record OutcomeReportRow(string Label, string Text, List<int> QuestionNos, int SuccessfulCount, int StudentCount, decimal? Rate)
+{
+    public decimal WeightedTotal { get; init; }
+    public OutcomeMeasureStatus Status { get; init; } = OutcomeMeasureStatus.Olculmedi;
+    public int ThresholdPercent { get; init; } = OutcomeAnalysis.DefaultThresholdPercent;
+    public IReadOnlyList<OutcomeQuestionDetail> Details { get; init; } = [];
+}
 
 /// <summary>Öğrenci seçme kutusundaki öğrenci (sadece sınava girenler).</summary>
 public record ReportStudent(string StudentNumber, string FullName);
@@ -103,6 +112,11 @@ public class ExamReport
 
     public List<ReportStudent> Students { get; init; } = [];
     public List<OutcomeReportRow> Outcomes { get; init; } = [];
+    /// <summary>Çıktı tablosunda kullanılan başarı eşiği (%) — geçici değer verildiyse o, yoksa dönemin eşiği.</summary>
+    public int OutcomeThresholdPercent { get; init; } = OutcomeAnalysis.DefaultThresholdPercent;
+    /// <summary>Dönemin Notlandırma Kuralları eşiği (Dekanlık varsayılanı).</summary>
+    public int DefaultOutcomeThresholdPercent { get; init; } = OutcomeAnalysis.DefaultThresholdPercent;
+    public bool OutcomeThresholdIsTemporary => OutcomeThresholdPercent != DefaultOutcomeThresholdPercent;
 
     /// <summary>Optik / ÇS bölümü var mı (çoktan seçmeli ve karma): kitapçık, şık dağılımı, D/Y/B gösterilir.</summary>
     public bool IsMultipleChoice => MixedExam.HasMultipleChoice(Format);
@@ -122,7 +136,8 @@ public class ExamReport
 /// </summary>
 public interface IExamReportService
 {
-    Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role);
+    /// <summary>outcomeThresholdPercent: çıktı başarısı için geçici eşik (%); null → dönemin Notlandırma Kuralları eşiği (Görev 27).</summary>
+    Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role, int? outcomeThresholdPercent = null);
 
     /// <summary>Seçilen öğrencinin soru soru sonucu (sınava girmeyen için NotFound).</summary>
     Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role);

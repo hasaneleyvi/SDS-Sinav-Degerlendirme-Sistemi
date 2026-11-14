@@ -66,6 +66,11 @@ public class Exam
     /// <summary>İptal edilen soru varsa puanlama yöntemi.</summary>
     public CancelMethod CancelMethod { get; set; } = CancelMethod.FullPoints;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// İLK "Tamamlandı" zamanı (UTC; Görev 27). Sınav analiz raporunda "Ölçülmedi" satırları sadece bu anda var olan çıktılar
+    /// içindir → sonradan eklenen çıktı/sürüm eski raporu değiştirmez (Kabul Kriteri 3). Görev 27'den önce tamamlanan sınavda boş.
+    /// </summary>
+    public DateTime? CompletedAt { get; set; }
     /// <summary>Proje notu yüklendiyse sınavın yüzdesi (örn. 80); proje yoksa null.</summary>
     public int? ExamWeightPercent { get; set; }
     /// <summary>Proje notu yüklendiyse projenin yüzdesi (örn. 20); proje yoksa null.</summary>

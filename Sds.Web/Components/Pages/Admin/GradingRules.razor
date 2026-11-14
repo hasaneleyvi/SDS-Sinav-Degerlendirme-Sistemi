@@ -97,6 +97,23 @@ else
                 </MudText>
             </MudPaper>
         </MudItem>
+
+        @* Görev 27: öğrenme çıktısı başarı eşiği (dönem bazında Dekanlık varsayılanı) *@
+        <MudItem xs="12">
+            <MudPaper Outlined="true" Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Öğrenme Çıktısı Başarı Eşiği</MudText>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+                    <MudNumericField T="int" @bind-Value="_outcomeThreshold" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Min="1" Max="100" ReadOnly="Locked" Label="Eşik (%)" Style="max-width: 140px;"
+                                     aria-label="Öğrenme çıktısı başarı eşiği" />
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="max-width: 48rem;">
+                        Öğrencinin bir çıktıdaki puanı = Σ (soru puanı × ağırlık) / Σ (soru tam puanı × ağırlık). Bu puan eşiğin altında
+                        değilse öğrenci o çıktıda başarılıdır. Sınav analiz raporunda geçici olarak değiştirilip görülebilir; raporlar
+                        kullanılan eşiği yazar. @OutcomeAnalysis.MinStudents öğrenciden az ölçümde çıktı "Yetersiz veri" sayılır.
+                    </MudText>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
     </MudGrid>
 
     @if (Errors.Count > 0)
@@ -151,7 +168,8 @@ else
     private string? _serverError;
 
     private List<LetterBound> Bounds => _letters.Select(l => new LetterBound(l.Letter, l.MinScore)).ToList();
-    private GradingRuleData FormData => new(_plan, Bounds);
+    private int _outcomeThreshold = OutcomeAnalysis.DefaultThresholdPercent;
+    private GradingRuleData FormData => new(_plan, Bounds, _outcomeThreshold);
 
     // Kapalı dönem veya düzenleme yetkisi yok (bölüm başkanı): form sadece görüntülenir
     private bool Locked => _page is null || _page.IsReadOnly || !_page.CanEdit;
@@ -177,6 +195,7 @@ else
     {
         _plan = rule.Plan.ToList();
         _letters = rule.Letters.Select(l => new LetterEdit(l.Letter, l.MinScore)).ToList();
+        _outcomeThreshold = rule.OutcomeThresholdPercent;
     }
 
     private Task SelectTermAsync(int termId) => LoadAsync(termId);

@@ -7,7 +7,8 @@ public record LetterBound(string Letter, int MinScore);
 /// Bir dönemin notlandırma kuralı (veritabanından bağımsız; hesaplamada kullanılır):
 /// varsayılan değerlendirme planı (bileşen + ağırlık) ve harf alt sınırları.
 /// </summary>
-public record GradingRuleData(IReadOnlyList<PlanComponent> Plan, IReadOnlyList<LetterBound> Letters);
+/// <param name="OutcomeThresholdPercent">Öğrenme çıktısı başarı eşiği (%): ÖÇ puanı ≥ eşik olan öğrenci başarılı (Görev 27; varsayılan 50).</param>
+public record GradingRuleData(IReadOnlyList<PlanComponent> Plan, IReadOnlyList<LetterBound> Letters, int OutcomeThresholdPercent = OutcomeAnalysis.DefaultThresholdPercent);
 
 /// <summary>
 /// Notlandırma kurallarının TEK yeri (veritabanı yok, saf fonksiyonlar): varsayılanlar, doğrulama,
@@ -59,6 +60,8 @@ public static class GradeRules
     {
         var errors = AssessmentPlans.Validate(rule.Plan.ToList());
         errors.AddRange(ValidateLetters(rule.Letters));
+        if (rule.OutcomeThresholdPercent is < 1 or > 100)
+            errors.Add("Öğrenme çıktısı başarı eşiği 1 ile 100 arasında olmalıdır.");
         return errors;
     }
 

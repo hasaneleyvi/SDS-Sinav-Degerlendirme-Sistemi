@@ -377,26 +377,59 @@ else
     }
 
     @* 8. Öğrenme çıktıları *@
-    <MudText Typo="Typo.h6" Class="mb-2">Öğrenme Çıktıları</MudText>
+    <MudText Typo="Typo.h6" Class="mb-1">Öğrenme Çıktıları</MudText>
     @if (r.Outcomes.Count == 0)
     {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Bu sınav için öğrenme çıktısı ilişkilendirilmemiş.</MudAlert>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Bu dersin öğrenme çıktısı tanımlı değil.</MudAlert>
     }
     else
     {
-        <MudPaper Outlined="true" Class="mb-6 report-block">
+        @* Görev 27: eşik (Dekanlık varsayılanı, burada geçici olarak değiştirilip görülebilir; kaydedilmez) *@
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+            <MudText Typo="Typo.body2">
+                Kullanılan başarı eşiği: <b>%@r.OutcomeThresholdPercent</b>
+                @if (r.OutcomeThresholdIsTemporary)
+                {
+                    <span> (geçici; dönemin varsayılanı %@r.DefaultOutcomeThresholdPercent)</span>
+                }
+                else
+                {
+                    <span> (Notlandırma Kuralları, dönem varsayılanı)</span>
+                }
+                · "Yetersiz veri": @OutcomeAnalysis.MinStudents öğrenciden az ölçüm
+            </MudText>
+            <MudSpacer />
+            <div class="no-print d-flex align-center gap-2">
+                <MudNumericField T="int" @bind-Value="_threshold" Min="1" Max="100" Margin="Margin.Dense" Variant="Variant.Outlined"
+                                 Label="Geçici eşik (%)" Style="max-width: 9rem;" />
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(_threshold is < 1 or > 100)"
+                           OnClick="ApplyThresholdAsync">Uygula</MudButton>
+                @if (r.OutcomeThresholdIsTemporary)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ResetThresholdAsync">Varsayılana dön</MudButton>
+                }
+            </div>
+        </MudStack>
+        <MudPaper Outlined="true" Class="mb-6 report-block" Style="overflow-x: auto;">
             <MudSimpleTable Dense="true" Elevation="0">
                 <thead>
-                    <tr><th>Çıktı</th><th>Açıklama</th><th>İlişkili Sorular</th><th>Başarılı / Öğrenci</th><th>Başarı Oranı</th></tr>
+                    <tr>
+                        <th>ÖÇ</th><th>Açıklama</th><th>Ölçen soru sayısı</th><th>Toplam puan (ağırlıklı)</th><th>İlişkili öğrenci</th>
+                        <th>Başarılı / Öğrenci</th><th>Başarı oranı</th><th>Durum</th><th class="no-print"></th>
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach (var o in r.Outcomes)
                     {
+                        var outcome = o;
+                        var measured = o.Status != OutcomeMeasureStatus.Olculmedi;
                         <tr>
                             <td>@o.Label</td>
                             <td>@o.Text</td>
-                            <td>@string.Join(", ", o.QuestionNos.Select(QuestionLabel))</td>
-                            <td>@o.SuccessfulCount / @o.StudentCount</td>
+                            <td>@o.QuestionNos.Count</td>
+                            <td>@(measured ? ExamLabels.Points(o.WeightedTotal) : "—")</td>
+                            <td>@(measured ? o.StudentCount.ToString() : "—")</td>
+                            <td>@(measured ? $"{o.SuccessfulCount} / {o.StudentCount}" : "—")</td>
                             <td>
                                 @if (o.Rate is { } rate)
                                 {
@@ -407,8 +440,39 @@ else
                                     <span>-</span>
                                 }
                             </td>
+                            <td>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                         Color="@(o.Status == OutcomeMeasureStatus.Olculdu ? Color.Default : Color.Warning)">
+                                    @OutcomeAnalysis.StatusName(o.Status)
+                                </MudChip>
+                            </td>
+                            <td class="no-print">
+                                @if (measured)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text"
+                                               EndIcon="@(_expanded.Contains(o.Label) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                               OnClick="() => Toggle(outcome.Label)">Nasıl hesaplandı?</MudButton>
+                                }
+                            </td>
                         </tr>
+                        @if (measured && _expanded.Contains(o.Label))
+                        {
+                            <tr>
+                                <td colspan="9" style="background: var(--mud-palette-background-gray);">
+                                    <OutcomeCalculationDetails Details="outcome.Details" Successful="outcome.SuccessfulCount" Total="outcome.StudentCount"
+                                                               Rate="outcome.Rate" Threshold="outcome.ThresholdPercent" QuestionLabel="QuestionLabel" />
+                                </td>
+                            </tr>
+                        }
                     }
+                    <tr>
+                        <td colspan="3"><b>Toplam (ağırlıklı)</b></td>
+                        <td><b>@ExamLabels.Points(r.Outcomes.Sum(o => o.WeightedTotal))</b></td>
+                        <td colspan="5" class="mud-text-secondary" style="font-size: 0.8rem;">
+                            Her sorunun puanı çıktılarına ağırlıkla bölünür (soru başına toplam %100), çift sayım yapılmaz:
+                            bu toplam, çıktılarla ilişkilendirilmiş soruların toplam puanına eşittir.
+                        </td>
+                    </tr>
                 </tbody>
             </MudSimpleTable>
         </MudPaper>
@@ -440,6 +504,26 @@ else
         _userId = user.GetUserId();
         _role = user.GetRole();
         _report = await Reports.GetReportAsync(ExamId, _userId, _role);
+        _threshold = _report.OutcomeThresholdPercent;
+    }
+
+    // Görev 27: çıktı tablosu için geçici eşik (kaydedilmez; sadece bu görünüm)
+    private int _threshold = OutcomeAnalysis.DefaultThresholdPercent;
+    private readonly HashSet<string> _expanded = [];
+
+    private void Toggle(string label)
+    {
+        if (!_expanded.Remove(label))
+            _expanded.Add(label);
+    }
+
+    private async Task ApplyThresholdAsync() =>
+        _report = await Reports.GetReportAsync(ExamId, _userId, _role, _threshold);
+
+    private async Task ResetThresholdAsync()
+    {
+        _report = await Reports.GetReportAsync(ExamId, _userId, _role);
+        _threshold = _report.OutcomeThresholdPercent;
     }
 
     private IEnumerable<(string Label, string Value)> SummaryCards =>

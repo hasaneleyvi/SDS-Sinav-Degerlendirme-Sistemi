@@ -29,7 +29,17 @@ public record ComponentSummary(
 public record TermOutcomeRow(string Label, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate, bool Retired = false)
 {
     public bool Measured => Rate is not null;
+    /// <summary>Görev 27: dönemdeki sınavlarda çıktıyı ölçen soru sayısı (toplam).</summary>
+    public int QuestionCount { get; init; }
+    /// <summary>Σ (soru puanı × ağırlık / 100), sınavlar toplamı.</summary>
+    public decimal WeightedTotal { get; init; }
+    public OutcomeMeasureStatus Status { get; init; } = OutcomeMeasureStatus.Olculmedi;
+    /// <summary>"Nasıl hesaplandı?": sınav bazında sonuç ve sorular.</summary>
+    public IReadOnlyList<TermOutcomePart> Parts { get; init; } = [];
 }
+
+/// <summary>Bir çıktının bir sınavdaki sonucu (Dönem Analiz Raporu "Nasıl hesaplandı?"). OpenFrom: soru etiketi için (karma "S26").</summary>
+public record TermOutcomePart(string Exam, int Successful, int Total, decimal? Rate, IReadOnlyList<OutcomeQuestionDetail> Details, int? OpenFrom = null);
 
 /// <summary>Karşılaştırma satırı: aynı ders kodunun bir dönemi. Tamamlanmadıysa sayılar boş, Missing dolu.</summary>
 public record TermComparisonRow(
@@ -70,6 +80,8 @@ public class TermAnalysis
     public List<LetterCount> Letters { get; init; } = [];
     public List<ComponentSummary> Components { get; init; } = [];
     public List<TermOutcomeRow> Outcomes { get; init; } = [];
+    /// <summary>Çıktı başarısında kullanılan eşik (%): dönemin Notlandırma Kuralları eşiği (Görev 27).</summary>
+    public int OutcomeThresholdPercent { get; init; } = OutcomeAnalysis.DefaultThresholdPercent;
     /// <summary>Bu dönem + önceki dönemler (yeniden eskiye).</summary>
     public List<TermComparisonRow> Comparison { get; init; } = [];
     /// <summary>Önceki dönemlerden yetkisi olmadığı için gösterilemeyenlerin sayısı.</summary>
@@ -182,7 +194,7 @@ public class TermAnalysisService(
             .Select(c => new
             {
                 c.Code, c.Name, c.DepartmentId, c.EducationType, DepartmentName = c.Department.Name,
-                c.AcademicTerm.Year, c.AcademicTerm.Semester
+                c.AcademicTerm.Year, c.AcademicTerm.Semester, c.AcademicTermId
             })
             .FirstAsync();
         var instructors = await courses.GetCourseInstructorsAsync(courseId, userId, role);
@@ -210,6 +222,7 @@ public class TermAnalysisService(
             Letters = LetterDistribution(current.Rows, current.Rule.Letters),
             Components = components,
             Outcomes = outcomeRows,
+            OutcomeThresholdPercent = await OutcomeAnalysis.ThresholdForTermAsync(db, info.AcademicTermId),
             Comparison = comparison,
             HiddenTerms = hidden,
             OutcomeBaselineTerm = baseline,
@@ -256,10 +269,29 @@ public class TermAnalysisService(
             .Where(o => o.CourseId == courseId && (o.RetiredAt == null || measuredIds.Contains(o.Id)))
             .ToListAsync());
 
-        return items.Select(o => CombineOutcome(o.Label, o.Text,
-            perExam.Select(p => (p.Exam.Name, p.Success.FirstOrDefault(s => s.OutcomeId == o.Id)))
-                   .Where(p => p.Item2 is not null)
-                   .Select(p => (p.Name, p.Item2!.SuccessfulCount, p.Item2.StudentCount))) with { Retired = o.Retired }).ToList();
+        // Karma sınavda açık uçlu soru etiketi "S26" (ÇS soru sayısından sonra)
+        var ids = examList.Select(e => e.Id).ToList();
+        var openFrom = await db.Exams.AsNoTracking().Where(e => ids.Contains(e.Id) && e.Format == ExamFormat.Karma)
+            .ToDictionaryAsync(e => e.Id, e => e.QuestionCount + 1);
+
+        return items.Select(o =>
+        {
+            var parts = perExam
+                .Select(p => (p.Exam, Success: p.Success.FirstOrDefault(s => s.OutcomeId == o.Id)))
+                .Where(p => p.Success is { QuestionNos.Count: > 0 })
+                .ToList();
+            var row = CombineOutcome(o.Label, o.Text, parts.Select(p => (p.Exam.Name, p.Success!.SuccessfulCount, p.Success.StudentCount)));
+            var questionCount = parts.Sum(p => p.Success!.QuestionNos.Count);
+            return row with
+            {
+                Retired = o.Retired,
+                QuestionCount = questionCount,
+                WeightedTotal = parts.Sum(p => p.Success!.WeightedTotal),
+                Status = OutcomeAnalysis.StatusOf(questionCount, row.Total),
+                Parts = parts.Select(p => new TermOutcomePart(p.Exam.Name, p.Success!.SuccessfulCount, p.Success.StudentCount,
+                    p.Success.Rate, p.Success.Details, openFrom.TryGetValue(p.Exam.Id, out var f) ? f : null)).ToList()
+            };
+        }).ToList();
     }
 
     // Aynı ders KODU + aynı bölüm, daha eski dönemler (yeniden eskiye). Yetkisi olmayan dönemler gösterilmez (sadece sayısı).

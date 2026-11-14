@@ -132,12 +132,16 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
             db.GradingRules.Add(rule);
         }
         var oldPlan = rule.PlanItems.Count == 0 ? null : AssessmentPlans.Describe(ToPlan(rule.PlanItems));
+        var oldThreshold = rule.Id == 0 ? (int?)null : rule.OutcomeThresholdPercent;
         Apply(rule, data);
         await db.SaveChangesAsync();
         var newPlan = AssessmentPlans.Describe(AssessmentPlans.Ordered(data.Plan));
+        var threshold = oldThreshold is int old && old != data.OutcomeThresholdPercent
+            ? $"%{old} → %{data.OutcomeThresholdPercent}"
+            : $"%{data.OutcomeThresholdPercent}";
         await _audit.LogAsync(AuditAction.GradingRuleChanged, actorUserId,
             $"Notlandırma kuralı kaydedildi ({TermLabels.Format(term.Year, term.Semester)}): varsayılan değerlendirme planı " +
-            (oldPlan is null || oldPlan == newPlan ? newPlan : $"{oldPlan} → {newPlan}") + ".",
+            (oldPlan is null || oldPlan == newPlan ? newPlan : $"{oldPlan} → {newPlan}") + $"; öğrenme çıktısı başarı eşiği {threshold}.",
             AuditTargets.GradingRule, rule.Id);
         return new GradingRuleSaveResult { Status = GradingRuleStatus.Ok };
     }
@@ -178,6 +182,7 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
 
     private static void Apply(GradingRule rule, GradingRuleData data)
     {
+        rule.OutcomeThresholdPercent = data.OutcomeThresholdPercent;
         // Plan satırları baştan yazılır (satırların kendi kimliği önemli değil; sınavlar bileşen + sıra no ile bağlanır)
         rule.PlanItems.Clear();
         foreach (var item in data.Plan)
@@ -200,7 +205,7 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
         IReadOnlyList<PlanComponent> plan = rule.PlanItems.Count == 0 ? AssessmentPlans.Default : ToPlan(rule.PlanItems);
         var byLetter = rule.Letters.ToDictionary(l => l.Letter, l => l.MinScore);
         if (!GradeRules.LetterOrder.All(byLetter.ContainsKey))
-            return GradeRules.Default with { Plan = plan };
-        return new GradingRuleData(plan, GradeRules.LetterOrder.Select(l => new LetterBound(l, byLetter[l])).ToList());
+            return GradeRules.Default with { Plan = plan, OutcomeThresholdPercent = rule.OutcomeThresholdPercent };
+        return new GradingRuleData(plan, GradeRules.LetterOrder.Select(l => new LetterBound(l, byLetter[l])).ToList(), rule.OutcomeThresholdPercent);
     }
 }
