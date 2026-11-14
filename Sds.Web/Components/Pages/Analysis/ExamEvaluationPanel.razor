@@ -1,0 +1,116 @@
+@inject ExamEvaluationService Evaluations
+@inject ISnackbar Snackbar
+
+@* Görev 28-B: Sınavın Değerlendirmesi. Taslak kabul edilen önerilerden (ExamEvaluationService.BuildDraft); kaydetmek öğretim elemanının
+   kararıdır. Kapalı dönemde ve dersin eğitmeni olmayan kullanıcıda salt okunur. Yazdırmada kayıtlı metin görünür. *@
+
+<MudText Typo="Typo.h6" Class="mb-2">Sınavın Değerlendirmesi</MudText>
+@if (_info is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-6" />
+}
+else if (_info.Ok)
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        @if (_editing)
+        {
+            <div class="no-print">
+                <MudTextField T="string" @bind-Value="_text" Lines="8" Variant="Variant.Outlined" MaxLength="ExamEvaluationService.MaxLength"
+                              Counter="ExamEvaluationService.MaxLength" Placeholder="Sınavın genel değerlendirmesini ve kararlaştırılan önlemleri yazın." />
+                <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.AutoAwesome"
+                               Disabled="_busy" OnClick="DraftAsync">Kabul edilen önerilerden taslak oluştur</MudButton>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="Cancel">Vazgeç</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))"
+                               OnClick="SaveAsync">Kaydet</MudButton>
+                </MudStack>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
+                    Taslak kaydedilmez; metni düzenleyip "Kaydet" ile kaydedin. Kim ve ne zaman kaydettiği saklanır.
+                </MudText>
+            </div>
+        }
+        else
+        {
+            @if (string.IsNullOrWhiteSpace(_info.Text))
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Henüz değerlendirme yazılmadı.</MudText>
+            }
+            else
+            {
+                <div style="white-space: pre-wrap;">@_info.Text</div>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                    Kaydeden: @_info.UpdatedByName · @_info.UpdatedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                </MudText>
+            }
+            @if (_info.CanEdit)
+            {
+                <MudButton Class="no-print mt-2" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit"
+                           OnClick="StartEdit">@(string.IsNullOrWhiteSpace(_info.Text) ? "Değerlendirme Yaz" : "Düzenle")</MudButton>
+            }
+            else if (_info.ReadOnlyReason is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2 no-print">@_info.ReadOnlyReason</MudText>
+            }
+        }
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ExamEvaluationInfo? _info;
+    private bool _editing;
+    private bool _busy;
+    private string? _text;
+    private int _userId;
+    private UserRole _role;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _info = await Evaluations.GetAsync(ExamId, _userId, _role);
+    }
+
+    private void StartEdit()
+    {
+        _text = _info?.Text;
+        _editing = true;
+    }
+
+    private void Cancel() => _editing = false;
+
+    private async Task DraftAsync()
+    {
+        _busy = true;
+        var result = await Evaluations.BuildDraftAsync(ExamId, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("Taslak oluşturulamadı.")), Severity.Warning);
+            return;
+        }
+        _text = result.Text;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var result = await Evaluations.SaveAsync(ExamId, _text, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("Kaydedilemedi.")), Severity.Error);
+            return;
+        }
+        _editing = false;
+        _info = await Evaluations.GetAsync(ExamId, _userId, _role);
+        Snackbar.Add("Sınavın değerlendirmesi kaydedildi.", Severity.Success);
+    }
+}

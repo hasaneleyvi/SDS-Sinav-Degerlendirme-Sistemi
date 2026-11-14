@@ -151,6 +151,7 @@ public sealed class ImprovementServiceTests : IDisposable
         services.AddSingleton<SpyAiService>();
         services.AddSingleton<IAiService>(sp => sp.GetRequiredService<SpyAiService>());
         services.AddScoped<IImprovementService, ImprovementService>();
+        services.AddScoped<ExamEvaluationService>();
         _provider = services.BuildServiceProvider();
         _scope = _provider.CreateScope();
         _db = _scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -359,6 +360,51 @@ public sealed class ImprovementServiceTests : IDisposable
         Assert.Equal(TermClosedText.Message, closed.ReadOnlyReason);
         Assert.Equal(ExamFileStatus.Forbidden, (await Service.GenerateAsync(examId, _ownerId, Role)).Status);
         Assert.Equal(ExamFileStatus.Forbidden, (await Service.DecideAsync(examId, row.Id, ImprovementDecisionKind.Accept, null, _ownerId, Role)).Status);
+    }
+
+    // ---------- Görev 28-B: Sınavın Değerlendirmesi ----------
+
+    [Fact]
+    public async Task Evaluation_draft_from_accepted_suggestions_and_save()
+    {
+        var examId = await GenerateAsync();
+        var evaluations = Get<ExamEvaluationService>();
+        Assert.Equal(ExamEvaluationService.NoAcceptedMessage, Assert.Single((await evaluations.BuildDraftAsync(examId, _ownerId, Role)).Errors));
+
+        var rows = (await Service.GetStateAsync(examId, _ownerId, Role)).Rows;
+        await Service.DecideAsync(examId, rows[3].Id, ImprovementDecisionKind.Accept, null, _ownerId, Role);
+        await Service.DecideAsync(examId, rows[4].Id, ImprovementDecisionKind.Edit, "S9 B şıkkını yeniden yazın.", _ownerId, Role);
+        await Service.DecideAsync(examId, rows[5].Id, ImprovementDecisionKind.Reject, null, _ownerId, Role);
+
+        var draft = await evaluations.BuildDraftAsync(examId, _ownerId, Role);
+        Assert.Equal(
+            "Ara Sınav (2025-2026 Bahar) değerlendirmesi: 38 öğrenci sınava girdi; ortalama 62,74, başarı oranı (≥ 50) %92,1. " +
+            "Öğrenme çıktıları: ÖÇ1 %86,8, ÖÇ2 %84,2, ÖÇ3 %86,8.\n\nKararlaştırılan iyileştirmeler:\n" +
+            "- S2 sorusunun konusunu (ÖÇ1) derste tekrar edin ve örnek soru çözümü gösterin.\n" +
+            "- S9 B şıkkını yeniden yazın.", draft.Text);
+        Assert.Null((await evaluations.GetAsync(examId, _ownerId, Role)).Text);   // taslak kaydedilmez
+
+        Assert.False((await evaluations.SaveAsync(examId, "   ", _ownerId, Role)).Ok);
+        Assert.True((await evaluations.SaveAsync(examId, draft.Text + "\nEk not.", _ownerId, Role)).Ok);
+        var saved = await evaluations.GetAsync(examId, _ownerId, Role);
+        Assert.EndsWith("Ek not.", saved.Text);
+        Assert.Equal("Dr. Öğr. Üyesi Şükrü Aydoğan", saved.UpdatedByName);
+        Assert.NotNull(saved.UpdatedAt);
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == AuditAction.ExamEvaluationSaved && a.TargetId == examId));
+
+        // Bölüm başkanı görür, yazamaz; başka hoca göremez
+        var head = await evaluations.GetAsync(examId, _headId, UserRole.BolumBaskani);
+        Assert.Equal((true, false), (head.Ok, head.CanEdit));
+        Assert.Equal(ExamFileStatus.Forbidden, (await evaluations.SaveAsync(examId, "x x x", _headId, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ExamFileStatus.Forbidden, (await evaluations.GetAsync(examId, _otherId, Role)).Status);
+
+        // Kapalı dönemde salt okunur
+        await Get<TermService>().SetActiveAsync(_nextTerm.Id, UserRole.Admin);
+        _db.ChangeTracker.Clear();
+        var closed = await evaluations.GetAsync(examId, _ownerId, Role);
+        Assert.Equal((false, TermClosedText.Message), (closed.CanEdit, closed.ReadOnlyReason));
+        Assert.EndsWith("Ek not.", closed.Text);
+        Assert.Equal(TermClosedText.Message, Assert.Single((await evaluations.SaveAsync(examId, "Yeni metin", _ownerId, Role)).Errors));
     }
 
     /// <summary>Demo sağlayıcıyı sarar: son isteği saklar; Tamper ile sonuç değiştirilebilir.</summary>

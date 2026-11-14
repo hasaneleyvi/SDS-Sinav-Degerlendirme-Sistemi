@@ -39,6 +39,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BookletQuestion> BookletQuestions => Set<BookletQuestion>();
     public DbSet<OutcomeSuggestion> OutcomeSuggestions => Set<OutcomeSuggestion>();
     public DbSet<ImprovementSuggestion> ImprovementSuggestions => Set<ImprovementSuggestion>();
+    public DbSet<ExamEvaluation> ExamEvaluations => Set<ExamEvaluation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -341,6 +342,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.EditedText).HasMaxLength(1000);
             e.Property(x => x.DecidedByName).HasMaxLength(200);
             e.Ignore(x => x.FinalText);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Sınavın Değerlendirmesi (Görev 28-B): sınav başına bir metin
+        modelBuilder.Entity<ExamEvaluation>(e =>
+        {
+            e.HasIndex(x => x.ExamId).IsUnique();
+            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.UpdatedByName).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 

@@ -632,6 +632,39 @@ namespace Sds.Web.Migrations
                     b.ToTable("Exams");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamEvaluation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId")
+                        .IsUnique();
+
+                    b.ToTable("ExamEvaluations");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
                 {
                     b.Property<int>("Id")
@@ -1626,6 +1659,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("OptikFormSetting");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamEvaluation", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
