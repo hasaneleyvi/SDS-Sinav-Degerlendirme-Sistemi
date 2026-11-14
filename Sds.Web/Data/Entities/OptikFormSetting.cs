@@ -1,12 +1,23 @@
 namespace Sds.Web.Data.Entities;
 
 /// <summary>
-/// Optik form dosyasındaki sütun konumları ve işaret karakterleri.
-/// Başlangıç indeksleri 0 tabanlıdır.
+/// Optik şablonunun bir SÜRÜMÜ: dosyadaki sütun konumları ve işaret karakterleri (Görev 25-C).
+/// Başlangıç indeksleri 0 tabanlıdır. Tamamlanmış sınavda veya kapalı dönemde kullanılmış sürüm değiştirilmez;
+/// düzenlenince emekli edilir (RetiredAt) ve Version+1 yeni kayıt açılır (kural: Services/OptikTemplateStore).
 /// </summary>
 public class OptikFormSetting
 {
     public int Id { get; set; }
+    /// <summary>Şablon. Eski (Görev 25 öncesi) kayıtta başlangıçta boştur; açılışta "Standart Form"a bağlanır.</summary>
+    public int? OptikTemplateId { get; set; }
+    public OptikTemplate? OptikTemplate { get; set; }
+    /// <summary>Sürüm no (1, 2, ...).</summary>
+    public int Version { get; set; } = 1;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Yeni sürüm açılınca dolar; yürürlükteki sürümde null.</summary>
+    public DateTime? RetiredAt { get; set; }
+    public bool IsCurrent => RetiredAt is null;
+
     public int StudentNoStart { get; set; }
     public int StudentNoLength { get; set; }
     /// <summary>Sabit 'F' alanı (uzunluk 1).</summary>

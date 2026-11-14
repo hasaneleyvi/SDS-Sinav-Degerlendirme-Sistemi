@@ -1,8 +1,9 @@
 @inject IExamFileService ExamFiles
+@inject IOptikSettingsService OptikTemplates
 @inject ISnackbar Snackbar
 
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-    Optik formatı yönetici ayarlarına göre okunur.
+    Optik dosyası seçilen optik şablonuna göre okunur (şablonları Dekanlık tanımlar).
 </MudText>
 
 <MudExpansionPanels Class="mb-4" Elevation="0">
@@ -24,6 +25,10 @@ else if (_summary.HasFiles && !_replacing)
     <MudAlert Severity="Severity.Success" Class="mb-3">
         @_summary.OptikRecordCount öğrenci kaydı + @_summary.KeyLineCount cevap anahtarı satırı okundu
         · Sınıf listesinde @_summary.StudentCount öğrenci
+        @if (_summary.OptikTemplateLabel is { } templateLabel)
+        {
+            <span> · Optik şablon: <b>@templateLabel</b></span>
+        }
     </MudAlert>
     @if (_result is not null && _result.Warnings.Count > 0)
     {
@@ -55,6 +60,19 @@ else if (_summary.HasFiles && !_replacing)
 }
 else
 {
+    @* Görev 25-B: şablon seçimi (varsayılan seçili); seçilen şablonla önizleme ve okuma *@
+    <MudSelect T="int?" Value="_templateId" ValueChanged="OnTemplateChanged" Label="Optik şablon" Variant="Variant.Outlined"
+               Margin="Margin.Dense" Class="mb-4" Style="max-width: 28rem;">
+        @foreach (var option in _templates)
+        {
+            <MudSelectItem T="int?" Value="@option.Id">@option.Label@(option.IsDefault ? " · varsayılan" : "")</MudSelectItem>
+        }
+    </MudSelect>
+    @if (_templates.Count == 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">Aktif optik şablon yok; Dekanlık ile iletişime geçin.</MudAlert>
+    }
+
     <MudGrid>
         <MudItem xs="12" md="6">
             <MudText Typo="Typo.subtitle2" Class="mb-1">Optik dosyası (.txt)</MudText>
@@ -84,6 +102,21 @@ else
         </MudItem>
     </MudGrid>
 
+    @if (_preview is not null)
+    {
+        <MudPaper Outlined="true" Class="pa-3 mt-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Önizleme (seçilen şablonla)</MudText>
+            @if (_preview.Status == OptikSettingsStatus.Ok)
+            {
+                <OptikPreviewTable Preview="_preview" />
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@string.Join(" ", _preview.Errors.DefaultIfEmpty("Önizleme yapılamadı."))</MudAlert>
+            }
+        </MudPaper>
+    }
+
     @if (_errors.Count > 0)
     {
         <MudAlert Severity="Severity.Error" Class="mt-3">
@@ -95,7 +128,7 @@ else
     }
 
     <MudButton Variant="Variant.Filled" Color="Color.Success" Class="mt-4"
-               Disabled="@(_optik is null || _lists.Count == 0 || _busy)" OnClick="UploadAsync">
+               Disabled="@(_optikBytes is null || _lists.Count == 0 || _templateId is null || _busy)" OnClick="UploadAsync">
         @(_busy ? "Yükleniyor..." : "Yükle")
     </MudButton>
     @if (_replacing)
@@ -126,13 +159,59 @@ else
     private bool _replacing;
     private bool _busy;
 
+    // Görev 25-B: aktif şablonlar ve seçilen şablon; seçilen optik dosyasının içeriği (önizleme + yükleme)
+    private List<OptikTemplateOption> _templates = [];
+    private int? _templateId;
+    private byte[]? _optikBytes;
+    private OptikPreviewResult? _preview;
+
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
         _summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
+        _templates = await OptikTemplates.ActiveTemplatesAsync();
+        // Sınavın şablonu hâlâ aktifse o, değilse varsayılan şablon seçili gelir
+        _templateId = _templates.FirstOrDefault(t => t.Id == _summary.OptikTemplateId)?.Id
+            ?? _templates.FirstOrDefault(t => t.IsDefault)?.Id
+            ?? _templates.FirstOrDefault()?.Id;
     }
 
-    private void OnOptikSelected(IBrowserFile? file) => _optik = file;
+    private async Task OnOptikSelected(IBrowserFile? file)
+    {
+        _optik = file;
+        _optikBytes = null;
+        _preview = null;
+        if (file is null)
+            return;
+        try
+        {
+            // Tarayıcı akışı 5 MB'tan büyükse okurken IOException atar (+1: sınırı sunucu servisinde de kontrol ediyoruz)
+            await using var stream = file.OpenReadStream(ExamFileService.MaxFileSize + 1);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            _optikBytes = memory.ToArray();
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 5 MB sınırını aşıyor."];
+            return;
+        }
+        await RefreshPreviewAsync();
+    }
+
+    private async Task OnTemplateChanged(int? templateId)
+    {
+        _templateId = templateId;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (_optikBytes is null)
+            return;
+        var user = (await AuthState).User;
+        _preview = await ExamFiles.PreviewOptikAsync(ExamId, new MemoryStream(_optikBytes), _templateId, user.GetUserId(), user.GetRole());
+    }
 
     private void OnListsSelected(IReadOnlyList<IBrowserFile>? files) => _lists = files?.ToList() ?? [];
 
@@ -140,6 +219,8 @@ else
     {
         _replacing = true;
         _optik = null;
+        _optikBytes = null;
+        _preview = null;
         _lists = [];
         _errors = [];
     }
@@ -148,7 +229,7 @@ else
 
     private async Task UploadAsync()
     {
-        if (_optik is null || _lists.Count == 0)
+        if (_optik is null || _optikBytes is null || _lists.Count == 0)
             return;
 
         _busy = true;
@@ -159,7 +240,8 @@ else
         {
             // Tarayıcı akışı 5 MB'tan büyükse okurken IOException atar (+1: sınırı sunucu servisinde de kontrol ediyoruz)
             const long limit = ExamFileService.MaxFileSize + 1;
-            var optikStream = _optik.OpenReadStream(limit);
+            // Optik dosyası seçilirken okundu (önizleme için); aynı içerik yüklenir
+            var optikStream = new MemoryStream(_optikBytes);
             opened.Add(optikStream);
             var listFiles = new List<ExamUploadFile>();
             foreach (var file in _lists)
@@ -170,7 +252,7 @@ else
             }
 
             _result = await ExamFiles.UploadAsync(
-                ExamId, new ExamUploadFile(_optik.Name, optikStream), listFiles, user.GetUserId(), user.GetRole());
+                ExamId, new ExamUploadFile(_optik.Name, optikStream), listFiles, user.GetUserId(), user.GetRole(), _templateId);
         }
         catch (IOException)
         {

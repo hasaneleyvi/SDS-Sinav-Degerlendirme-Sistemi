@@ -1,0 +1,57 @@
+@* Optik dosyasının ilk satırlarının seçilen şablonla nasıl okunduğu (Optik Şablonlar sayfası ve sihirbaz Adım 1) *@
+
+<MudText Typo="Typo.body2" Class="mb-2">
+    @Preview.RecordCount öğrenci satırı + @Preview.KeyLineCount cevap anahtarı satırı okundu.
+    İlk @Preview.Rows.Count satır gösteriliyor.
+</MudText>
+<MudSimpleTable Dense="true" Bordered="true" Style="overflow-x: auto;">
+    <thead>
+        <tr>
+            <th>Satır</th>
+            <th>Öğrenci No</th>
+            <th>Ad Soyad</th>
+            <th>Kitapçık</th>
+            <th>Cevaplar</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in Preview.Rows)
+        {
+            <tr>
+                <td>@row.LineNumber</td>
+                <td>
+                    @if (row.IsKeyLine)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Cevap anahtarı</MudChip>
+                    }
+                    else
+                    {
+                        @row.StudentNo
+                    }
+                </td>
+                <td>@row.Name</td>
+                <td>@row.Booklet</td>
+                <td style="font-family: monospace; white-space: pre;">@row.Answers</td>
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+<MudText Typo="Typo.caption" Class="mud-text-secondary">Boş cevaplar · ile, çift işaretler * ile gösterilir; A–E dışındaki karakter geçersizdir.</MudText>
+
+@if (Preview.Warnings.Count > 0)
+{
+    <MudAlert Severity="Severity.Warning" Class="mt-3">
+        <MudText Typo="Typo.subtitle2">Uyarılar (@Preview.Warnings.Count)</MudText>
+        <ul class="my-1 pl-4">
+            @foreach (var warning in Preview.Warnings.Take(10))
+            {
+                <li>@warning</li>
+            }
+        </ul>
+    </MudAlert>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public OptikPreviewResult Preview { get; set; } = default!;
+}

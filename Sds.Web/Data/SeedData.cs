@@ -28,22 +28,9 @@ public static class SeedData
 
         await db.Database.MigrateAsync();
 
-        // Optik form ayarı yoksa varsayılan (varsayım) düzeni ekle, varsa dokunma
-        if (!await db.OptikFormSettings.AnyAsync())
-        {
-            db.OptikFormSettings.Add(new OptikFormSetting
-            {
-                StudentNoStart = 0,
-                StudentNoLength = 9,
-                ExamTypeStart = 9,
-                NameStart = 10,
-                NameLength = 30,
-                AnswersStart = 40,
-                AnswersLength = 26,
-                BookletInFirstChar = true
-            });
-            await db.SaveChangesAsync();
-        }
+        // Görev 25: optik şablonları yoksa "Standart Form" (varsayılan; varsa eski tek ayar kaydı) + "Alternatif Form";
+        // optik yüklenmiş eski sınavlar Standart Form'un güncel sürümüne bağlanır. Şablon varsa dokunulmaz.
+        await OptikTemplateStore.EnsureSeedAsync(db);
 
         // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın); sadece eski kayıtların Ad/Soyad alanlarını doldur
         if (await db.Users.AnyAsync())

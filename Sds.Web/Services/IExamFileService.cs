@@ -33,12 +33,23 @@ public record ExamFileSummary(ExamFileStatus Status, int OptikRecordCount, int K
     public string? OptikFileName { get; init; }
     /// <summary>Yüklenen sınıf listelerinin adları (eski kayıtlarda null).</summary>
     public string? ClassListFileNames { get; init; }
+    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Standart Form (Sürüm 1)"; yüklenmemişse null (Görev 25-C).</summary>
+    public string? OptikTemplateLabel { get; init; }
+    /// <summary>Sınavın kullandığı şablon (yeniden yüklemede önceden seçili gelir).</summary>
+    public int? OptikTemplateId { get; init; }
 }
 
 public interface IExamFileService
 {
-    /// <summary>Optik dosyasını ve sınıf listelerini ayrıştırıp sınava kaydeder (öncekini siler).</summary>
-    Task<ExamFileUploadResult> UploadAsync(int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role);
+    /// <summary>
+    /// Optik dosyasını ve sınıf listelerini ayrıştırıp sınava kaydeder (öncekini siler). optikTemplateId: Adım 1'de seçilen
+    /// (aktif) şablon; null ise varsayılan şablon. Sınava şablonun o anki SÜRÜMÜ yazılır.
+    /// </summary>
+    Task<ExamFileUploadResult> UploadAsync(int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role,
+        int? optikTemplateId = null);
+
+    /// <summary>Adım 1: seçilen şablonla optik dosyasının ilk satırları (kaydetmeden). Yetki: sınavı düzenleyebilen.</summary>
+    Task<OptikPreviewResult> PreviewOptikAsync(int examId, Stream optik, int? optikTemplateId, int userId, UserRole role);
 
     /// <summary>Sınava daha önce kaydedilmiş dosya özeti.</summary>
     Task<ExamFileSummary> GetSummaryAsync(int examId, int userId, UserRole role);

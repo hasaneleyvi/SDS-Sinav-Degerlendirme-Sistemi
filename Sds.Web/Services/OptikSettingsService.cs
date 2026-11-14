@@ -5,9 +5,9 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 /// <summary>
-/// Optik form sütun ayarlarını okuma, doğrulama, önizleme ve kaydetme.
-/// Görüntüleme ve önizleme: Dekanlık ve bölüm başkanı. Kaydetme: sadece Dekanlık (Admin).
-/// Yetki her işlemde sunucuda kontrol edilir.
+/// Optik şablonları (Görev 25-B/C): listeleme, oluşturma, düzenleme (sürüm kuralı: OptikTemplateStore), pasif/varsayılan yapma,
+/// doğrulama ve önizleme. Görüntüleme ve önizleme: Dekanlık ve bölüm başkanı. Değiştirme: sadece Dekanlık (Admin).
+/// Yetki her işlemde sunucuda kontrol edilir. Her değişiklik işlem kaydına yazılır.
 /// </summary>
 public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHostEnvironment environment, IAuditService? audit = null) : IOptikSettingsService
 {
@@ -15,8 +15,12 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     private readonly IAuditService _audit = audit ?? new AuditService(db);
 
     public const int MaxColumn = 1000;
+    public const int MaxNameLength = 100;
     public const int PreviewRowCount = 8;
     public const string SampleFileName = "optik-ornek.txt";
+
+    /// <summary>Önizlemede seçilebilen örnek dosyalar (SampleFiles).</summary>
+    public static readonly string[] SampleFileNames = [SampleFileName, "optik-alternatif-ornek.txt", "optik-cift-isaret-ornek.txt"];
 
     private record Field(string Name, int Start, int Length)
     {
@@ -34,55 +38,213 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         if (!CanView(role))
             return null;
 
-        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, null);
         return setting is null ? GetDefaults() : FromEntity(setting);
     }
 
-    // SeedData'daki varsayılan düzenle (ve SampleFiles/optik-ornek.txt ile) aynı
-    public OptikSettingsForm GetDefaults() => new()
+    // SeedData'daki "Standart Form" düzeniyle (ve SampleFiles/optik-ornek.txt ile) aynı
+    public OptikSettingsForm GetDefaults() => Defaults();
+
+    public static OptikSettingsForm Defaults() => new()
     {
+        Name = OptikTemplateStore.StandardName,
         StudentNoStart = 1, StudentNoLength = 9,
         ExamTypeStart = 10,
         NameStart = 11, NameLength = 30,
         HasBooklet = true,
-        AnswersStart = 42, QuestionCount = 25
+        AnswersStart = 42, QuestionCount = 25,
+        BlankChars = "-", DoubleMarkChar = OptikMarks.DefaultDoubleChar
     };
 
     public async Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null)
     {
         if (!CanManage(role))
             return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var template = await OptikTemplateStore.EnsureDefaultAsync(db);
+        return await UpdateAsync(template.Id, form, role, actorUserId);
+    }
 
-        var errors = Validate(form);
+    public async Task<List<OptikTemplateRow>?> ListAsync(UserRole role)
+    {
+        if (!CanView(role))
+            return null;
+        if (!await db.OptikTemplates.AnyAsync())
+            await OptikTemplateStore.EnsureDefaultAsync(db);
+
+        var templates = await db.OptikTemplates.AsNoTracking().OrderByDescending(t => t.IsDefault).ThenBy(t => t.Name).ToListAsync();
+        var versions = await db.OptikFormSettings.AsNoTracking().Where(s => s.OptikTemplateId != null).ToListAsync();
+        // Kullanan sınav sayısı: şablonun herhangi bir sürümüyle okunmuş sınavlar
+        var examCounts = await db.Exams.AsNoTracking()
+            .Where(e => e.OptikFormSetting != null && e.OptikFormSetting.OptikTemplateId != null)
+            .GroupBy(e => e.OptikFormSetting!.OptikTemplateId!.Value)
+            .Select(g => new { TemplateId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.TemplateId, x => x.Count);
+
+        var rows = new List<OptikTemplateRow>();
+        foreach (var t in templates)
+        {
+            var own = versions.Where(v => v.OptikTemplateId == t.Id).ToList();
+            var current = own.Where(v => v.IsCurrent).OrderByDescending(v => v.Version).FirstOrDefault()
+                ?? own.OrderByDescending(v => v.Version).FirstOrDefault();
+            if (current is null)
+                continue;
+            var form = FromEntity(current);
+            form.Name = t.Name;
+            rows.Add(new OptikTemplateRow(t.Id, t.Name, t.IsDefault, t.IsActive, current.Version, own.Count,
+                examCounts.GetValueOrDefault(t.Id), form));
+        }
+        return rows;
+    }
+
+    public async Task<OptikSettingsResult> CreateAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null, string? copiedFrom = null)
+    {
+        if (!CanManage(role))
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var name = (form.Name ?? string.Empty).Trim();
+        var errors = await ValidateNameAsync(name, null);
+        errors.AddRange(Validate(form));
         if (errors.Count > 0)
-            return new OptikSettingsResult { Status = OptikSettingsStatus.Invalid, Errors = errors };
+            return Invalid(errors);
 
-        // Tek satırlık ayar tablosu: varsa güncellenir, yoksa eklenir.
-        // Daha önce yüklenmiş sınavlar ayrıştırılmış haliyle saklandığı için etkilenmez.
-        var values = ToEntity(form);
-        var setting = await db.OptikFormSettings.OrderBy(s => s.Id).FirstOrDefaultAsync();
-        if (setting is null)
-        {
-            db.OptikFormSettings.Add(values);
-        }
-        else
-        {
-            setting.StudentNoStart = values.StudentNoStart;
-            setting.StudentNoLength = values.StudentNoLength;
-            setting.ExamTypeStart = values.ExamTypeStart;
-            setting.NameStart = values.NameStart;
-            setting.NameLength = values.NameLength;
-            setting.AnswersStart = values.AnswersStart;
-            setting.AnswersLength = values.AnswersLength;
-            setting.BookletInFirstChar = values.BookletInFirstChar;
-            setting.BlankChars = values.BlankChars;
-            setting.DoubleMarkChar = values.DoubleMarkChar;
-        }
+        var template = new OptikTemplate { Name = name };
+        // İlk şablon ise varsayılan olur
+        template.IsDefault = !await db.OptikTemplates.AnyAsync();
+        var version = ToEntity(form);
+        version.OptikTemplate = template;
+        db.OptikTemplates.Add(template);
+        db.OptikFormSettings.Add(version);
         await db.SaveChangesAsync();
-        await _audit.LogAsync(AuditAction.OptikSettingsChanged, actorUserId,
-            $"Optik form ayarları kaydedildi: öğrenci no {values.StudentNoStart}/{values.StudentNoLength}, ad {values.NameStart}/{values.NameLength}, cevaplar {values.AnswersStart}/{values.AnswersLength} (başlangıç/uzunluk).",
-            AuditTargets.OptikSettings, setting?.Id ?? values.Id);
-        return new OptikSettingsResult { Status = OptikSettingsStatus.Ok };
+
+        await _audit.LogAsync(AuditAction.OptikTemplateCreated, actorUserId,
+            $"Optik şablon oluşturuldu: {OptikTemplateStore.Label(name, 1)}{(copiedFrom is null ? "" : $" ({copiedFrom} şablonundan kopyalandı)")}; {Describe(version)}.",
+            AuditTargets.OptikTemplate, template.Id);
+        return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = template.Id, Version = 1, Change = OptikTemplateChange.Edited };
+    }
+
+    public async Task<OptikSettingsResult> UpdateAsync(int templateId, OptikSettingsForm form, UserRole role, int? actorUserId = null)
+    {
+        if (!CanManage(role))
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        if (template is null)
+            return Invalid(["Optik şablon bulunamadı."]);
+
+        var name = (form.Name ?? string.Empty).Trim();
+        var errors = await ValidateNameAsync(name, templateId);
+        errors.AddRange(Validate(form));
+        if (errors.Count > 0)
+            return Invalid(errors);
+
+        var current = await OptikTemplateStore.CurrentVersionAsync(db, templateId);
+        var values = ToEntity(form);
+        if (current is null)
+        {
+            // Sürümü olmayan şablon (olmamalı): sürüm 1 açılır
+            values.OptikTemplateId = templateId;
+            db.OptikFormSettings.Add(values);
+            await db.SaveChangesAsync();
+            current = values;
+        }
+
+        var oldName = template.Name;
+        var oldDescription = Describe(current);
+        var result = await OptikTemplateStore.ChangeAsync(db, current, values);
+        var renamed = oldName != name;
+        if (renamed)
+        {
+            template.Name = name;
+            await db.SaveChangesAsync();
+        }
+
+        var label = OptikTemplateStore.Label(name, result.Current.Version);
+        var rename = renamed ? $" (ad: {oldName} → {name})" : string.Empty;
+        switch (result.Change)
+        {
+            case OptikTemplateChange.NewVersion:
+                await _audit.LogAsync(AuditAction.OptikTemplateVersionCreated, actorUserId,
+                    $"Optik şablon yeni sürüm: {label}{rename}. Sürüm {result.Current.Version - 1} tamamlanmış sınavda / kapalı dönemde kullanıldığı için değiştirilmedi; " +
+                    $"{result.MovedDraftCount} taslak sınav yeni sürüme taşındı. Eski: {oldDescription}. Yeni: {Describe(result.Current)}.",
+                    AuditTargets.OptikTemplate, templateId);
+                break;
+            case OptikTemplateChange.Edited:
+                await _audit.LogAsync(AuditAction.OptikSettingsChanged, actorUserId,
+                    $"Optik şablon düzenlendi: {label}{rename}; {Describe(result.Current)} (önce: {oldDescription}).",
+                    AuditTargets.OptikTemplate, templateId);
+                break;
+            default:
+                await _audit.LogAsync(AuditAction.OptikSettingsChanged, actorUserId,
+                    $"Optik şablon kaydedildi: {label}{rename}; okuma ayarları değişmedi ({Describe(result.Current)}).",
+                    AuditTargets.OptikTemplate, templateId);
+                break;
+        }
+
+        return new OptikSettingsResult
+        {
+            Status = OptikSettingsStatus.Ok,
+            TemplateId = templateId,
+            Change = result.Change,
+            Version = result.Current.Version,
+            MovedDraftCount = result.MovedDraftCount
+        };
+    }
+
+    public async Task<OptikSettingsResult> SetActiveAsync(int templateId, bool active, UserRole role, int? actorUserId = null)
+    {
+        if (!CanManage(role))
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        if (template is null)
+            return Invalid(["Optik şablon bulunamadı."]);
+        if (!active && template.IsDefault)
+            return Invalid(["Varsayılan şablon pasif yapılamaz; önce başka bir şablonu varsayılan yapın."]);
+        if (template.IsActive == active)
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
+
+        template.IsActive = active;
+        await db.SaveChangesAsync();
+        await _audit.LogAsync(active ? AuditAction.OptikTemplateActivated : AuditAction.OptikTemplateDeactivated, actorUserId,
+            active
+                ? $"Optik şablon aktif yapıldı: {template.Name}."
+                : $"Optik şablon pasif yapıldı: {template.Name} (kullanan sınavlar etkilenmez; sihirbazda seçilemez).",
+            AuditTargets.OptikTemplate, templateId);
+        return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
+    }
+
+    public async Task<OptikSettingsResult> SetDefaultAsync(int templateId, UserRole role, int? actorUserId = null)
+    {
+        if (!CanManage(role))
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        if (template is null)
+            return Invalid(["Optik şablon bulunamadı."]);
+        if (!template.IsActive)
+            return Invalid(["Pasif şablon varsayılan yapılamaz."]);
+        if (template.IsDefault)
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
+
+        var previous = await db.OptikTemplates.Where(t => t.IsDefault).ToListAsync();
+        foreach (var p in previous)
+            p.IsDefault = false;
+        template.IsDefault = true;
+        await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.OptikTemplateDefaultChanged, actorUserId,
+            $"Varsayılan optik şablon: {string.Join(", ", previous.Select(p => p.Name).DefaultIfEmpty("-"))} → {template.Name}.",
+            AuditTargets.OptikTemplate, templateId);
+        return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
+    }
+
+    public async Task<List<OptikTemplateOption>> ActiveTemplatesAsync()
+    {
+        var current = await db.OptikFormSettings.AsNoTracking()
+            .Where(s => s.RetiredAt == null && s.OptikTemplate != null && s.OptikTemplate.IsActive)
+            .Select(s => new { s.OptikTemplateId, s.OptikTemplate!.Name, s.Version, s.OptikTemplate.IsDefault })
+            .ToListAsync();
+        return current
+            .GroupBy(s => s.OptikTemplateId!.Value)
+            .Select(g => g.OrderByDescending(s => s.Version).First())
+            .OrderByDescending(s => s.IsDefault).ThenBy(s => s.Name)
+            .Select(s => new OptikTemplateOption(s.OptikTemplateId!.Value, s.Name, s.Version, s.IsDefault))
+            .ToList();
     }
 
     public OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role)
@@ -94,7 +256,13 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         if (errors.Count > 0)
             return new OptikPreviewResult { Status = OptikSettingsStatus.Invalid, Errors = errors };
 
-        var parsed = optikParser.Parse(optik, ToEntity(form));
+        return BuildPreview(optikParser, optik, ToEntity(form));
+    }
+
+    /// <summary>Önizleme tablosu (yetki ve doğrulama çağıranda). Sihirbaz Adım 1 de bunu kullanır.</summary>
+    public static OptikPreviewResult BuildPreview(IOptikParser parser, Stream optik, OptikFormSetting setting, int rowCount = PreviewRowCount)
+    {
+        var parsed = parser.Parse(optik, setting);
         var keyRows = parsed.KeyLines.Select(k =>
             new OptikPreviewRow(k.LineNumber, true, string.Empty, string.Empty, k.Booklet ?? string.Empty, k.Answers.Replace(' ', '·')));
         var recordRows = parsed.Records.Select(r =>
@@ -104,25 +272,47 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         return new OptikPreviewResult
         {
             Status = OptikSettingsStatus.Ok,
-            Rows = keyRows.Concat(recordRows).OrderBy(r => r.LineNumber).Take(PreviewRowCount).ToList(),
+            Rows = keyRows.Concat(recordRows).OrderBy(r => r.LineNumber).Take(rowCount).ToList(),
             Warnings = parsed.Warnings,
             RecordCount = parsed.Records.Count,
             KeyLineCount = parsed.KeyLines.Count
         };
     }
 
-    public OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role)
+    public OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role, string? sampleFileName = null)
     {
         if (!CanView(role))
             return new OptikPreviewResult { Status = OptikSettingsStatus.Forbidden };
 
-        var path = Path.Combine(environment.ContentRootPath, "SampleFiles", SampleFileName);
+        // Sadece bilinen örnek dosyalar (yol dışarıdan verilemez)
+        var name = SampleFileNames.FirstOrDefault(n => n == sampleFileName) ?? SampleFileName;
+        var path = Path.Combine(environment.ContentRootPath, "SampleFiles", name);
         if (!File.Exists(path))
             return new OptikPreviewResult { Status = OptikSettingsStatus.Invalid, Errors = ["Örnek optik dosyası bulunamadı."] };
 
         using var stream = File.OpenRead(path);
         return Preview(stream, form, role);
     }
+
+    private async Task<List<string>> ValidateNameAsync(string name, int? templateId)
+    {
+        if (name.Length == 0)
+            return ["Şablon adı boş olamaz."];
+        if (name.Length > MaxNameLength)
+            return [$"Şablon adı en fazla {MaxNameLength} karakter olabilir."];
+        var names = await db.OptikTemplates.AsNoTracking().Where(t => t.Id != templateId).Select(t => t.Name).ToListAsync();
+        return names.Any(n => string.Equals(n.Trim(), name, StringComparison.CurrentCultureIgnoreCase))
+            ? [$"\"{name}\" adlı bir şablon zaten var."]
+            : [];
+    }
+
+    private static OptikSettingsResult Invalid(List<string> errors) =>
+        new() { Status = OptikSettingsStatus.Invalid, Errors = errors };
+
+    /// <summary>İşlem kaydı için okunur özet (başlangıç/uzunluk 0 tabanlı, eski kayıtlarla aynı biçim).</summary>
+    private static string Describe(OptikFormSetting s) =>
+        $"öğrenci no {s.StudentNoStart}/{s.StudentNoLength}, ad {s.NameStart}/{s.NameLength}, cevaplar {s.AnswersStart}/{s.AnswersLength} (başlangıç/uzunluk), " +
+        $"boş: {OptikMarks.DescribeBlankChars(s.BlankChars)}, çift: '{s.DoubleMarkChar}'";
 
     /// <summary>
     /// Negatif/0 değer, 1000. sütunu aşan alan, çakışan alanlar ve işaret karakterleri (OptikMarks.Validate) için Türkçe hata listesi.
@@ -205,6 +395,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public static OptikSettingsForm FromEntity(OptikFormSetting setting) => new()
     {
+        Name = setting.OptikTemplate?.Name ?? string.Empty,
         StudentNoStart = setting.StudentNoStart + 1,
         StudentNoLength = setting.StudentNoLength,
         ExamTypeStart = setting.ExamTypeStart + 1,

@@ -12,8 +12,29 @@ public class ExamFileService(
 {
     public const long MaxFileSize = 5 * 1024 * 1024;
 
+    public const int StepPreviewRowCount = 5;
+
+    public async Task<OptikPreviewResult> PreviewOptikAsync(int examId, Stream optik, int? optikTemplateId, int userId, UserRole role)
+    {
+        var access = await examService.GetExamForEditAsync(examId, userId, role);
+        if (access.Status != CourseAccessStatus.Allowed)
+            return new OptikPreviewResult { Status = OptikSettingsStatus.Forbidden };
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId);
+        if (setting is null)
+            return new OptikPreviewResult { Status = OptikSettingsStatus.Invalid, Errors = [TemplateMissing] };
+
+        var errors = new List<string>();
+        var buffer = await ReadLimitedAsync(new ExamUploadFile("optik", optik), errors);
+        if (buffer is null)
+            return new OptikPreviewResult { Status = OptikSettingsStatus.Invalid, Errors = errors };
+        return OptikSettingsService.BuildPreview(optikParser, buffer, setting, StepPreviewRowCount);
+    }
+
+    public const string TemplateMissing = "Seçilen optik şablonu bulunamadı veya pasif; başka bir şablon seçin.";
+
     public async Task<ExamFileUploadResult> UploadAsync(
-        int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role)
+        int examId, ExamUploadFile optik, IReadOnlyList<ExamUploadFile> classLists, int userId, UserRole role,
+        int? optikTemplateId = null)
     {
         // Yetki kontrolü sunucuda: sınavın dersine erişimi olmayan kullanıcı işlem yapamaz
         var access = await examService.GetExamForEditAsync(examId, userId, role);
@@ -43,9 +64,12 @@ public class ExamFileService(
         if (errors.Count > 0 || optikBuffer is null)
             return Fail(ExamFileStatus.Invalid, errors.ToArray());
 
-        var setting = await db.OptikFormSettings.AsNoTracking().OrderBy(s => s.Id).FirstOrDefaultAsync();
+        // Seçilen şablonun güncel sürümü (seçilmediyse varsayılan şablon)
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId);
         if (setting is null)
-            return Fail(ExamFileStatus.Invalid, "Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin.");
+            return Fail(ExamFileStatus.Invalid, optikTemplateId is null
+                ? "Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin."
+                : TemplateMissing);
 
         var optikResult = optikParser.Parse(optikBuffer, setting);
         var listResult = classListReader.Read(listBuffers);
@@ -114,6 +138,7 @@ public class ExamFileService(
         exam.KeyBookletsSaved = string.Empty;
         exam.QuestionCount = answerLength;
         exam.OptikFileName = optik.FileName;
+        exam.OptikFormSettingId = setting.Id;
         exam.ClassListFileNames = JoinFileNames(classLists);
         if (exam.CurrentStep > 1) exam.CurrentStep = 1;
 
@@ -139,11 +164,15 @@ public class ExamFileService(
         var keyLines = await db.OptikRecords.CountAsync(r => r.ExamId == examId && r.IsKeyLine);
         var records = await db.OptikRecords.CountAsync(r => r.ExamId == examId && !r.IsKeyLine);
         var students = await db.ClassListEntries.CountAsync(c => c.ExamId == examId);
-        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var exam = await db.Exams.AsNoTracking()
+            .Include(e => e.OptikFormSetting).ThenInclude(s => s!.OptikTemplate)
+            .FirstAsync(e => e.Id == examId);
         return new ExamFileSummary(ExamFileStatus.Ok, records, keyLines, students)
         {
             OptikFileName = exam.OptikFileName,
-            ClassListFileNames = exam.ClassListFileNames
+            ClassListFileNames = exam.ClassListFileNames,
+            OptikTemplateLabel = exam.OptikFormSetting is { } s ? OptikTemplateStore.Label(s.OptikTemplate?.Name, s.Version) : null,
+            OptikTemplateId = exam.OptikFormSetting?.OptikTemplateId
         };
     }
 

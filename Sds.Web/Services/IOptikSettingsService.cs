@@ -16,6 +16,8 @@ public enum OptikSettingsStatus
 /// </summary>
 public class OptikSettingsForm
 {
+    /// <summary>Şablon adı (Görev 25-B; benzersiz).</summary>
+    public string Name { get; set; } = string.Empty;
     public int StudentNoStart { get; set; }
     public int StudentNoLength { get; set; }
     /// <summary>Sabit 'F' alanı (uzunluk 1).</summary>
@@ -41,6 +43,27 @@ public class OptikSettingsResult
     public OptikSettingsStatus Status { get; init; }
     public List<string> Errors { get; init; } = [];
     public bool Ok => Status == OptikSettingsStatus.Ok;
+    /// <summary>Kaydedilen / değiştirilen şablon.</summary>
+    public int? TemplateId { get; init; }
+    /// <summary>Düzenlemede ne oldu (yerinde / yeni sürüm / okuma ayarı aynı).</summary>
+    public OptikTemplateChange Change { get; init; }
+    /// <summary>Kayıttan sonraki yürürlükteki sürüm no.</summary>
+    public int Version { get; init; }
+    /// <summary>Yeni sürüme taşınan taslak sınav sayısı.</summary>
+    public int MovedDraftCount { get; init; }
+}
+
+/// <summary>Şablon listesinin satırı (Optik Şablonlar sayfası).</summary>
+public record OptikTemplateRow(
+    int Id, string Name, bool IsDefault, bool IsActive, int Version, int VersionCount, int ExamCount, OptikSettingsForm Form)
+{
+    public string Label => OptikTemplateStore.Label(Name, Version);
+}
+
+/// <summary>Sihirbazda seçilebilen (aktif) şablon.</summary>
+public record OptikTemplateOption(int Id, string Name, int Version, bool IsDefault)
+{
+    public string Label => OptikTemplateStore.Label(Name, Version);
 }
 
 /// <summary>Önizleme tablosunun bir satırı. Cevaplarda boş cevap '·' ile gösterilir.</summary>
@@ -58,16 +81,37 @@ public class OptikPreviewResult
 
 public interface IOptikSettingsService
 {
-    /// <summary>Kayıtlı ayar; yetki yoksa null.</summary>
+    /// <summary>Varsayılan şablonun güncel ayarı; yetki yoksa null.</summary>
     Task<OptikSettingsForm?> GetAsync(UserRole role);
 
     OptikSettingsForm GetDefaults();
 
+    /// <summary>Varsayılan şablonu düzenler (sürüm kuralıyla; Görev 25 öncesi tek ayar ekranının karşılığı).</summary>
     Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null);
+
+    // ---------- Görev 25-B/C: birden fazla şablon + sürümleme ----------
+
+    /// <summary>Tüm şablonlar (pasifler dahil); yetki yoksa null.</summary>
+    Task<List<OptikTemplateRow>?> ListAsync(UserRole role);
+
+    /// <summary>Yeni şablon (Yeni / Kopyala). Sadece Dekanlık.</summary>
+    Task<OptikSettingsResult> CreateAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null, string? copiedFrom = null);
+
+    /// <summary>Şablonu düzenler: kullanılmış sürüm değişmez, yeni sürüm açılır (OptikTemplateStore). Sadece Dekanlık.</summary>
+    Task<OptikSettingsResult> UpdateAsync(int templateId, OptikSettingsForm form, UserRole role, int? actorUserId = null);
+
+    /// <summary>Pasif yap / aktif yap. Varsayılan şablon pasif yapılamaz. Sadece Dekanlık.</summary>
+    Task<OptikSettingsResult> SetActiveAsync(int templateId, bool active, UserRole role, int? actorUserId = null);
+
+    /// <summary>Varsayılan yap (aktif olmalı). Sadece Dekanlık.</summary>
+    Task<OptikSettingsResult> SetDefaultAsync(int templateId, UserRole role, int? actorUserId = null);
+
+    /// <summary>Sihirbaz için aktif şablonlar (varsayılan önce). Yetki: sınavı düzenleyebilen herkes (sadece ad/sürüm döner).</summary>
+    Task<List<OptikTemplateOption>> ActiveTemplatesAsync();
 
     /// <summary>Kaydetmeden, verilen ayarla dosyanın ilk satırlarını ayrıştırır.</summary>
     OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role);
 
-    /// <summary>SampleFiles/optik-ornek.txt ile önizleme.</summary>
-    OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role);
+    /// <summary>Örnek dosya ile önizleme (varsayılan SampleFiles/optik-ornek.txt; SampleFileNames'ten biri).</summary>
+    OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role, string? sampleFileName = null);
 }

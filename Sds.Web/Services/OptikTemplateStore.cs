@@ -1,0 +1,200 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Web.Services;
+
+/// <summary>Şablon düzenlemesinin sonucu.</summary>
+public enum OptikTemplateChange
+{
+    /// <summary>Okuma ayarları aynı (sadece ad değişmiş olabilir).</summary>
+    None,
+    /// <summary>Sürüm kullanılmamış (veya sadece açık dönemdeki taslak sınavlarda) → yerinde güncellendi.</summary>
+    Edited,
+    /// <summary>Sürüm tamamlanmış sınavda / kapalı dönemde kullanılmış → eski sürüm emekli, Version+1 açıldı.</summary>
+    NewVersion
+}
+
+public record OptikTemplateChangeResult(OptikTemplateChange Change, OptikFormSetting Current, int MovedDraftCount);
+
+/// <summary>
+/// Optik şablon SÜRÜMLEME KURALI — TEK yer (Görev 25-C; Yönerge §6 "optik şablonlar sürümlenir; arşivdeki dönemler yeni ayarlardan
+/// etkilenmez", Kabul kriteri 7). ÖÇ sürümlemesiyle (OutcomeStore) aynı yaklaşım:
+/// <list type="bullet">
+/// <item>Bir sürüm TAMAMLANMIŞ bir sınavda veya KAPALI dönemdeki bir sınavda kullanılmışsa DEĞİŞTİRİLMEZ: emekli edilir (RetiredAt)
+/// ve aynı şablona Version+1 yeni kayıt açılır. Bu sınavlar eski sürümde kalır.</item>
+/// <item>Açık dönemdeki TASLAK sınavlar yeni sürüme taşınır (ÖÇ'de taslak bağlantıların taşınması gibi).</item>
+/// <item>Sürüm hiç kilitli sınavda kullanılmamışsa yerinde güncellenir (gereksiz sürüm açılmaz).</item>
+/// <item>Şablon ve sürüm kayıtları silinmez; şablon pasif yapılır.</item>
+/// </list>
+/// Puanlama kayıtlı (standart) karakterlere baktığı için (OptikMarks) taslak sınavın daha önce yüklenmiş dosyası da yeniden
+/// yüklenene kadar değişmez. Yetki kontrolü çağırandadır.
+/// </summary>
+public static class OptikTemplateStore
+{
+    public const string StandardName = "Standart Form";
+    public const string AlternativeName = "Alternatif Form";
+
+    /// <summary>Sürümü değiştirilemez yapan sınav: tamamlanmış veya kapalı dönemde.</summary>
+    public static readonly Expression<Func<Exam, bool>> LocksVersion =
+        e => e.Status == ExamStatus.Tamamlandi || !e.Course.AcademicTerm.IsActive;
+
+    /// <summary>Ekranda: "Standart Form (Sürüm 2)". Şablonu olmayan eski kayıt: "Optik ayarı (Sürüm 1)".</summary>
+    public static string Label(string? templateName, int version) =>
+        $"{(string.IsNullOrWhiteSpace(templateName) ? "Optik ayarı" : templateName)} (Sürüm {version})";
+
+    /// <summary>"Alternatif Form" düzeni (0 tabanlı): Ad Soyad 1–30, Öğrenci No 31–39, F 40, Kitapçık 45, Cevaplar 46–70.</summary>
+    public static OptikFormSetting AlternativeLayout() => new()
+    {
+        NameStart = 0, NameLength = 30,
+        StudentNoStart = 30, StudentNoLength = 9,
+        ExamTypeStart = 39,
+        AnswersStart = 44, AnswersLength = 26, BookletInFirstChar = true,
+        BlankChars = OptikMarks.DefaultBlankChars, DoubleMarkChar = OptikMarks.DefaultDoubleChar
+    };
+
+    /// <summary>"Standart Form" düzeni = SampleFiles/optik-ornek.txt (ve Görev 25 öncesi varsayılan ayar).</summary>
+    public static OptikFormSetting StandardLayout() => OptikSettingsService.ToEntity(OptikSettingsService.Defaults());
+
+    /// <summary>Şablonun yürürlükteki sürümü (yoksa null).</summary>
+    public static Task<OptikFormSetting?> CurrentVersionAsync(AppDbContext db, int templateId) =>
+        db.OptikFormSettings.Include(s => s.OptikTemplate)
+            .Where(s => s.OptikTemplateId == templateId && s.RetiredAt == null)
+            .OrderByDescending(s => s.Version)
+            .FirstOrDefaultAsync();
+
+    /// <summary>
+    /// Yükleme için sürüm: şablon seçildiyse onun güncel sürümü (şablon aktif olmalı), seçilmediyse varsayılan şablonunki.
+    /// Şablon tablosu boşsa (Görev 25 öncesi veritabanı / testler) ilk ayar kaydı.
+    /// </summary>
+    public static async Task<OptikFormSetting?> ResolveForUploadAsync(AppDbContext db, int? templateId)
+    {
+        if (templateId is int id)
+        {
+            var template = await db.OptikTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && t.IsActive);
+            return template is null ? null : await CurrentVersionAsync(db, id);
+        }
+        var fallback = await db.OptikTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.IsDefault && t.IsActive);
+        if (fallback is not null)
+            return await CurrentVersionAsync(db, fallback.Id);
+        return await db.OptikFormSettings.Include(s => s.OptikTemplate).OrderBy(s => s.Id).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// Şablon yoksa "Standart Form"u (varsayılan) oluşturur ve şablonsuz eski ayar kayıtlarını ona bağlar
+    /// (eski kayıt yoksa varsayılan düzenle sürüm 1). Kaydeder.
+    /// </summary>
+    public static async Task<OptikTemplate> EnsureDefaultAsync(AppDbContext db)
+    {
+        var existing = await db.OptikTemplates.FirstOrDefaultAsync(t => t.IsDefault)
+            ?? await db.OptikTemplates.OrderBy(t => t.Id).FirstOrDefaultAsync();
+        if (existing is not null)
+            return existing;
+
+        var standard = new OptikTemplate { Name = StandardName, IsDefault = true };
+        db.OptikTemplates.Add(standard);
+        var orphans = await db.OptikFormSettings.Where(s => s.OptikTemplateId == null).OrderBy(s => s.Id).ToListAsync();
+        if (orphans.Count == 0)
+        {
+            var first = StandardLayout();
+            first.OptikTemplate = standard;
+            db.OptikFormSettings.Add(first);
+        }
+        // Birden çok eski kayıt varsa sonuncusu yürürlükte, öncekiler emekli
+        for (var i = 0; i < orphans.Count; i++)
+        {
+            orphans[i].OptikTemplate = standard;
+            orphans[i].Version = i + 1;
+            if (i < orphans.Count - 1)
+                orphans[i].RetiredAt ??= DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        return standard;
+    }
+
+    /// <summary>
+    /// Açılış (SeedData): şablon tablosu boşsa "Standart Form" (varsayılan; eski ayar kaydı) + "Alternatif Form" oluşturulur ve
+    /// optik dosyası yüklenmiş ama sürümü kayıtlı olmayan eski sınavlar Standart Form'un güncel sürümüne bağlanır.
+    /// Şablon varsa hiçbir şey yapmaz (Dekanlığın değişiklikleri korunur).
+    /// </summary>
+    public static async Task EnsureSeedAsync(AppDbContext db)
+    {
+        if (await db.OptikTemplates.AnyAsync())
+            return;
+
+        var standard = await EnsureDefaultAsync(db);
+        var alternative = new OptikTemplate { Name = AlternativeName };
+        var layout = AlternativeLayout();
+        layout.OptikTemplate = alternative;
+        db.OptikTemplates.Add(alternative);
+        db.OptikFormSettings.Add(layout);
+        await db.SaveChangesAsync();
+
+        var current = await CurrentVersionAsync(db, standard.Id);
+        await db.Exams
+            .Where(e => e.OptikFormSettingId == null && db.OptikRecords.Any(r => r.ExamId == e.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.OptikFormSettingId, current!.Id));
+    }
+
+    /// <summary>Okuma ayarları aynı mı (konumlar + işaret karakterleri; ad hariç)?</summary>
+    public static bool SameReading(OptikFormSetting a, OptikFormSetting b) =>
+        a.StudentNoStart == b.StudentNoStart && a.StudentNoLength == b.StudentNoLength &&
+        a.ExamTypeStart == b.ExamTypeStart && a.NameStart == b.NameStart && a.NameLength == b.NameLength &&
+        a.AnswersStart == b.AnswersStart && a.AnswersLength == b.AnswersLength && a.BookletInFirstChar == b.BookletInFirstChar &&
+        a.BlankChars == b.BlankChars && a.DoubleMarkChar == b.DoubleMarkChar;
+
+    /// <summary>
+    /// Sürüm kuralını uygular (yukarıdaki liste) ve kaydeder. current izlenen (tracked) yürürlükteki sürüm olmalıdır.
+    /// </summary>
+    public static async Task<OptikTemplateChangeResult> ChangeAsync(AppDbContext db, OptikFormSetting current, OptikFormSetting values)
+    {
+        if (!current.IsCurrent)
+            throw new InvalidOperationException("Emekli edilmiş optik şablon sürümü değiştirilemez.");
+        if (SameReading(current, values))
+            return new OptikTemplateChangeResult(OptikTemplateChange.None, current, 0);
+
+        var locked = await db.Exams.Where(e => e.OptikFormSettingId == current.Id).AnyAsync(LocksVersion);
+        if (!locked)
+        {
+            CopyReading(values, current);
+            await db.SaveChangesAsync();
+            return new OptikTemplateChangeResult(OptikTemplateChange.Edited, current, 0);
+        }
+
+        await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
+        var now = DateTime.UtcNow;
+        current.RetiredAt = now;
+        var next = new OptikFormSetting
+        {
+            OptikTemplateId = current.OptikTemplateId,
+            Version = current.Version + 1,
+            CreatedAt = now
+        };
+        CopyReading(values, next);
+        db.OptikFormSettings.Add(next);
+        await db.SaveChangesAsync();
+
+        // Açık dönemdeki taslak sınavlar yeni sürümle devam eder; tamamlanmış / kapalı dönem eski sürümde kalır
+        var moved = await db.Exams
+            .Where(e => e.OptikFormSettingId == current.Id && e.Status != ExamStatus.Tamamlandi && e.Course.AcademicTerm.IsActive)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.OptikFormSettingId, next.Id));
+        if (tx is not null)
+            await tx.CommitAsync();
+        return new OptikTemplateChangeResult(OptikTemplateChange.NewVersion, next, moved);
+    }
+
+    private static void CopyReading(OptikFormSetting from, OptikFormSetting to)
+    {
+        to.StudentNoStart = from.StudentNoStart;
+        to.StudentNoLength = from.StudentNoLength;
+        to.ExamTypeStart = from.ExamTypeStart;
+        to.NameStart = from.NameStart;
+        to.NameLength = from.NameLength;
+        to.AnswersStart = from.AnswersStart;
+        to.AnswersLength = from.AnswersLength;
+        to.BookletInFirstChar = from.BookletInFirstChar;
+        to.BlankChars = from.BlankChars;
+        to.DoubleMarkChar = from.DoubleMarkChar;
+    }
+}

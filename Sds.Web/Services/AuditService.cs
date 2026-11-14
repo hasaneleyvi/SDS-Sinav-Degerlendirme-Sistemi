@@ -23,6 +23,8 @@ public static class AuditTargets
     public const string Term = "Donem";
     public const string PasswordRequest = "SifreTalebi";
     public const string OptikSettings = "OptikAyar";
+    /// <summary>Görev 25: hedef kimliği şablon Id'si.</summary>
+    public const string OptikTemplate = "OptikSablon";
     public const string GradingRule = "NotlandirmaKurali";
 }
 
@@ -54,7 +56,12 @@ public static class AuditLabels
         AuditAction.TermActivated => "Dönemi aktif yapma",
         AuditAction.CoursesTransferred => "Dersleri aktarma",
         AuditAction.GradingRuleChanged => "Notlandırma kuralı değişikliği",
-        AuditAction.OptikSettingsChanged => "Optik ayar değişikliği",
+        AuditAction.OptikSettingsChanged => "Optik şablon düzenleme",
+        AuditAction.OptikTemplateCreated => "Optik şablon oluşturma",
+        AuditAction.OptikTemplateVersionCreated => "Optik şablon yeni sürüm",
+        AuditAction.OptikTemplateDeactivated => "Optik şablon pasif yapma",
+        AuditAction.OptikTemplateActivated => "Optik şablon aktif yapma",
+        AuditAction.OptikTemplateDefaultChanged => "Varsayılan optik şablon değişikliği",
         AuditAction.ExamCreated => "Sınav oluşturma",
         AuditAction.ExamCompleted => "Sınav tamamlama",
         AuditAction.ExamEdited => "Sınav düzenleme",

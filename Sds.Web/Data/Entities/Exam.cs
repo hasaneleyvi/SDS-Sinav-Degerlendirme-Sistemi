@@ -70,6 +70,12 @@ public class Exam
     public int? ExamWeightPercent { get; set; }
     /// <summary>Proje notu yüklendiyse projenin yüzdesi (örn. 20); proje yoksa null.</summary>
     public int? ProjectWeightPercent { get; set; }
+    /// <summary>
+    /// Optik dosyasını okuyan şablon SÜRÜMÜ (Görev 25-C). Yüklemede yazılır; şablon yeni sürüme geçerse sadece taslak sınavlar
+    /// (açık dönemde) taşınır, tamamlanmış sınav ve kapalı dönem eski sürümde kalır. Optik yüklenmemişse null.
+    /// </summary>
+    public int? OptikFormSettingId { get; set; }
+    public OptikFormSetting? OptikFormSetting { get; set; }
     /// <summary>Yüklenen optik dosyasının adı (düzenleme modunda Adım 1'de gösterilir).</summary>
     public string? OptikFileName { get; set; }
     /// <summary>Yüklenen sınıf listesi dosyalarının adları, örn. "liste1.xlsx, liste2.xlsx".</summary>

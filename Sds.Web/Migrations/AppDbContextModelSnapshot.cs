@@ -436,6 +436,9 @@ namespace Sds.Web.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("OptikFormSettingId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("ProjectWeightPercent")
                         .HasColumnType("INTEGER");
 
@@ -452,6 +455,8 @@ namespace Sds.Web.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OptikFormSettingId");
 
                     b.HasIndex("CourseId", "ExamType", "Sequence")
                         .IsUnique();
@@ -737,6 +742,9 @@ namespace Sds.Web.Migrations
                     b.Property<bool>("BookletInFirstChar")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DoubleMarkChar")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -753,13 +761,27 @@ namespace Sds.Web.Migrations
                     b.Property<int>("NameStart")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("OptikTemplateId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("StudentNoLength")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("StudentNoStart")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
+
+                    b.HasIndex("OptikTemplateId", "Version")
+                        .IsUnique();
 
                     b.ToTable("OptikFormSettings");
                 });
@@ -803,6 +825,34 @@ namespace Sds.Web.Migrations
                     b.HasIndex("ExamId");
 
                     b.ToTable("OptikRecords");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.OptikTemplate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("OptikTemplates");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.OutcomeQuestion", b =>
@@ -1168,7 +1218,14 @@ namespace Sds.Web.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Sds.Web.Data.Entities.OptikFormSetting", "OptikFormSetting")
+                        .WithMany()
+                        .HasForeignKey("OptikFormSettingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Course");
+
+                    b.Navigation("OptikFormSetting");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
@@ -1235,6 +1292,16 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("GradingRule");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.OptikFormSetting", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.OptikTemplate", "OptikTemplate")
+                        .WithMany("Versions")
+                        .HasForeignKey("OptikTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("OptikTemplate");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.OptikRecord", b =>
@@ -1358,6 +1425,11 @@ namespace Sds.Web.Migrations
                     b.Navigation("Letters");
 
                     b.Navigation("PlanItems");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.OptikTemplate", b =>
+                {
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.User", b =>

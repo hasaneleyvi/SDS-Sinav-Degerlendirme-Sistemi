@@ -39,7 +39,13 @@ public enum AuditAction
     GradeChangeReverted,
     AssessmentPlanChanged,
     TermAnalysisExcelDownloaded,
-    BolognaImported
+    BolognaImported,
+    // Görev 25: optik şablonları (OptikSettingsChanged = şablonun yerinde düzenlenmesi)
+    OptikTemplateCreated,
+    OptikTemplateVersionCreated,
+    OptikTemplateDeactivated,
+    OptikTemplateActivated,
+    OptikTemplateDefaultChanged
 }
 
 /// <summary>

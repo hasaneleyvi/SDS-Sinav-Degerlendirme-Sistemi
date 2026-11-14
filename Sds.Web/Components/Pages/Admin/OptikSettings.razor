@@ -3,218 +3,279 @@
 @inject IOptikSettingsService Settings
 @inject ISnackbar Snackbar
 
-<PageTitle>Optik Form Ayarları - SDS</PageTitle>
+<PageTitle>Optik Şablonlar - SDS</PageTitle>
 
 <MudBreadcrumbs Items="_breadcrumbs" />
-<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Optik Form Ayarları</MudText>
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Optik Şablonlar</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-    Optik okuyucu dosyasındaki alanların sütun konumları. Sütun numaraları 1'den başlar.
+    Optik okuyucu dosyalarının düzenleri. Öğretim elemanı sınav girerken (Adım 1) şablonu seçer; varsayılan şablon önceden seçili gelir.
 </MudText>
 
-@if (_loading)
+@if (_rows is null)
 {
-    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
-}
-else if (_form is null)
-{
-    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+    }
 }
 else
 {
-    var errors = OptikSettingsService.Validate(_form);
-
     @if (!_canEdit)
     {
         <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">
-            Optik form ayarlarını sadece Dekanlık değiştirebilir; bu sayfayı sadece görüntüleyebilirsiniz. Önizleme yapabilirsiniz.
+            Optik şablonlarını sadece Dekanlık değiştirebilir; bu sayfayı sadece görüntüleyebilirsiniz. Önizleme yapabilirsiniz.
         </MudAlert>
     }
     <MudAlert Severity="Severity.Info" Class="mb-4">
-        Ayarlar sadece bundan sonra yüklenen optik dosyalarında kullanılır. Daha önce yüklenmiş sınavların verisi değişmez.
+        Şablonlar <b>sürümlenir</b>: tamamlanmış bir sınavda veya kapalı dönemde kullanılmış bir şablon düzenlenirse eski sürüm değişmez,
+        yeni sürüm (Sürüm 2, 3…) oluşur. Tamamlanmış sınavlar ve kapalı dönemler eski sürümde kalır; açık dönemdeki taslak sınavlar yeni sürüme geçer.
+        Şablonlar silinmez, pasif yapılır.
     </MudAlert>
 
     <MudPaper Elevation="1" Class="pa-4 mb-4">
-        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+            <MudText Typo="Typo.h6">Şablonlar (@_rows.Count)</MudText>
+            <MudSpacer />
+            @if (_canEdit)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           Disabled="_busy" OnClick="StartNew">Yeni Şablon</MudButton>
+            }
+        </MudStack>
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0" Style="overflow-x: auto;">
             <thead>
                 <tr>
-                    <th>Alan</th>
-                    <th>Başlangıç sütunu</th>
-                    <th>Uzunluk</th>
-                    <th>Bitiş sütunu</th>
-                    <th>Açıklama</th>
+                    <th>Ad</th>
+                    <th>Sürüm</th>
+                    <th>Durum</th>
+                    <th>Kullanan sınav</th>
+                    <th>Düzen</th>
+                    <th>İşlemler</th>
                 </tr>
             </thead>
             <tbody>
-                <tr>
-                    <td>Öğrenci No</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.StudentNoLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td>@End(_form.StudentNoStart, _form.StudentNoLength)</td>
-                    <td><MudText Typo="Typo.caption">Cevap anahtarı satırlarında boş bırakılır.</MudText></td>
-                </tr>
-                <tr>
-                    <td>Sınav Türü (F)</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.ExamTypeStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td>1</td>
-                    <td>@End(_form.ExamTypeStart, 1)</td>
-                    <td><MudText Typo="Typo.caption">Sabit F harfi.</MudText></td>
-                </tr>
-                <tr>
-                    <td>Ad Soyad</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.NameStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.NameLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td>@End(_form.NameStart, _form.NameLength)</td>
-                    <td></td>
-                </tr>
-                <tr>
-                    <td>Kitapçık</td>
-                    <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
-                    <td>@(_form.HasBooklet ? "1" : "—")</td>
-                    <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
-                    <td>
-                        <MudSwitch T="bool" @bind-Value="_form.HasBooklet" @bind-Value:after="RefreshPreview" Color="Color.Primary" Disabled="!_canEdit"
-                                   Label="@(_form.HasBooklet ? "Kitapçık harfi var (cevaplardan hemen önceki sütun)" : "Kitapçık harfi yok")" />
-                    </td>
-                </tr>
-                <tr>
-                    <td>Cevaplar</td>
-                    <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
-                    <td>@End(_form.AnswersStart, _form.QuestionCount)</td>
-                    <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı.</MudText></td>
-                </tr>
-            </tbody>
-        </MudSimpleTable>
-
-        @* Görev 25-A: boş ve çift işaret karakterleri (kural: OptikMarks) *@
-        <MudGrid Spacing="2" Class="mt-2">
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_form.BlankChars" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
-                              Label="Boş işaret karakterleri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="10"
-                              HelperText="Boşluk her zaman boş sayılır; buraya ek karakterleri yazın (varsayılan: -)." />
-            </MudItem>
-            <MudItem xs="12" sm="6">
-                <MudTextField T="string" @bind-Value="_form.DoubleMarkChar" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
-                              Label="Çift işaret karakteri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="1"
-                              HelperText="Optik okuyucunun birden fazla işaretlenen soruya yazdığı karakter (varsayılan: *). Çift ve A–E dışı karakter 0 puandır." />
-            </MudItem>
-        </MudGrid>
-
-        @if (errors.Count > 0)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">
-                @foreach (var error in errors)
+                @foreach (var row in _rows)
                 {
-                    <div>@error</div>
-                }
-            </MudAlert>
-        }
-
-        @if (_canEdit)
-        {
-            <div class="d-flex flex-wrap gap-2 mt-4">
-                <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save"
-                           Disabled="@(errors.Count > 0 || _busy)" OnClick="SaveAsync">
-                    @(_busy ? "Kaydediliyor..." : "Kaydet")
-                </MudButton>
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
-                           Disabled="_busy" OnClick="ResetToDefaults">Varsayılana Dön</MudButton>
-            </div>
-        }
-    </MudPaper>
-
-    <MudPaper Elevation="1" Class="pa-4">
-        <MudText Typo="Typo.h6" Class="mb-1">Önizleme</MudText>
-        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Kaydetmeden önce, yukarıdaki ayarlarla bir optik dosyasının ilk satırlarının nasıl okunduğunu görün.
-            Ayarları değiştirdikçe önizleme güncellenir.
-        </MudText>
-
-        <div class="d-flex flex-wrap gap-2 align-center mb-3">
-            <MudFileUpload T="IBrowserFile" Accept=".txt" FilesChanged="OnFileSelected">
-                <CustomContent Context="upload">
-                    <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.UploadFile">Optik Dosyası Seç</MudButton>
-                </CustomContent>
-            </MudFileUpload>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Description"
-                       OnClick="UseSample">Örnek Dosyayı Kullan</MudButton>
-            <MudText Typo="Typo.body2">@(_sourceName ?? "Dosya seçilmedi")</MudText>
-        </div>
-
-        @if (_preview is not null)
-        {
-            if (_preview.Status != OptikSettingsStatus.Ok)
-            {
-                <MudAlert Severity="Severity.Warning">
-                    @if (_preview.Errors.Count > 0)
-                    {
-                        @foreach (var error in _preview.Errors)
-                        {
-                            <div>@error</div>
-                        }
-                    }
-                    else
-                    {
-                        <div>Önizleme yapılamadı.</div>
-                    }
-                </MudAlert>
-            }
-            else
-            {
-                <MudText Typo="Typo.body2" Class="mb-2">
-                    @_preview.RecordCount öğrenci satırı + @_preview.KeyLineCount cevap anahtarı satırı okundu.
-                    İlk @_preview.Rows.Count satır gösteriliyor.
-                </MudText>
-                <MudSimpleTable Dense="true" Bordered="true" Style="overflow-x: auto;">
-                    <thead>
-                        <tr>
-                            <th>Satır</th>
-                            <th>Öğrenci No</th>
-                            <th>Ad Soyad</th>
-                            <th>Kitapçık</th>
-                            <th>Cevaplar</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in _preview.Rows)
-                        {
-                            <tr>
-                                <td>@row.LineNumber</td>
-                                <td>
-                                    @if (row.IsKeyLine)
+                    <tr style="@(row.IsActive ? null : "opacity: 0.6;")">
+                        <td>
+                            <b>@row.Name</b>
+                            @if (row.IsDefault)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-1">Varsayılan</MudChip>
+                            }
+                        </td>
+                        <td>Sürüm @row.Version@(row.VersionCount > 1 ? $" ({row.VersionCount} sürüm)" : "")</td>
+                        <td>
+                            <MudChip T="string" Size="Size.Small" Color="@(row.IsActive ? Color.Success : Color.Default)">@(row.IsActive ? "Aktif" : "Pasif")</MudChip>
+                        </td>
+                        <td>@row.ExamCount</td>
+                        <td><MudText Typo="Typo.caption">@LayoutSummary(row.Form)</MudText></td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                @if (_canEdit)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy"
+                                               OnClick="@(() => StartEdit(row))">Düzenle</MudButton>
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Disabled="_busy"
+                                               OnClick="@(() => StartCopy(row))">Kopyala</MudButton>
+                                    @if (row.IsActive)
                                     {
-                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary">Cevap anahtarı</MudChip>
+                                        @if (!row.IsDefault)
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Disabled="_busy"
+                                                       OnClick="@(() => SetDefaultAsync(row))">Varsayılan Yap</MudButton>
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="_busy"
+                                                       OnClick="@(() => SetActiveAsync(row, false))">Pasif Yap</MudButton>
+                                        }
                                     }
                                     else
                                     {
-                                        @row.StudentNo
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" Disabled="_busy"
+                                                   OnClick="@(() => SetActiveAsync(row, true))">Aktif Yap</MudButton>
                                     }
-                                </td>
-                                <td>@row.Name</td>
-                                <td>@row.Booklet</td>
-                                <td style="font-family: monospace; white-space: pre;">@row.Answers</td>
-                            </tr>
-                        }
-                    </tbody>
-                </MudSimpleTable>
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">Boş cevaplar · ile, çift işaretler * ile gösterilir.</MudText>
+                                }
+                                else
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                               OnClick="@(() => StartEdit(row))">Görüntüle</MudButton>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
 
-                @if (_preview.Warnings.Count > 0)
+    @if (_form is not null)
+    {
+        var errors = OptikSettingsService.Validate(_form);
+        var editing = _rows.FirstOrDefault(r => r.Id == _editingId);
+
+        <MudPaper Elevation="1" Class="pa-4 mb-4">
+            <MudText Typo="Typo.h6" Class="mb-1">@EditorTitle(editing)</MudText>
+            @if (editing is not null && _canEdit && editing.ExamCount > 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+                    Bu şablon @editing.ExamCount sınavda kullanıldı. Sürüm @editing.Version tamamlanmış bir sınavda veya kapalı dönemde
+                    kullanıldıysa okuma ayarları değişince <b>Sürüm @(editing.Version + 1)</b> oluşur; o sınavlar Sürüm @editing.Version'de kalır.
+                </MudAlert>
+            }
+
+            <MudTextField T="string" @bind-Value="_form.Name" Label="Şablon adı" ReadOnly="!_canEdit" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" MaxLength="OptikSettingsService.MaxNameLength" Class="mb-3" Style="max-width: 28rem;" />
+
+            <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                <thead>
+                    <tr>
+                        <th>Alan</th>
+                        <th>Başlangıç sütunu</th>
+                        <th>Uzunluk</th>
+                        <th>Bitiş sütunu</th>
+                        <th>Açıklama</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Öğrenci No</td>
+                        <td><MudNumericField T="int" @bind-Value="_form.StudentNoStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td><MudNumericField T="int" @bind-Value="_form.StudentNoLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td>@End(_form.StudentNoStart, _form.StudentNoLength)</td>
+                        <td><MudText Typo="Typo.caption">Cevap anahtarı satırlarında boş bırakılır.</MudText></td>
+                    </tr>
+                    <tr>
+                        <td>Sınav Türü (F)</td>
+                        <td><MudNumericField T="int" @bind-Value="_form.ExamTypeStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td>1</td>
+                        <td>@End(_form.ExamTypeStart, 1)</td>
+                        <td><MudText Typo="Typo.caption">Sabit F harfi.</MudText></td>
+                    </tr>
+                    <tr>
+                        <td>Ad Soyad</td>
+                        <td><MudNumericField T="int" @bind-Value="_form.NameStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td><MudNumericField T="int" @bind-Value="_form.NameLength" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td>@End(_form.NameStart, _form.NameLength)</td>
+                        <td></td>
+                    </tr>
+                    <tr>
+                        <td>Kitapçık</td>
+                        <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
+                        <td>@(_form.HasBooklet ? "1" : "—")</td>
+                        <td>@(_form.HasBooklet ? _form.BookletColumn.ToString() : "—")</td>
+                        <td>
+                            <MudSwitch T="bool" @bind-Value="_form.HasBooklet" @bind-Value:after="RefreshPreview" Color="Color.Primary" Disabled="!_canEdit"
+                                       Label="@(_form.HasBooklet ? "Kitapçık harfi var (cevaplardan hemen önceki sütun)" : "Kitapçık harfi yok")" />
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Cevaplar</td>
+                        <td><MudNumericField T="int" @bind-Value="_form.AnswersStart" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td><MudNumericField T="int" @bind-Value="_form.QuestionCount" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 120px;" /></td>
+                        <td>@End(_form.AnswersStart, _form.QuestionCount)</td>
+                        <td><MudText Typo="Typo.caption">Uzunluk = soru sayısı.</MudText></td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+
+            @* Görev 25-A: boş ve çift işaret karakterleri (kural: OptikMarks) *@
+            <MudGrid Spacing="2" Class="mt-2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_form.BlankChars" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
+                                  Label="Boş işaret karakterleri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="10"
+                                  HelperText="Boşluk her zaman boş sayılır; buraya ek karakterleri yazın (varsayılan: -)." />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_form.DoubleMarkChar" @bind-Value:after="RefreshPreview" Immediate="true" ReadOnly="!_canEdit"
+                                  Label="Çift işaret karakteri" Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="1"
+                                  HelperText="Optik okuyucunun birden fazla işaretlenen soruya yazdığı karakter (varsayılan: *). Çift ve A–E dışı karakter 0 puandır." />
+                </MudItem>
+            </MudGrid>
+
+            @if (errors.Count > 0)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">
+                    @foreach (var error in errors)
+                    {
+                        <div>@error</div>
+                    }
+                </MudAlert>
+            }
+            @if (_saveErrors.Count > 0)
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-3">
+                    @foreach (var error in _saveErrors)
+                    {
+                        <div>@error</div>
+                    }
+                </MudAlert>
+            }
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                @if (_canEdit)
                 {
-                    <MudAlert Severity="Severity.Warning" Class="mt-3">
-                        <MudText Typo="Typo.subtitle2">Uyarılar (@_preview.Warnings.Count)</MudText>
-                        <ul class="my-1 pl-4">
-                            @foreach (var warning in _preview.Warnings.Take(10))
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.Save"
+                               Disabled="@(errors.Count > 0 || _busy || string.IsNullOrWhiteSpace(_form.Name))" OnClick="SaveAsync">
+                        @(_busy ? "Kaydediliyor..." : "Kaydet")
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
+                               Disabled="_busy" OnClick="ResetToDefaults">Standart Düzene Dön</MudButton>
+                }
+                <MudButton Variant="Variant.Text" Disabled="_busy" OnClick="CloseEditor">@(_canEdit ? "Vazgeç" : "Kapat")</MudButton>
+            </div>
+        </MudPaper>
+
+        <MudPaper Elevation="1" Class="pa-4">
+            <MudText Typo="Typo.h6" Class="mb-1">Önizleme</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                Kaydetmeden önce, yukarıdaki ayarlarla bir optik dosyasının ilk satırlarının nasıl okunduğunu görün.
+                Ayarları değiştirdikçe önizleme güncellenir.
+            </MudText>
+
+            <div class="d-flex flex-wrap gap-2 align-center mb-3">
+                <MudFileUpload T="IBrowserFile" Accept=".txt" FilesChanged="OnFileSelected">
+                    <CustomContent Context="upload">
+                        <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.UploadFile">Optik Dosyası Seç</MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+                <MudMenu Label="Örnek Dosyayı Kullan" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Description">
+                    @foreach (var sample in OptikSettingsService.SampleFileNames)
+                    {
+                        <MudMenuItem OnClick="@(() => UseSample(sample))">@sample</MudMenuItem>
+                    }
+                </MudMenu>
+                <MudText Typo="Typo.body2">@(_sourceName ?? "Dosya seçilmedi")</MudText>
+            </div>
+
+            @if (_preview is not null)
+            {
+                if (_preview.Status != OptikSettingsStatus.Ok)
+                {
+                    <MudAlert Severity="Severity.Warning">
+                        @if (_preview.Errors.Count > 0)
+                        {
+                            @foreach (var error in _preview.Errors)
                             {
-                                <li>@warning</li>
+                                <div>@error</div>
                             }
-                        </ul>
+                        }
+                        else
+                        {
+                            <div>Önizleme yapılamadı.</div>
+                        }
                     </MudAlert>
                 }
+                else
+                {
+                    <OptikPreviewTable Preview="_preview" />
+                }
             }
-        }
-    </MudPaper>
+        </MudPaper>
+    }
 }
 
 @code {
@@ -224,34 +285,94 @@ else
     private readonly List<BreadcrumbItem> _breadcrumbs =
     [
         new("Yönetim", "/yonetim"),
-        new("Optik Form Ayarları", null, disabled: true)
+        new("Optik Şablonlar", null, disabled: true)
     ];
 
     private UserRole _role;
     private int _userId;
-    // Kaydetme sadece Dekanlık (sunucuda da kontrol edilir); bölüm başkanı görüntüler ve önizler
+    // Değiştirme sadece Dekanlık (sunucuda da kontrol edilir); bölüm başkanı görüntüler ve önizler
     private bool _canEdit;
-    private OptikSettingsForm? _form;
+    private List<OptikTemplateRow>? _rows;
     private bool _loading = true;
     private bool _busy;
 
+    // Düzenleyici: _form null ise kapalı; _editingId null ise yeni şablon (Yeni / Kopyala)
+    private OptikSettingsForm? _form;
+    private int? _editingId;
+    private string? _copiedFrom;
+    private List<string> _saveErrors = [];
+
     // Önizleme kaynağı: seçilen dosya ya da örnek dosya
     private byte[]? _fileBytes;
-    private bool _useSample;
+    private string? _sampleName;
     private string? _sourceName;
     private OptikPreviewResult? _preview;
 
     protected override async Task OnInitializedAsync()
     {
-        _role = (await AuthState).User.GetRole();
-        _userId = (await AuthState).User.GetUserId();
+        var user = (await AuthState).User;
+        _role = user.GetRole();
+        _userId = user.GetUserId();
         _canEdit = OptikSettingsService.CanManage(_role);
-        _form = await Settings.GetAsync(_role);
+        await LoadAsync();
         _loading = false;
     }
 
+    private async Task LoadAsync() => _rows = await Settings.ListAsync(_role);
+
     private static string End(int start, int length) =>
         start >= 1 && length >= 1 ? (start + length - 1).ToString() : "—";
+
+    private static string Range(int start, int length) => length <= 1 ? $"{start}" : $"{start}–{start + length - 1}";
+
+    private static string LayoutSummary(OptikSettingsForm f) =>
+        $"Öğrenci No {Range(f.StudentNoStart, f.StudentNoLength)} · F {f.ExamTypeStart} · Ad {Range(f.NameStart, f.NameLength)} · " +
+        (f.HasBooklet ? $"Kitapçık {f.BookletColumn} · " : "Kitapçık yok · ") +
+        $"Cevaplar {Range(f.AnswersStart, f.QuestionCount)} ({f.QuestionCount} soru) · " +
+        $"Boş: {OptikMarks.DescribeBlankChars(" " + f.BlankChars)} · Çift: '{f.DoubleMarkChar}'";
+
+    private string EditorTitle(OptikTemplateRow? editing) =>
+        editing is null
+            ? (_copiedFrom is null ? "Yeni Şablon" : $"Yeni Şablon ({_copiedFrom} kopyası)")
+            : $"{(_canEdit ? "Düzenle" : "Görüntüle")}: {editing.Label}";
+
+    private void OpenEditor(OptikSettingsForm form, int? editingId, string? copiedFrom)
+    {
+        _form = form;
+        _editingId = editingId;
+        _copiedFrom = copiedFrom;
+        _saveErrors = [];
+        // Dosya seçilmediyse önizleme örnek dosyayla başlar ("Örnek Dosyayı Kullan" menüsünden değiştirilebilir)
+        if (_fileBytes is null)
+            _sampleName ??= OptikSettingsService.SampleFileName;
+        RefreshPreview();
+    }
+
+    // Yeni: Standart Form düzeniyle başlar, ad boş
+    private void StartNew()
+    {
+        var form = Settings.GetDefaults();
+        form.Name = string.Empty;
+        OpenEditor(form, null, null);
+    }
+
+    private void StartEdit(OptikTemplateRow row) => OpenEditor(row.Form.Copy(), row.Id, null);
+
+    // Kopyala: aynı ayarlarla yeni şablon (ad "… (kopya)")
+    private void StartCopy(OptikTemplateRow row)
+    {
+        var form = row.Form.Copy();
+        form.Name = $"{row.Name} (kopya)";
+        OpenEditor(form, null, row.Name);
+    }
+
+    private void CloseEditor()
+    {
+        _form = null;
+        _editingId = null;
+        _copiedFrom = null;
+        _saveErrors = [];
+    }
 
     private async Task OnFileSelected(IBrowserFile? file)
     {
@@ -263,7 +384,7 @@ else
             using var memory = new MemoryStream();
             await stream.CopyToAsync(memory);
             _fileBytes = memory.ToArray();
-            _useSample = false;
+            _sampleName = null;
             _sourceName = file.Name;
             RefreshPreview();
         }
@@ -273,11 +394,11 @@ else
         }
     }
 
-    private void UseSample()
+    private void UseSample(string sample)
     {
         _fileBytes = null;
-        _useSample = true;
-        _sourceName = OptikSettingsService.SampleFileName + " (örnek)";
+        _sampleName = sample;
+        _sourceName = sample + " (örnek)";
         RefreshPreview();
     }
 
@@ -285,10 +406,13 @@ else
     {
         if (_form is null)
             return;
-        if (_useSample)
-            _preview = Settings.PreviewSample(_form, _role);
-        else if (_fileBytes is not null)
+        if (_fileBytes is not null)
             _preview = Settings.Preview(new MemoryStream(_fileBytes), _form, _role);
+        else if (_sampleName is not null)
+        {
+            _sourceName ??= _sampleName + " (örnek)";
+            _preview = Settings.PreviewSample(_form, _role, _sampleName);
+        }
     }
 
     private async Task SaveAsync()
@@ -297,21 +421,73 @@ else
             return;
 
         _busy = true;
-        var result = await Settings.SaveAsync(_form, _role, _userId);
+        var result = _editingId is int id
+            ? await Settings.UpdateAsync(id, _form, _role, _userId)
+            : await Settings.CreateAsync(_form, _role, _userId, _copiedFrom);
         _busy = false;
 
+        if (result.Status == OptikSettingsStatus.Forbidden)
+        {
+            Snackbar.Add("Bu işlem için yetkiniz yok.", Severity.Error);
+            return;
+        }
+        if (!result.Ok)
+        {
+            _saveErrors = result.Errors;
+            return;
+        }
+
+        var message = _editingId is null
+            ? "Şablon oluşturuldu."
+            : result.Change switch
+            {
+                OptikTemplateChange.NewVersion =>
+                    $"Sürüm {result.Version} oluşturuldu. Tamamlanmış sınavlar ve kapalı dönemler Sürüm {result.Version - 1}'de kaldı; " +
+                    $"{result.MovedDraftCount} taslak sınav yeni sürüme geçti.",
+                OptikTemplateChange.Edited => $"Şablon kaydedildi (Sürüm {result.Version}).",
+                _ => "Kaydedildi; okuma ayarları değişmedi."
+            };
+        Snackbar.Add(message, Severity.Success);
+        CloseEditor();
+        await LoadAsync();
+    }
+
+    private async Task SetActiveAsync(OptikTemplateRow row, bool active)
+    {
+        _busy = true;
+        var result = await Settings.SetActiveAsync(row.Id, active, _role, _userId);
+        _busy = false;
+        Report(result, active ? $"{row.Name} aktif yapıldı." : $"{row.Name} pasif yapıldı; kullanan sınavlar etkilenmez.");
+        await LoadAsync();
+    }
+
+    private async Task SetDefaultAsync(OptikTemplateRow row)
+    {
+        _busy = true;
+        var result = await Settings.SetDefaultAsync(row.Id, _role, _userId);
+        _busy = false;
+        Report(result, $"{row.Name} varsayılan şablon yapıldı.");
+        await LoadAsync();
+    }
+
+    private void Report(OptikSettingsResult result, string success)
+    {
         if (result.Ok)
-            Snackbar.Add("Optik form ayarları kaydedildi.", Severity.Success);
+            Snackbar.Add(success, Severity.Success);
         else if (result.Status == OptikSettingsStatus.Forbidden)
             Snackbar.Add("Bu işlem için yetkiniz yok.", Severity.Error);
         else
-            Snackbar.Add("Ayarlar kaydedilemedi: " + string.Join(" ", result.Errors), Severity.Error);
+            Snackbar.Add(string.Join(" ", result.Errors), Severity.Error);
     }
 
     private void ResetToDefaults()
     {
+        if (_form is null)
+            return;
+        var name = _form.Name;
         _form = Settings.GetDefaults();
+        _form.Name = name;
         RefreshPreview();
-        Snackbar.Add("Varsayılan değerler yüklendi. Kalıcı olması için Kaydet'e basın.", Severity.Info);
+        Snackbar.Add("Standart Form düzeni yüklendi. Kalıcı olması için Kaydet'e basın.", Severity.Info);
     }
 }

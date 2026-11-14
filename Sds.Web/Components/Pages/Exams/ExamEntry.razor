@@ -34,7 +34,7 @@ else if (_result.Course!.IsReadOnly || !_result.Course.IsOwnCourse)
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@closedCourse.Code · @closedCourse.TermName</MudText>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@closedCourse.Name</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-        @closedExam.Name · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)
+        @closedExam.Name · @ExamLabels.FormatName(closedExam.Format) · @ExamLabels.StatusName(closedExam.Status)@(closedExam.OptikTemplateLabel is { } closedTemplate ? $" · Optik şablon: {closedTemplate}" : "")
     </MudText>
     <MudAlert Severity="Severity.Info" Class="mb-4" Icon="@Icons.Material.Outlined.Lock">@(closedCourse.IsReadOnly ? TermClosedText.Message : ViewOnlyText.Message)</MudAlert>
     @if (closedExam.Status == ExamStatus.Tamamlandi)
@@ -65,7 +65,7 @@ else
     <MudText Typo="Typo.overline" Class="mud-text-secondary">@course.Code · @course.TermName</MudText>
     <MudText Typo="Typo.h4" Class="sds-page-title mb-1">@course.Name</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-        @exam.Name · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)
+        @exam.Name · @ExamLabels.FormatName(exam.Format) · @ExamLabels.StatusName(exam.Status)@(exam.OptikTemplateLabel is { } examTemplate ? $" · Optik şablon: {examTemplate}" : "")
     </MudText>
 
     @if (EditMode)

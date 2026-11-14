@@ -68,7 +68,9 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
 
     public async Task<ExamAccessResult> GetExamForUserAsync(int examId, int userId, UserRole role)
     {
-        var exam = await db.Exams.AsNoTracking().FirstOrDefaultAsync(e => e.Id == examId);
+        var exam = await db.Exams.AsNoTracking()
+            .Include(e => e.OptikFormSetting).ThenInclude(s => s!.OptikTemplate)
+            .FirstOrDefaultAsync(e => e.Id == examId);
         if (exam is null)
             return new ExamAccessResult(CourseAccessStatus.NotFound, null, null);
 
@@ -147,5 +149,9 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
     /// <summary>Tamamlanmış sınav düzenleme modundadır: dosyalar ve soru yapısı kilitlidir.</summary>
     public const string LockedMessage = "Sınav tamamlandı; dosyalar ve soru yapısı değiştirilemez. Dosyaları değiştirmek için sınavı silip yeniden girin.";
 
-    private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep) { Sequence = e.Sequence };
+    private static ExamInfo ToInfo(Exam e) => new(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep)
+    {
+        Sequence = e.Sequence,
+        OptikTemplateLabel = e.OptikFormSetting is { } s ? OptikTemplateStore.Label(s.OptikTemplate?.Name, s.Version) : null
+    };
 }

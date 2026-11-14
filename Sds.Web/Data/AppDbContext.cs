@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ClassListEntry> ClassListEntries => Set<ClassListEntry>();
     public DbSet<AnswerKeyItem> AnswerKeyItems => Set<AnswerKeyItem>();
     public DbSet<OptikFormSetting> OptikFormSettings => Set<OptikFormSetting>();
+    public DbSet<OptikTemplate> OptikTemplates => Set<OptikTemplate>();
     public DbSet<StudentMatch> StudentMatches => Set<StudentMatch>();
     public DbSet<ExamScore> ExamScores => Set<ExamScore>();
     public DbSet<ScoreAdjustment> ScoreAdjustments => Set<ScoreAdjustment>();
@@ -108,6 +109,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.OptikFileName).HasMaxLength(260);
             e.Property(x => x.ClassListFileNames).HasMaxLength(2000);
+            // Sınavın kullandığı optik şablon sürümü (sürümler silinmez)
+            e.HasOne(x => x.OptikFormSetting).WithMany().HasForeignKey(x => x.OptikFormSettingId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Course)
                 .WithMany()
                 .HasForeignKey(x => x.CourseId)
@@ -119,6 +122,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.BlankChars).HasMaxLength(20).HasDefaultValue(" -");
             e.Property(x => x.DoubleMarkChar).HasMaxLength(1).HasDefaultValue("*");
+            // Görev 25-C: şablon sürümleri silinmez (Restrict)
+            e.Property(x => x.Version).HasDefaultValue(1);
+            e.Ignore(x => x.IsCurrent);
+            e.HasIndex(x => new { x.OptikTemplateId, x.Version }).IsUnique();
+            e.HasOne(x => x.OptikTemplate).WithMany(t => t.Versions).HasForeignKey(x => x.OptikTemplateId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Görev 25-B: optik şablonları (silinmez, pasif yapılır)
+        modelBuilder.Entity<OptikTemplate>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => x.Name).IsUnique();
         });
 
         // Sınav silinirse ona bağlı dosya ve anahtar kayıtları da silinir
