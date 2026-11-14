@@ -204,6 +204,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<OutcomeQuestion>(e =>
         {
             e.HasIndex(x => new { x.ExamId, x.LearningOutcomeId, x.QuestionNo }).IsUnique();
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutcomeLinkRole.Birincil);
+            e.Property(x => x.WeightPercent).HasDefaultValue(100);
+            e.Property(x => x.Rationale).HasMaxLength(500);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutcomeLinkSource.OgretimElemani);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.LearningOutcome).WithMany().HasForeignKey(x => x.LearningOutcomeId).OnDelete(DeleteBehavior.Cascade);
         });

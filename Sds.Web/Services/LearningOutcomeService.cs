@@ -461,10 +461,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return new OutcomeMatrixState { Status = ExamFileService.MapStatus(access.Status) };
 
         var map = await GetBookletMapAsync(examId, userId, role);
-        var links = await db.OutcomeQuestions.AsNoTracking()
-            .Where(q => q.ExamId == examId)
-            .Select(q => new { q.LearningOutcomeId, q.QuestionNo })
-            .ToListAsync();
+        var links = await LoadLinksAsync(db, examId);
 
         var (questionCount, openFrom) = await MatrixQuestionsAsync(examId, map.QuestionCount);
         return new OutcomeMatrixState
@@ -473,12 +470,45 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             QuestionCount = questionCount,
             OpenFrom = openFrom,
             Outcomes = await OutcomesForExamAsync(access.Exam!.CourseId, examId),
-            Links = links.Select(l => (l.LearningOutcomeId, l.QuestionNo)).ToHashSet(),
+            Links = links.Select(l => (l.OutcomeId, l.QuestionNo)).ToHashSet(),
+            Details = links.ToDictionary(l => (l.OutcomeId, l.QuestionNo)),
             BookletMapMissing = map.Required && !map.Saved
         };
     }
 
+    /// <summary>Sınavın kayıtlı ilişkileri (rol, ağırlık, gerekçe, kaynak ile).</summary>
+    internal static Task<List<OutcomeLink>> LoadLinksAsync(AppDbContext db, int examId) =>
+        db.OutcomeQuestions.AsNoTracking()
+            .Where(q => q.ExamId == examId)
+            .OrderBy(q => q.QuestionNo).ThenBy(q => q.Id)
+            .Select(q => new OutcomeLink(q.LearningOutcomeId, q.QuestionNo, q.Role, q.WeightPercent, q.Rationale, q.Source))
+            .ToListAsync();
+
+    /// <summary>
+    /// Sadece işaretler (rol/ağırlık verilmeden; eski çağrılar ve demo verisi): ilişki kümesi değişmeyen soruda kayıtlı rol, ağırlık,
+    /// gerekçe ve kaynak korunur; değişen soruda varsayılan dağılım (<see cref="OutcomeWeights.Rebalance"/>) uygulanır.
+    /// </summary>
     public async Task<OutcomeOperationResult> SaveMatrixAsync(int examId, IEnumerable<(int OutcomeId, int QuestionNo)> links, int userId, UserRole role)
+    {
+        var existing = (await LoadLinksAsync(db, examId)).ToDictionary(l => (l.OutcomeId, l.QuestionNo));
+        var full = new List<OutcomeLink>();
+        foreach (var group in links.Distinct().GroupBy(l => l.QuestionNo))
+        {
+            var pairs = group.OrderBy(l => l.OutcomeId).ToList();
+            var kept = pairs.Select(p => existing.GetValueOrDefault(p) ?? new OutcomeLink(p.OutcomeId, p.QuestionNo, OutcomeLinkRole.Ikincil)).ToList();
+            var unchanged = existing.Keys.Count(k => k.QuestionNo == group.Key) == pairs.Count && pairs.All(existing.ContainsKey);
+            full.AddRange(unchanged ? kept : OutcomeWeights.Rebalance(
+                kept.OrderBy(l => l.Role).ToList()).Select(l => l with { Source = OutcomeLinkSource.OgretimElemani }));
+        }
+        return await SaveLinksAsync(examId, full, userId, role);
+    }
+
+    /// <summary>
+    /// Sınavın tüm ilişkilerini verilenlerle değiştirir (rol, ağırlık, gerekçe ile). Kurallar <see cref="OutcomeWeights"/>: soru başına
+    /// ağırlık toplamı 100, en fazla bir birincil, tek çıktı → Birincil %100. Kaynak sunucuda belirlenir: kayıtlı bir yapay zekâ
+    /// ilişkisi rolü/ağırlığı/gerekçesi aynen gelirse "Yapay zekâ" kalır, diğer her şey "Öğretim elemanı" olur.
+    /// </summary>
+    public async Task<OutcomeOperationResult> SaveLinksAsync(int examId, IReadOnlyList<OutcomeLink> links, int userId, UserRole role)
     {
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
@@ -490,23 +520,46 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
         // Seçilebilenler: güncel çıktılar + bu sınavın zaten bağlı olduğu eski sürümler (başka eski sürüm bağlanamaz)
         var courseOutcomes = (await OutcomesForExamAsync(access.Exam!.CourseId, examId)).Select(o => o.Id).ToHashSet();
-        var list = links.Distinct().ToList();
+        var list = OutcomeWeights.Normalize(links);
         if (list.Any(l => !courseOutcomes.Contains(l.OutcomeId)))
             return Fail(ExamFileStatus.Invalid, "Bu derse ait olmayan öğrenme çıktısı seçildi.");
-        var (questionCount, _) = await MatrixQuestionsAsync(examId, map.QuestionCount);
+        var (questionCount, openFrom) = await MatrixQuestionsAsync(examId, map.QuestionCount);
         if (list.Any(l => l.QuestionNo < 1 || l.QuestionNo > questionCount))
             return Fail(ExamFileStatus.Invalid, "Geçersiz soru numarası.");
+        var errors = OutcomeWeights.Validate(list, q => ExamLabels.QuestionLabel(q, openFrom is > 1 ? openFrom : null));
+        if (errors.Count > 0)
+            return Fail(ExamFileStatus.Invalid, [.. errors]);
 
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await db.OutcomeQuestions.Where(q => q.ExamId == examId).ExecuteDeleteAsync();
-        db.OutcomeQuestions.AddRange(list.Select(l => new OutcomeQuestion
+        var existing = (await LoadLinksAsync(db, examId)).ToDictionary(l => (l.OutcomeId, l.QuestionNo));
+        list = list.Select(l => l with
         {
-            ExamId = examId, LearningOutcomeId = l.OutcomeId, QuestionNo = l.QuestionNo
-        }));
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
+            Source = existing.TryGetValue((l.OutcomeId, l.QuestionNo), out var old) && old.Source == OutcomeLinkSource.YapayZeka
+                     && old.Role == l.Role && old.WeightPercent == l.WeightPercent && old.Rationale == l.Rationale
+                ? OutcomeLinkSource.YapayZeka
+                : OutcomeLinkSource.OgretimElemani
+        }).ToList();
+
+        await ReplaceLinksAsync(examId, list, questions: null);
         await LogEditAsync(examId, access.Exam!.Status, userId, "öğrenme çıktısı ↔ soru ilişkileri kaydedildi");
         return Success();
+    }
+
+    /// <summary>İlişkileri yazar. questions null: sınavın tüm ilişkileri; dolu: sadece bu soruların ilişkileri değiştirilir.</summary>
+    internal async Task ReplaceLinksAsync(int examId, IReadOnlyCollection<OutcomeLink> links, IReadOnlyCollection<int>? questions)
+    {
+        await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
+        var old = db.OutcomeQuestions.Where(q => q.ExamId == examId);
+        if (questions is not null)
+            old = old.Where(q => questions.Contains(q.QuestionNo));
+        await old.ExecuteDeleteAsync();
+        db.OutcomeQuestions.AddRange(links.Select(l => new OutcomeQuestion
+        {
+            ExamId = examId, LearningOutcomeId = l.OutcomeId, QuestionNo = l.QuestionNo,
+            Role = l.Role, WeightPercent = l.WeightPercent, Rationale = l.Rationale, Source = l.Source
+        }));
+        await db.SaveChangesAsync();
+        if (tx is not null)
+            await tx.CommitAsync();
     }
 
     // Matristeki sorular: karmada ÇS 1..N + açık uçlu N+1..N+M (openFrom = N+1); diğerlerinde sınavın soru sayısı

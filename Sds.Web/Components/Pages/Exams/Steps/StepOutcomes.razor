@@ -229,10 +229,19 @@ else
                             @for (var q = 1; q <= _matrix.QuestionCount; q++)
                             {
                                 var question = q;
+                                var link = _draft!.Get(outcome.Id, question);
                                 <td style="text-align: center; padding: 0;">
                                     <MudCheckBox T="bool" Size="Size.Small" Disabled="_busy"
-                                                 Value="@_draft!.Contains(outcome.Id, question)"
+                                                 Value="@(link is not null)"
                                                  ValueChanged="@(v => ToggleLink(outcome.Id, question, v))" />
+                                    @if (link is not null && _draft.LinksOf(question).Count > 1)
+                                    {
+                                        @* Birden fazla çıktılı soru: rol + ağırlık (B70 / İ30) *@
+                                        <div style="font-size: 0.65rem; line-height: 1; margin-top: -6px; padding-bottom: 2px;"
+                                             title="@($"{OutcomeWeights.RoleName(link.Role)} %{link.WeightPercent}")">
+                                            @(OutcomeWeights.RoleShort(link.Role))@link.WeightPercent
+                                        </div>
+                                    }
                                 </td>
                             }
                         </tr>
@@ -240,8 +249,121 @@ else
                 </tbody>
             </MudSimpleTable>
         </MudPaper>
+
+        @* Görev 27: rol, ağırlık (puan dağılımı), gerekçe ve kaynak *@
+        <MudExpansionPanels Elevation="0" Class="mb-2" Outlined="true">
+            <MudExpansionPanel Expanded="@(MultiQuestions.Count > 0)">
+                <TitleContent>
+                    <MudText Typo="Typo.subtitle2">
+                        Rol, ağırlık ve gerekçe
+                        <span class="mud-text-secondary">(@MultiQuestions.Count soru birden fazla çıktıda)</span>
+                    </MudText>
+                </TitleContent>
+                <ChildContent>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+                        Bir sorunun puanı çıktılarına ağırlıkla bölünür; ağırlıkların toplamı %100 olmalı (çift sayım yok).
+                        Varsayılan: Birincil %@OutcomeWeights.DefaultPrimary, İkincil %@OutcomeWeights.DefaultSecondaryTotal; tek çıktı Birincil %100.
+                        Her soruda en fazla bir birincil çıktı.
+                    </MudText>
+                    <MudSwitch T="bool" @bind-Value="_showAllLinks" Color="Color.Primary" Size="Size.Small"
+                               Label="Tek çıktılı soruları da göster" Class="mb-1" />
+                    @if (DetailQuestions.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">Birden fazla çıktıyla ilişkilendirilmiş soru yok.</MudText>
+                    }
+                    else
+                    {
+                        <div style="overflow-x: auto;">
+                            <MudSimpleTable Dense="true" Bordered="true" Elevation="0" Style="min-width: 48rem;">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 4rem;">Soru</th><th style="width: 6rem;">Çıktı</th><th style="width: 9rem;">Rol</th>
+                                        <th style="width: 7rem;">Ağırlık (%)</th><th>Gerekçe</th><th style="width: 9rem;">Kaynak</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var question in DetailQuestions)
+                                    {
+                                        var q = question;
+                                        var links = _draft!.LinksOf(q);
+                                        var sum = links.Sum(l => l.WeightPercent);
+                                        @for (var i = 0; i < links.Count; i++)
+                                        {
+                                            var l = links[i];
+                                            <tr @key="@($"{q}-{l.OutcomeId}")">
+                                                @if (i == 0)
+                                                {
+                                                    <td rowspan="@links.Count" style="vertical-align: top;">
+                                                        <b>@QuestionLabel(q)</b>
+                                                        @if (links.Count > 1)
+                                                        {
+                                                            <div style="font-size: 0.7rem;" class="@(sum == OutcomeWeights.Total ? "mud-text-secondary" : "mud-error-text")">
+                                                                Toplam %@sum
+                                                            </div>
+                                                            <MudLink Typo="Typo.caption" OnClick="() => _draft.ApplyDefaults(q)" Disabled="_busy">Varsayılan</MudLink>
+                                                        }
+                                                    </td>
+                                                }
+                                                <td><MudTooltip Text="@OutcomeText(l.OutcomeId)"><b>@OutcomeLabel(l.OutcomeId)</b></MudTooltip></td>
+                                                <td>
+                                                    @if (links.Count > 1)
+                                                    {
+                                                        <MudSelect T="OutcomeLinkRole" Value="l.Role" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined"
+                                                                   Disabled="_busy" ValueChanged="@(v => _draft.SetRole(l.OutcomeId, q, v))">
+                                                            <MudSelectItem T="OutcomeLinkRole" Value="OutcomeLinkRole.Birincil">Birincil</MudSelectItem>
+                                                            <MudSelectItem T="OutcomeLinkRole" Value="OutcomeLinkRole.Ikincil">İkincil</MudSelectItem>
+                                                        </MudSelect>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>Birincil</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    @if (links.Count > 1)
+                                                    {
+                                                        <MudNumericField T="int" Value="l.WeightPercent" Min="1" Max="100" Margin="Margin.Dense"
+                                                                         Variant="Variant.Outlined" Disabled="_busy" Immediate="true"
+                                                                         ValueChanged="@(v => _draft.SetWeight(l.OutcomeId, q, v))" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>100</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <MudTextField T="string" Value="l.Rationale" Margin="Margin.Dense" Variant="Variant.Outlined"
+                                                                  MaxLength="OutcomeWeights.MaxRationaleLength" Disabled="_busy" Placeholder="(isteğe bağlı)"
+                                                                  ValueChanged="@(v => _draft.SetRationale(l.OutcomeId, q, v))" />
+                                                </td>
+                                                <td>
+                                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ml-0"
+                                                             Color="@(l.Source == OutcomeLinkSource.YapayZeka ? Color.Info : Color.Default)">
+                                                        @OutcomeWeights.SourceName(l.Source)
+                                                    </MudChip>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        </div>
+                    }
+                </ChildContent>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+
+        @if (DraftErrors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">
+                @foreach (var error in DraftErrors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-6">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="SaveMatrixAsync">İlişkileri Kaydet</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(_busy || DraftErrors.Count > 0)" OnClick="SaveMatrixAsync">İlişkileri Kaydet</MudButton>
             @if (_draft!.Dirty)
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaydedilmemiş değişiklikler var</MudText>
@@ -252,7 +374,7 @@ else
     <MudDivider Class="mb-4" />
     <div class="d-flex justify-end">
         <MudButton Variant="Variant.Filled" Color="Color.Success" StartIcon="@Icons.Material.Filled.TaskAlt"
-                   Disabled="@(_busy || MatrixBlocked)" OnClick="CompleteAsync">Kaydet ve Tamamla</MudButton>
+                   Disabled="@(_busy || MatrixBlocked || (_draft is not null && DraftErrors.Count > 0))" OnClick="CompleteAsync">Kaydet ve Tamamla</MudButton>
     </div>
 }
 
@@ -296,6 +418,16 @@ else
 
     private List<int> UnlinkedQuestions =>
         Enumerable.Range(1, _matrix!.QuestionCount).Where(q => !_draft!.Links.Any(l => l.QuestionNo == q)).ToList();
+
+    // Görev 27: rol/ağırlık tablosu
+    private bool _showAllLinks;
+    private List<int> MultiQuestions =>
+        _draft!.Links.GroupBy(l => l.QuestionNo).Where(g => g.Count() > 1).Select(g => g.Key).Order().ToList();
+    private List<int> DetailQuestions =>
+        _showAllLinks ? _draft!.Links.Select(l => l.QuestionNo).Distinct().Order().ToList() : MultiQuestions;
+    private List<string> DraftErrors => _draft!.Errors(QuestionLabel);
+    private string OutcomeLabel(int id) => _matrix!.Outcomes.FirstOrDefault(o => o.Id == id)?.Label ?? "?";
+    private string OutcomeText(int id) => _matrix!.Outcomes.FirstOrDefault(o => o.Id == id)?.Text ?? string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -441,7 +573,7 @@ else
     private async Task<bool> SaveLinksAsync()
     {
         _busy = true;
-        var result = await Outcomes.SaveMatrixAsync(ExamId, _draft!.Links.ToList(), _userId, _role);
+        var result = await Outcomes.SaveLinksAsync(ExamId, _draft!.Details.ToList(), _userId, _role);
         _busy = false;
         if (!ShowErrors(result))
             return false;
@@ -451,8 +583,11 @@ else
 
     private async Task SaveMatrixAsync()
     {
-        if (await SaveLinksAsync())
-            Snackbar.Add("İlişkiler kaydedildi.", Severity.Success);
+        if (!await SaveLinksAsync())
+            return;
+        Snackbar.Add("İlişkiler kaydedildi.", Severity.Success);
+        // Kaynak (Yapay zekâ / Öğretim elemanı) sunucuda belirlenir: kayıtlı durumu yeniden oku
+        await LoadMatrixAsync(keepLocalLinks: false);
     }
 
     // ----- Bitiş -----

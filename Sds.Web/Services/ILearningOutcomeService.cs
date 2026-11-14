@@ -63,6 +63,8 @@ public class OutcomeMatrixState
     public int? OpenFrom { get; init; }
     public List<OutcomeItem> Outcomes { get; init; } = [];
     public HashSet<(int OutcomeId, int QuestionNo)> Links { get; init; } = [];
+    /// <summary>Kayıtlı ilişkilerin rol, ağırlık, gerekçe ve kaynağı (Görev 27). Links'teki her çift için bir kayıt.</summary>
+    public Dictionary<(int OutcomeId, int QuestionNo), OutcomeLink> Details { get; init; } = [];
     /// <summary>Kitapçık eşleştirmesi gerekli ama kaydedilmemişse matris kullanılamaz.</summary>
     public bool BookletMapMissing { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
@@ -107,6 +109,9 @@ public interface ILearningOutcomeService
 
     /// <summary>Sınavın tüm ilişkilerini verilenlerle değiştirir (soru no = A kitapçığı).</summary>
     Task<OutcomeOperationResult> SaveMatrixAsync(int examId, IEnumerable<(int OutcomeId, int QuestionNo)> links, int userId, UserRole role);
+
+    /// <summary>Görev 27: ilişkileri rol, ağırlık ve gerekçeyle kaydeder (soru başına toplam %100, en fazla bir birincil).</summary>
+    Task<OutcomeOperationResult> SaveLinksAsync(int examId, IReadOnlyList<OutcomeLink> links, int userId, UserRole role);
 
     /// <summary>Sınavı "Tamamlandı" yapar (kitapçık eşleştirmesi gerekiyorsa kaydedilmiş olmalı).</summary>
     Task<OutcomeOperationResult> CompleteExamAsync(int examId, int userId, UserRole role);
