@@ -35,7 +35,7 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 - Arayüz metinleri Türkçe; kod (sınıf, metot, değişken) İngilizce.
 - Sayfalar sadece servis çağırır; hesaplama Services/ içinde.
 - Her sınav/not işleminde kullanıcının o derste eğitmen (sorumlu veya yardımcı) ya da dersin bölümünün başkanı olduğu SUNUCUDA kontrol edilir. Menüyü gizlemek yetki kontrolü sayılmaz.
-- Optik dosyası sütunları kodda sabit değil, OptikFormSetting tablosundan okunur.
+- Optik dosyası sütunları kodda sabit değil, Dekanlığın tanımladığı optik şablonlarından (`OptikTemplate` + sürüm `OptikFormSetting`) okunur.
 - Türkçe karakterler için dosya kodlaması kontrol edilir (UTF-8, gerekirse Windows-1254).
 - Gerçek kişisel veri yok; sadece sahte deneme verisi.
 - Her çalışan adımdan sonra anlamlı Türkçe mesajla commit.
@@ -58,19 +58,19 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 ### Kabul Kriterleri (Yönerge Bölüm 8, metin aynen)
 "Teslimde aşağıdakiler gösterilmelidir (testlerde mümkün olduğunca gerçek öğrenci verisi yerine sentetik örnek veri kullanılır):"
 
-Durum: ✅ var · 🟡 kısmi · ❌ yok (13-11-2026 gün sonu, Görev 24-B sonrası koda bakılarak doğrulandı).
+Durum: ✅ var · 🟡 kısmi · ❌ yok (14-11-2026, Görev 25 sonrası koda bakılarak doğrulandı).
 
-Özet: ✅ 1, 2, 3, 6 · 🟡 4 (çift işaret → Görev 25), 5 (AI → Görev 26), 7 (optik şablon sürümleme → Görev 25), 9 (PDF/Word → Görev 29) · ❌ 8 (→ Görev 28).
+Özet: ✅ 1, 2, 3, 4, 6 · 🟡 5 (AI → Görev 26), 7 (optik sürümleme ✅; analiz raporu yansıması kontrol edilmeli), 9 (PDF/Word → Görev 29) · ❌ 8 (→ Görev 28).
 
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
 | 1 | Öğretim elemanı başkasının dersine, bölüm başkanı başka bölümlere erişemez. | ✅ | Sunucuda `CourseService.GetCourseForUserAsync` + `DepartmentScope.HeadedDepartmentAsync`; başka bölümün kullanıcısı/şifre talebi de kapalı. Görev 23-D: bölüm başkanı kendi bölümünde de eğitmeni olmadığı derste sadece görüntüler (`GetCourseForEditAsync` / `GetExamForEditAsync` dersin eğitmeni değilse Forbidden; yardımcıyı sadece sorumlu atar); testle doğrulandı. | 21-A, 23-D |
 | 2 | Yardımcı öğretim elemanı atanabilir ve yetkisi kaldırılabilir. | ✅ | `CourseInstructor.Role` (Sorumlu/Yardimci), Yardımcı Ekle/Kaldır; yardımcı başka yardımcı atayamaz; kapalı dönemde atama yok. Atama/kaldırma işlem kaydına yazılıyor (`AuditAction.AssistantAssigned/AssistantRemoved`, Yönerge 6) ✅. Yardımcının not değişikliği kendi adıyla not geçmişine yazılıyor ✅. | 21-B, 22 |
 | 3 | Bologna değişiklikleri eski kayıtları bozmaz. | ✅ | Görev 24: Bologna aktarımı (deneme sağlayıcı, sadece onaylanan değişiklikler) + ÖÇ sürümleme (`OutcomeStore`). Metin değişince eski ÖÇ kaydı emekli edilir, aynı kodla yeni sürüm açılır; çıkarılan ÖÇ emekli edilir (silinmez). Tamamlanmış sınav bağlantıları eski sürümde kalır, taslak sınavınkiler yeni sürüme taşınır. Bologna güncellemesinden önce ve sonra: 2025-2026 Bahar Bulut Bilişim ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8, Dönem Değerlendirme 63,20; aktif dönemde tamamlanmış sınavların ÖÇ sonuçları ve analiz raporu AYNI (testle doğrulandı). Gerçek Bologna API'si yok (danışmana soruldu). | 24 |
-| 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | 🟡 | Kitapçık: `BookletQuestionMap` ✅. Boş: boşluk/`*` boş sayılır (`ScoringService`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. Çift işaret: ayrı işlenmiyor (`*` boş sayılıyor) ❌. | 25 |
+| 4 | Farklı kitapçıklar doğru puanlanır; boş, çift işaretli ve hatalı numaralı optik kayıtlar yönetilebilir. | ✅ | Kitapçık: `BookletQuestionMap` ✅. Boş / çift / geçersiz (Görev 25-A): şablonun boş karakterleri (boşluk + `-`) ve çift karakteri (`*`), kural tek yerde `OptikMarks`; Doğru/Yanlış/Boş/Çift/Geçersiz, çift ve geçersiz 0 puan; Adım 4 uyarı kutusu + liste, Soru Analizi ve Excel'de Çift sütunu (test: `optik-cift-isaret-ornek.txt`) ✅. Hatalı numara: Adım 3 öneri + manuel eşleştirme ✅. | 25 |
 | 5 | Yapay zekânın yanlış ayrıştırdığı cevap anahtarı düzeltilebilir. | 🟡 | Cevap anahtarı elle girilip düzenlenebiliyor (`AnswerKeyService`); AI ayrıştırma ve `IAiService` henüz yok (kodda yok, doğrulandı). | 26 |
 | 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir; karma sınavda ÇS ve açık uçlu sorular aynı matriste (Görev 23-B). Birincil/ikincil ve puan dağılımı / çift sayım önleme (Yönerge 4) yok. | 14 (+27) |
-| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Değerlendirme planı (varsayılan: dönemin kuralında; derse özel: dersin kendisinde, ders döneme bağlı) dönem bazında saklanır; kapalı dönemde ne varsayılan ne derse özel plan değişir; aktif dönemin varsayılan planı değişince geçmiş dönemin Dönem Değerlendirmesi aynı kalır (demo 63,20 / %82,5) — testle doğrulandı ✅ (Görev 23-A). Bonus düzeltmesi Dönem Değerlendirme'ye yansıyor (test) ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Öğrenme çıktıları sürümlenir; kapalı dönem ve tamamlanmış sınavların ÖÇ sonuçları Bologna/elle değişiklikten etkilenmez (test) ✅ (Görev 24). Optik ayarları (`OptikFormSetting`) sürümsüz ❌ → optik şablon sürümleme Görev 25. Analiz raporu için yansıma: kontrol edilmeli. | 22, 23-A, 24, 25 |
+| 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Değerlendirme planı (varsayılan: dönemin kuralında; derse özel: dersin kendisinde, ders döneme bağlı) dönem bazında saklanır; kapalı dönemde ne varsayılan ne derse özel plan değişir; aktif dönemin varsayılan planı değişince geçmiş dönemin Dönem Değerlendirmesi aynı kalır (demo 63,20 / %82,5) — testle doğrulandı ✅ (Görev 23-A). Bonus düzeltmesi Dönem Değerlendirme'ye yansıyor (test) ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Öğrenme çıktıları sürümlenir; kapalı dönem ve tamamlanmış sınavların ÖÇ sonuçları Bologna/elle değişiklikten etkilenmez (test) ✅ (Görev 24). Optik şablonları sürümlenir (Görev 25-C, `OptikTemplateStore`): tamamlanmış sınav ve kapalı dönem eski sürümde kalır, puanları değişmez (test) ✅. Analiz raporu için yansıma: kontrol edilmeli. | 22, 23-A, 24, 25 |
 | 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ❌ | AI önerisi yok. | 28 |
 | 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | OBİS notlu Excel (`/sinav/{id}/excel`) ve Dönem Analiz Raporu Excel (`/dersler/{id}/donem-analiz/excel`) var; Dönem Analiz Excel ekrandaki ile AYNI `TermAnalysis` nesnesinden yazılır ve hücre değerleri testle ekranla karşılaştırıldı ✅ (Görev 23-C). Sınav Analiz Raporu (`/sinav/{id}/analiz`) sadece ekranda; PDF (QuestPDF paketi henüz eklenmedi) ve Word yok. Sınav analizi Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
 
@@ -94,7 +94,7 @@ Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derst
 | Bölümler, başkan atama | ✔ | — | — | — |
 | Dönem ekleme / Aktif Yap | ✔ | — | — | — |
 | Dönem listesi, Dersleri Aktar | tüm bölümler | kendi bölümü | — | — |
-| Optik ayarları, Notlandırma Kuralları (varsayılan değerlendirme planı dahil) | düzenler | sadece görür (kilitli) | — | — |
+| Optik şablonları, Notlandırma Kuralları (varsayılan değerlendirme planı dahil) | düzenler | sadece görür (kilitli) | — (sihirbazda aktif şablonu seçer) | — (sihirbazda seçer) |
 | Derse özel değerlendirme planı (BELİRSİZ, bizim yorumumuz) | — | görür (kendi dersinde değiştirir) | dersin SORUMLUSU ise değiştirir | sadece görür |
 | Kullanıcılar, şifre talepleri | tüm bölümler | kendi bölümü (Dekanlık ve başkan hariç) | — | — |
 | Derse sorumlu eğitmen atama | tüm dersler | kendi bölümü | — | — |
@@ -160,6 +160,9 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
     - Karma sınav: Ahmet Yılmaz **76,2** (ÇS 43,2 + açık uçlu 33); Sınavı Düzenle'de A anahtarı 2. soru B → A sonrası **78,6** (ÇS 45,6).
     - Dönem Analiz Raporu (2025-2026 Bahar Bulut Bilişim): ortalama **63,20**, geçme **%82,5**; karşılaştırmada 2024-2025 Güz ortalama **62,00**.
     - Bologna'dan Dersleri Getir (Yeni ders / Değişen ders / ÖÇ değişikliği): `bologna-2026-guz.json` **0 / 3 / 10** → uygulandıktan sonra `bologna-2026-guz-guncel.json` **1 / 2 / 2**.
+- 14-11-2026: Görev 25-A (ff31ffc): Optik çift işaret / geçersiz karakter. Şablon alanları "Boş işaret karakterleri" (boşluk + `-`) ve "Çift işaret karakteri" (`*`); kural tek yerde `OptikMarks` (okurken standart karaktere çevrilir: boş ' ', çift '*'; puanlama sadece standart karaktere bakar). Soru durumu Doğru/Yanlış/Boş/Çift/Geçersiz; çift ve geçersiz 0 puan ("Birden fazla şıkkı doğru kabul et" değiştirmez). `ExamScore.DoubleCount/InvalidCount`. Adım 4: uyarı kutusu "X öğrencide Y çift işaret, Z geçersiz işaret" + açılır liste (`ScoringService.GetMarkIssuesAsync`), not tablosunda Çift (+Geçersiz). Soru Analizi'nde Çift (+Geçersiz) sütunu + Soru Analizi Excel (`/sinav/{id}/soru-analizi/excel`, `QuestionAnalysisExcel`; BİZİM EKLEME: önceden bu tablonun Excel'i yoktu). Analiz raporu öğrenci tablosunda "Çift işaret"/"Geçersiz". Örnek: `optik-cift-isaret-ornek.txt`. ScoringTests/QuestionAnalysisTests'te eski "`*` = boş" varsayımı boşluğa çevrildi. Migration: AddOptikDoubleMarks.
+- Görev 25-B/C (69f7611): Optik Şablonlar (`/yonetim/optik-ayarlari`): `OptikTemplate` (ad, aktif, varsayılan) + sürüm (`OptikFormSetting.OptikTemplateId/Version/CreatedAt/RetiredAt`). Liste: sürüm no, kullanan sınav sayısı, düzen özeti; Yeni, Kopyala, Düzenle, Pasif Yap/Aktif Yap, Varsayılan Yap (Dekanlık; başkan görüntüler); düzenleyicide örnek dosya önizlemesi (3 örnek dosyadan seçilir). Sihirbaz Adım 1: şablon seçimi (varsayılan seçili) + seçilen şablonla önizleme ve okuma. `Exam.OptikFormSettingId` = sınavın SÜRÜMÜ; sınav sayfasında "Optik şablon: Ad (Sürüm n)". Sürüm kuralı tek yerde `OptikTemplateStore`. Seed: "Standart Form" (eski tek ayar kaydı, varsayılan) + "Alternatif Form"; optik yüklenmiş eski sınavlar Standart Form Sürüm 1'e bağlanır (açılışta, `EnsureSeedAsync`). İşlem kaydı: `OptikTemplateCreated`, `OptikSettingsChanged` (düzenleme), `OptikTemplateVersionCreated`, `OptikTemplateDeactivated/Activated`, `OptikTemplateDefaultChanged`. Örnek: `optik-alternatif-ornek.txt`. Migration: AddOptikTemplates. Test sayısı: **674**.
+  - **Demo beklenen değerleri (SampleFiles/README.md):** `optik-cift-isaret-ornek.txt` → "4 öğrencide 4 çift işaret, 1 geçersiz işaret"; Mehmet Çelik 56 → 48, Fatma Şahin 88 → 84, Mustafa Öztürk 60 → 56, Zeynep Kaya 56 → 52; ortalama 62,74 → 62,21. `optik-alternatif-ornek.txt` + Alternatif Form = `optik-ornek.txt` ile aynı (Ahmet 72, Ayşe 52, ortalama 62,74).
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -207,6 +210,8 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - ÖÇ satırları sürüm bazındadır: güncel çıktılar + bu dönemde tamamlanmış bir sınavda ölçülmüş eski sürümler ("eski sürüm"); farklı sürümler birleştirilmez.
 - **Bologna aktarımı (Görev 24-A):** Yetki sunucuda (`BolognaImportService`): uygulama SADECE Bölüm Başkanı, kendi bölümü (`DepartmentScope.HeadedDepartmentAsync`), aktif dönem. Dekanlık her bölümü görüntüler, uygulayamaz; öğretim elemanı göremez. Ders kodla, ÖÇ ders içinde kodla eşleşir. Yeni ders öğretim elemanı olmadan, Normal öğretim, sınıf = yarıyıldan (7 → 4. sınıf) oluşturulur; başkan sonra eğitmen atar. Bologna'da olmayan yerel dersler değiştirilmez (sadece listelenir). Başka bölümde aynı kodlu ders varsa yeni ders önerilmez (uyarı). Metni aynı ama elle girilmiş ÖÇ "Bologna'ya bağlanacak" satırıdır (sadece kaynak işaretlenir, sürüm değişmez). Tüm uygulama tek işlemde + işlem kaydı (kaç ders, kaç ÖÇ, kim). Gerçek API gelince sadece `IBolognaService` uygulayan yeni sınıf + `Program.cs`'te yeni dal + `Bologna:Saglayici` ayarı.
 - **ÖÇ sürümleme kuralı (Görev 24-B) — tek yer `OutcomeStore`:** ÖÇ kaydı hiç değiştirilmez/silinmez. Metin değişince (Bologna veya Adım 5'te elle; boşluk farkı değişiklik değildir) eski kayıt emekli edilir (`RetiredAt`), aynı kodla `Version+1` yeni kayıt açılır. Çıkarılan/silinen ÖÇ emekli edilir. TAMAMLANMIŞ sınavların `OutcomeQuestion` bağlantıları eski sürümde kalır (eski analiz, Dönem Değerlendirme, Dönem Analiz Raporu, kapalı dönem aynı). TASLAK sınavların bağlantıları yeni sürüme taşınır; çıkarılan ÖÇ'nin taslak bağlantısı kaldırılır ve kullanıcıya bildirilir. Bir sınavın ÖÇ listesi = dersin güncel ÖÇ'leri + o sınavın bağlı olduğu eski sürümler; eski sürüm başka sınava bağlanamaz ve düzenlenemez. Kod etiketi: 1. sürüm "ÖÇ3", sonrası veya eski sürüm "ÖÇ3 (s2)" (`OutcomeCodes.Label`). Elle eklenen yeni ÖÇ kodu = dersteki en büyük numara + 1 (eski sürümler dahil).
+- **Optik işaretler (Görev 25-A) — tek yer `OptikMarks`:** Boşluk her zaman boş; şablonun boş karakterleri → boş, çift karakteri → çift; A–E dışı → geçersiz. Yüklemede standart karaktere çevrilip saklanır (' ' boş, '*' çift; ham '*' şablonun çift karakteri değilse '?' = geçersiz) → şablon sonradan değişse de yüklenmiş sınavın sonucu değişmez. Çift ve geçersiz 0 puan; Boş/Yanlış sayılarına girmez. Puanlama, soru analizi, çıktı başarısı (`LearningOutcomeService.StatusOf`) ve uyarı listesi aynı kuralı kullanır.
+- **Optik şablon sürümleme (Görev 25-C) — tek yer `OptikTemplateStore` (ÖÇ'deki `OutcomeStore` ile aynı yaklaşım):** Sürüm TAMAMLANMIŞ bir sınavda veya KAPALI dönemdeki bir sınavda kullanılmışsa değiştirilmez: emekli edilir (`RetiredAt`), `Version+1` açılır; açık dönemdeki TASLAK sınavlar yeni sürüme taşınır. Kullanılmamış sürüm yerinde güncellenir; sadece ad değişikliği sürüm açmaz. Şablon ve sürümler silinmez; şablon pasif yapılır (varsayılan pasif yapılamaz, pasif varsayılan yapılamaz, pasif şablon sihirbazda seçilemez). Taslak sınav yeni sürüme geçse de daha önce yüklenmiş dosyası yeniden yüklenene kadar değişmez. **BELİRSİZ (bizim yorumumuz):** kapalı dönemdeki taslak da eski sürümde kalır; "Kullanan sınav sayısı" şablonun tüm sürümlerini sayar.
 - AI: hocanın API anahtarı ~10 gün sonra gelecek (yaklaşık 21-11-2026); o zamana kadar `IAiService` + geçici sağlayıcı ile ilerlenir.
 
 ## Sınıflandırma düzeltmeleri (13-11-2026)
@@ -216,21 +221,21 @@ Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 - Ders sayfasındaki Yarıyıl · Kredi · AKTS etiketi: **ZORUNLU**.
 
 ## Kalan görevler (bu sırayla)
-(22-A/B/C, 23-A/B/C/D, 24-A/B tamamlandı.)
-1. Görev 25: Optik çift işaret + çoklu şablon + optik şablon sürümleme (kriter 4, 7).
-2. Görev 26: AI-1 cevap anahtarı ayrıştırma (kriter 5).
-3. Görev 27: AI-2 soru ↔ çıktı eşleştirme (birincil/ikincil) + genişletilmiş ÖÇ analizi.
-4. Görev 28: AI-3 iyileştirme önerileri + MÜDEK (kriter 8).
-5. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02 (kriter 9).
-6. Görev 30: Soru bankası + yedekleme.
-7. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına.
-8. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı.
+(22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C tamamlandı.)
+1. Görev 26: AI-1 cevap anahtarı ayrıştırma (kriter 5).
+2. Görev 27: AI-2 soru ↔ çıktı eşleştirme (birincil/ikincil) + genişletilmiş ÖÇ analizi.
+3. Görev 28: AI-3 iyileştirme önerileri + MÜDEK (kriter 8).
+4. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02 (kriter 9).
+5. Görev 30: Soru bankası + yedekleme.
+6. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına.
+7. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı.
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
 
 ## Danışmana sorulacaklar (açık sorular)
 - **Bologna API/dosya formatı?** Gerçek Bologna sistemine API ile mi bağlanılacak, yoksa dışa aktarılan bir dosya mı kullanılacak (biçimi)? Ders alanları (yarıyıl, kredi, AKTS) ve ÖÇ kodları (ÖÇ1…) nasıl geliyor? Şu an `DemoBolognaService` bizim önerdiğimiz sentetik JSON biçimini okuyor.
+- **Optik okuyucu çıktısı:** Gerçek okuyucu çift işareti hangi karakterle yazıyor (`*`?) ve boş için `-` / boşluk dışında karakter kullanıyor mu? Çift işaret 0 puan + ayrı sütun yorumu doğru mu? (Şu an şablondan ayarlanabiliyor; varsayılan boşluk/`-` ve `*`.)
 - **Karma dosya formatı:** Karma sınavda açık uçlu puanlar ayrı bir Excel'den (OGRENCINO, ADSOYAD, S26…) mi gelmeli, yoksa optik/OBİS tarafında tek bir dosya formatı var mı?
 - Karma puan bölümü: Maksimum Puan = ÇS bölümü + açık uçlu toplamı (örn. 60 + 40) yorumu doğru mu? Soru numaraları N+1'den devam etmeli mi?
 - Karma katılım: optik VEYA açık uçlu puanı olan "girdi" (eksik bölüm 0) kuralı uygun mu?

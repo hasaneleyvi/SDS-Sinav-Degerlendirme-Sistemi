@@ -4,7 +4,8 @@ Bu klasördeki dosyalar `tools/GenerateSamples.cs` ile üretilir (`dotnet run to
 Gerçek kişisel veri yoktur. Öğrenci adları `SeedData` içindeki 40 sahte öğrenciyle aynıdır.
 
 > **VARSAYIM:** Optik dosyanın düzeni gerçek bir dosyayla DOĞRULANMAMIŞTIR.
-> Gerçek dosya gelince sütun konumları `OptikFormSetting` tablosundan değiştirilecek; kod değişmeyecek.
+> Gerçek dosya gelince Dekanlık **Optik Şablonlar** sayfasından yeni şablon tanımlar (veya mevcut şablonu düzenler; kullanılmış
+> şablon yeni sürüme geçer); kod değişmeyecek.
 
 ## optik-ornek.txt
 - Kodlama: Windows-1254, satır sonu: CRLF. Satır uzunluğu 66 karakter.
@@ -25,6 +26,36 @@ Gerçek kişisel veri yoktur. Öğrenci adları `SeedData` içindeki 40 sahte ö
 ### Kitapçık soru eşleştirmesi
 A kitapçığındaki **i.** soru, B kitapçığında **((i + 2) mod 25) + 1.** sıradadır (3 kaydırma).
 Örnek: A 1 → B 4, A 2 → B 5, A 22 → B 25, A 23 → B 1, A 25 → B 3.
+
+## optik-cift-isaret-ornek.txt (Görev 25-A: çift ve geçersiz işaret)
+`optik-ornek.txt`'nin kopyası; sadece 4 öğrencide 5 cevap değişti (hepsi önceden **doğru** cevaplardı). Varsayılan şablonda
+boş = boşluk ve `-`, çift = `*`; A–E, boş ve çift dışındaki karakter **geçersiz**. Çift ve geçersiz **0 puan**, boş da yanlış da sayılmaz.
+
+| Öğrenci | Kitapçık | Soru (kendi kitapçığı) | Karakter | Tür | Puan (optik-ornek → bu dosya) |
+|---|---|---|---|---|---|
+| 233011003 Mehmet Çelik | A | 1, 2 | `*` | Çift | 56 → **48** |
+| 233011004 Fatma Şahin | B | 1 | `*` | Çift | 88 → **84** |
+| 233011005 Mustafa Öztürk | A | 3 | `*` | Çift | 60 → **56** |
+| 233011006 Zeynep Kaya | B | 4 | `X` | Geçersiz | 56 → **52** |
+
+- Adım 4 uyarısı: **"4 öğrencide 4 çift işaret, 1 geçersiz işaret"** + açılır liste (5 satır).
+- Diğer herkes aynı: Ahmet Yılmaz **72**, Ayşe Demir **52**. Ortalama (38 giren, 2 öneri kabul): **62,74 → 62,21** (20 puan / 38).
+- Soru Analizi (A kitapçığı): S1, S2, S3 → Çift 1; B kitapçığı: S1 → Çift 1, S4 → Geçersiz 1.
+
+## optik-alternatif-ornek.txt (Görev 25-B: "Alternatif Form" şablonu)
+`optik-ornek.txt` ile **aynı veriler**, farklı sütun düzeni (Windows-1254, CRLF, 70 karakter). "Alternatif Form" şablonuyla
+okununca `optik-ornek.txt` + "Standart Form" ile **aynı sonuçlar** çıkar (Ahmet 72, Ayşe 52, ortalama 62,74).
+
+| Alan | Sütun (1 tabanlı) | Not |
+|---|---|---|
+| Ad soyad | 1–30 | |
+| Öğrenci no | 31–39 | Cevap anahtarı satırlarında boşluk |
+| Sabit `F` | 40 | |
+| (boş) | 41–44 | |
+| Kitapçık | 45 | |
+| Cevaplar | 46–70 | 25 soru |
+
+Standart Form ile okunursa öğrenci numaraları yanlış sütundan gelir (önizlemede hemen görülür).
 
 ## sinif-listesi-ornek.xlsx
 Sütunlar `OGRENCINO`, `ADSOYAD`; 40 öğrenci (233011001-233011040). `OGRENCINO` metin olarak saklanır.

@@ -53,6 +53,26 @@ for (var i = 0; i < names.Length; i++)
 
 File.WriteAllText(Path.Combine(outDir, "optik-ornek.txt"), string.Join("\r\n", lines) + "\r\n", Encoding.GetEncoding(1254));
 
+// Görev 25-A: optik-cift-isaret-ornek.txt = optik-ornek.txt + 4 çift işaret ('*') + 1 geçersiz karakter ('X').
+// Değişen cevapların hepsi önceden DOĞRUYDU. Satır: lines indeksi (0, 1 = anahtar); soru q → satırdaki 40 + q. karakter.
+var doubleLines = lines.ToList();
+void Mark(int line, int question, char mark)
+{
+    var chars = doubleLines[line].ToCharArray();
+    chars[40 + question] = mark;
+    doubleLines[line] = new string(chars);
+}
+Mark(4, 1, '*'); Mark(4, 2, '*');   // 233011003 Mehmet Çelik (A) S1, S2
+Mark(5, 1, '*');                    // 233011004 Fatma Şahin (B) S1
+Mark(6, 3, '*');                    // 233011005 Mustafa Öztürk (A) S3
+Mark(7, 4, 'X');                    // 233011006 Zeynep Kaya (B) S4 — geçersiz
+File.WriteAllText(Path.Combine(outDir, "optik-cift-isaret-ornek.txt"), string.Join("\r\n", doubleLines) + "\r\n", Encoding.GetEncoding(1254));
+
+// Görev 25-B: optik-alternatif-ornek.txt = aynı veri, "Alternatif Form" düzeni:
+// Ad Soyad 1–30 · Öğrenci No 31–39 · F 40 · boş 41–44 · Kitapçık 45 · Cevaplar 46–70 (1 tabanlı sütunlar)
+var alternativeLines = lines.Select(l => l.Substring(10, 30) + l.Substring(0, 9) + l[9] + "    " + l.Substring(40, 26));
+File.WriteAllText(Path.Combine(outDir, "optik-alternatif-ornek.txt"), string.Join("\r\n", alternativeLines) + "\r\n", Encoding.GetEncoding(1254));
+
 void WriteList(string file, IEnumerable<(string No, string Name)> rows)
 {
     using var wb = new XLWorkbook();
