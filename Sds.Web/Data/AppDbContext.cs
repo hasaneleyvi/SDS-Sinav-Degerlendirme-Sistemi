@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AiRequestLog> AiRequestLogs => Set<AiRequestLog>();
     public DbSet<ExamQuestionFile> ExamQuestionFiles => Set<ExamQuestionFile>();
     public DbSet<BookletQuestion> BookletQuestions => Set<BookletQuestion>();
+    public DbSet<OutcomeSuggestion> OutcomeSuggestions => Set<OutcomeSuggestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -303,6 +304,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.AiNote).HasMaxLength(500);
             e.Property(x => x.AiModel).HasMaxLength(150);
             e.Ignore(x => x.Options);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Yapay zekâ soru–çıktı önerisi (Görev 27): taslak + öğretim elemanı kararı; sınav silinince silinir
+        modelBuilder.Entity<OutcomeSuggestion>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.QuestionNo }).IsUnique();
+            e.Property(x => x.SuggestedLinks).HasMaxLength(500);
+            e.Property(x => x.SuggestedSummary).HasMaxLength(500);
+            e.Property(x => x.Rationale).HasMaxLength(500);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.AiModel).HasMaxLength(150);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AppliedLinks).HasMaxLength(500);
+            e.Property(x => x.CorrectionLabel).HasMaxLength(1000);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 

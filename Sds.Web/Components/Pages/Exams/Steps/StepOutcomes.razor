@@ -180,6 +180,8 @@ else
         }
         Bir soru birden fazla çıktıyla ilişkilendirilebilir.
     </MudText>
+    @* Görev 27: yapay zekâ önerisi (soru metni yoksa açıklamayla pasif; elle eşleştirme her zaman çalışır) *@
+    <AiOutcomePanel @ref="_aiPanel" ExamId="ExamId" OnApplied="OnSuggestionsApplied" />
     @if (MatrixBlocked)
     {
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Önce kitapçık soru eşleştirmesini kaydedin.</MudAlert>
@@ -461,6 +463,9 @@ else
         }
         else
             _draft.Reset(_matrix);
+        // Çıktılar / kitapçık eşleştirmesi değişti: öneri panelinin durumu (kullanılabilirlik, etiketler) yenilenir
+        if (_aiPanel is not null)
+            await _aiPanel.ReloadAsync();
     }
 
     // ----- Bölüm A -----
@@ -569,6 +574,16 @@ else
     // ----- Bölüm C -----
 
     private void ToggleLink(int outcomeId, int questionNo, bool value) => _draft!.Set(outcomeId, questionNo, value);
+
+    // Görev 27: kabul edilen/düzenlenen öneriler sunucuda kaydedildi; ekrandaki matriste sadece o sorular güncellenir
+    // (diğer sorulardaki kaydedilmemiş işaretler korunur)
+    private AiOutcomePanel? _aiPanel;
+
+    private void OnSuggestionsApplied(AiOutcomeApplyResult result)
+    {
+        foreach (var (question, links) in result.Applied)
+            _draft!.ReplaceQuestion(question, links);
+    }
 
     private async Task<bool> SaveLinksAsync()
     {

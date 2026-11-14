@@ -15,7 +15,25 @@ public static class AiTextMarkers
 public static class AiPurposes
 {
     public const string AnswerKeyParsing = "Cevap anahtarı ayrıştırma";
+    public const string OutcomeMatching = "Soru–çıktı eşleştirme";
 }
+
+/// <summary>Eşleştirilecek soru (KİMLİKSİZLEŞTİRİLMİŞ metin). Options A–E; CorrectAnswer: onaylı (yoksa önerilen) cevap, örn. "C".</summary>
+public record AiOutcomeQuestion(int QuestionNo, string Text, IReadOnlyList<string?> Options, string? CorrectAnswer = null);
+
+/// <summary>Dersin öğrenme çıktısı: Code ekrandaki etiket ("ÖÇ2"); veritabanı kimliği sağlayıcıya gitmez.</summary>
+public record AiOutcomeDefinition(string Code, string Text);
+
+/// <summary>Soru–çıktı eşleştirme isteği (Görev 27, Yönerge §3 adım 5).</summary>
+public record AiOutcomeRequest(IReadOnlyList<AiOutcomeQuestion> Questions, IReadOnlyList<AiOutcomeDefinition> Outcomes);
+
+/// <summary>Önerilen bir çıktı: kod, rol ve ağırlık (%).</summary>
+public record AiOutcomeMatch(string OutcomeCode, OutcomeLinkRole Role, int WeightPercent);
+
+/// <summary>Bir sorunun önerisi. Matches boşsa öneri yok (Note nedenini yazar); emin olmadığı soruda sağlayıcı öneri vermez.</summary>
+public record AiOutcomeSuggestion(int QuestionNo, IReadOnlyList<AiOutcomeMatch> Matches, string? Rationale, string? Note);
+
+public record AiOutcomeResult(string ModelName, string ModelVersion, IReadOnlyList<AiOutcomeSuggestion> Suggestions);
 
 /// <summary>Cevap anahtarı ayrıştırma isteği. Text: KİMLİKSİZLEŞTİRİLMİŞ soru dosyası metni (<see cref="Anonymizer"/>).</summary>
 public record AiAnswerKeyRequest(string Text, int QuestionCount, bool AllowMultipleCorrect = false);
@@ -47,6 +65,12 @@ public interface IAiService
 
     /// <summary>Soru dosyası metninden soru no, metin, seçenekler, cevap ve puanları ayrıştırır. Hata: <see cref="AiException"/>.</summary>
     Task<AiAnswerKeyResult> ParseAnswerKeyAsync(AiAnswerKeyRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Her soru için birincil (ve varsa ikincil) öğrenme çıktısı + gerekçe önerir (Görev 27). Sadece ÖNERİ: kaydetmez;
+    /// öğretim elemanı kabul eder, düzenler veya siler. Emin olmadığı soruda öneri vermez. Hata: <see cref="AiException"/>.
+    /// </summary>
+    Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>appsettings → "Ai" bölümü.</summary>
@@ -92,6 +116,14 @@ public class DemoAiService : IAiService
         cancellationToken.ThrowIfCancellationRequested();
         var questions = Split(request.Text).Select(b => Interpret(b, request.AllowMultipleCorrect)).ToList();
         return Task.FromResult(new AiAnswerKeyResult(ModelName, ModelVersion, questions));
+    }
+
+    /// <summary>Soru–çıktı eşleştirme: anahtar kelime benzerliği (<see cref="DemoOutcomeMatcher"/>), belirlenimci.</summary>
+    public Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new AiOutcomeResult(DemoOutcomeMatcher.ModelName, DemoOutcomeMatcher.ModelVersion,
+            DemoOutcomeMatcher.Suggest(request)));
     }
 
     private sealed class Block

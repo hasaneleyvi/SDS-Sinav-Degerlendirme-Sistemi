@@ -539,13 +539,16 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
                 : OutcomeLinkSource.OgretimElemani
         }).ToList();
 
-        await ReplaceLinksAsync(examId, list, questions: null);
+        await ReplaceLinksAsync(db, examId, list, questions: null);
         await LogEditAsync(examId, access.Exam!.Status, userId, "öğrenme çıktısı ↔ soru ilişkileri kaydedildi");
         return Success();
     }
 
-    /// <summary>İlişkileri yazar. questions null: sınavın tüm ilişkileri; dolu: sadece bu soruların ilişkileri değiştirilir.</summary>
-    internal async Task ReplaceLinksAsync(int examId, IReadOnlyCollection<OutcomeLink> links, IReadOnlyCollection<int>? questions)
+    /// <summary>
+    /// İlişkileri yazar (doğrulama ve yetki ÇAĞIRANDA). questions null: sınavın tüm ilişkileri; dolu: sadece bu soruların ilişkileri
+    /// değiştirilir (yapay zekâ önerisi uygulama, AiOutcomeService).
+    /// </summary>
+    internal static async Task ReplaceLinksAsync(AppDbContext db, int examId, IReadOnlyCollection<OutcomeLink> links, IReadOnlyCollection<int>? questions)
     {
         await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
         var old = db.OutcomeQuestions.Where(q => q.ExamId == examId);

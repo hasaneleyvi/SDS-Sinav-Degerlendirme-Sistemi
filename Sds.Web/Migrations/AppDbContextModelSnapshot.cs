@@ -1117,6 +1117,72 @@ namespace Sds.Web.Migrations
                     b.ToTable("OutcomeQuestions");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.OutcomeSuggestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("AiRequestLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AppliedLinks")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CorrectionLabel")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DecidedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Rationale")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SuggestedLinks")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SuggestedSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "QuestionNo")
+                        .IsUnique();
+
+                    b.ToTable("OutcomeSuggestions");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.PasswordResetRequest", b =>
                 {
                     b.Property<int>("Id")
@@ -1591,6 +1657,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Exam");
 
                     b.Navigation("LearningOutcome");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.OutcomeSuggestion", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.PasswordResetRequest", b =>

@@ -77,6 +77,7 @@ public static class AuditLabels
         AuditAction.QuestionFileDeleted => "Soru dosyası silme",
         AuditAction.AiRequestSent => "Yapay zekâ isteği",
         AuditAction.AnswerKeyApprovedFromAi => "Cevap anahtarı onayı (yapay zekâ)",
+        AuditAction.OutcomeSuggestionsApplied => "Soru–çıktı önerisi kararı (yapay zekâ)",
         _ => action.ToString()
     };
 

@@ -51,7 +51,9 @@ public enum AuditAction
     QuestionFileReplaced,
     QuestionFileDeleted,
     AiRequestSent,
-    AnswerKeyApprovedFromAi
+    AnswerKeyApprovedFromAi,
+    // Görev 27: yapay zekâ soru–çıktı önerisinin kabulü / düzenlenmesi / silinmesi
+    OutcomeSuggestionsApplied
 }
 
 /// <summary>

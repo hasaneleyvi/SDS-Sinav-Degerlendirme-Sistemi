@@ -94,7 +94,16 @@ public static class Anonymizer
 /// <summary>Kimliksizleştirme için sistemdeki adları veritabanından okur (kullanıcılar, öğrenciler, yüklenen sınıf listeleri).</summary>
 public class AnonymizationService(AppDbContext db)
 {
-    public async Task<AnonymizedText> AnonymizeAsync(string text)
+    public async Task<AnonymizedText> AnonymizeAsync(string text) => Anonymizer.Mask(text, await NamesAsync());
+
+    /// <summary>Çok parçalı metin için (Görev 27: her soru ve çıktı ayrı): adlar bir kez okunur, her parça aynı kuralla maskelenir.</summary>
+    public async Task<Func<string, AnonymizedText>> CreateMaskerAsync()
+    {
+        var names = await NamesAsync();
+        return text => Anonymizer.Mask(text, names);
+    }
+
+    private async Task<List<string>> NamesAsync()
     {
         var users = await db.Users.AsNoTracking()
             .Select(u => new { u.FirstName, u.LastName, u.FullName })
@@ -105,6 +114,6 @@ public class AnonymizationService(AppDbContext db)
             .ToList();
         names.AddRange(await db.Students.AsNoTracking().Select(s => s.FullName).ToListAsync());
         names.AddRange(await db.ClassListEntries.AsNoTracking().Select(c => c.FullName).Distinct().ToListAsync());
-        return Anonymizer.Mask(text, names);
+        return names;
     }
 }

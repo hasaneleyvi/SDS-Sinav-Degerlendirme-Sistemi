@@ -350,6 +350,9 @@ public sealed class AiAnswerKeyTests : IDisposable
             var demo = await new DemoAiService().ParseAnswerKeyAsync(request, cancellationToken);
             return demo with { ModelName = "spy-model", ModelVersion = "9.9" };
         }
+
+        public Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default) =>
+            new DemoAiService().SuggestOutcomesAsync(request, cancellationToken);
     }
 
     private sealed class FailingAiService : IAiService
@@ -357,6 +360,9 @@ public sealed class AiAnswerKeyTests : IDisposable
         public string ProviderName => "Test";
 
         public Task<AiAnswerKeyResult> ParseAnswerKeyAsync(AiAnswerKeyRequest request, CancellationToken cancellationToken = default) =>
+            throw new AiException("kota aşıldı");
+
+        public Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default) =>
             throw new AiException("kota aşıldı");
     }
 }

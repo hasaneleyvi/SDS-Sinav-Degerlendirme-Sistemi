@@ -126,6 +126,7 @@ builder.Services.AddScoped<AnonymizationService>();
 builder.Services.AddScoped<AiRequestLogService>();
 builder.Services.AddScoped<IQuestionFileService, QuestionFileService>();
 builder.Services.AddScoped<IAiAnswerKeyService, AiAnswerKeyService>();
+builder.Services.AddScoped<IAiOutcomeService, AiOutcomeService>();
 
 var app = builder.Build();
 
