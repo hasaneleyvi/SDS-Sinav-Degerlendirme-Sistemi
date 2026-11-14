@@ -171,3 +171,32 @@ Kasıtlı durumlar:
 - S7 = D ve S14 = C yapılıp onaylanınca anahtar `optik-ornek.txt` A anahtarıyla aynı olur. B kitapçığı optik dosyasındaki anahtar satırından
   kaydedilir → puanlar değişmez: Ahmet Yılmaz **72**, Ayşe Demir **52**, ortalama **62,74** (`AiAnswerKeyTests`).
 - Ders kodu `3301767` (7 hane) ve "2026-2027" maskelenmez (sadece 9 haneli sayılar).
+
+## Görev 27: soru ↔ öğrenme çıktısı eşleştirme önerisi (aynı soru-kitapcigi-A.pdf)
+Soru metinleri Görev 26'da ayrıştırılıp saklanır (`BookletQuestion`, A kitapçığı; onay gerekmez). Dersin ÖÇ metinleri
+(`bologna-2026-guz.json` ve demo geçmiş dönemle aynı):
+ÖÇ1 "Bulut bilişim kavramlarını ve hizmet modellerini (IaaS, PaaS, SaaS) açıklar." ·
+ÖÇ2 "Sanallaştırma ve konteyner teknolojilerini karşılaştırır." ·
+ÖÇ3 "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."
+
+Demo eşleştirici (`DemoOutcomeMatcher`, gerçek yapay zekâ değil): soru metni + doğru seçenek ile ÖÇ metni arasında ortak kelime kökü
+(ilk 5 harf); birçok ÖÇ'de geçen kelime ("bulut") daha az sayılır. En yüksek → Birincil; ikinci belirgin eşleşme → İkincil (%70 / %30);
+eşitlik veya ortak kavram yoksa **öneri yok**. Görev 27 için S8, S12, S23 metinleri küçük düzenlendi (cevaplar, S7 görseli ve S14 aynı).
+
+| Öneri | Sorular |
+|---|---|
+| ÖÇ1 Birincil %100 | 1, 3, 5, 9, 14, 16, 20 |
+| ÖÇ2 Birincil %100 | 6, 19, 22 |
+| ÖÇ3 Birincil %100 | 12, 17, 24 |
+| **ÖÇ1 Birincil %70 + ÖÇ3 İkincil %30** | **2** (hizmet, model, PaaS · Uygulama) |
+| **ÖÇ2 Birincil %70 + ÖÇ3 İkincil %30** | **8** (Konteyner, teknolojilerinde · ölçeklenebilir) |
+| **ÖÇ3 Birincil %70 + ÖÇ1 İkincil %30** | **23** (Güvenli, bulut, uygulamasında · bulut, hizmet) |
+| Öneri yok, elle eşleştirin | 4, 7 (metin okunamadı, görsel), 10, 11, 13, 15, 18, 21, 25 |
+
+Özet: 25 soru · 16 öneri (3 ikincil çıktılı) · 9 öneri yok · model `demo-eslestirici 1.0` (`AiOutcomeTests`).
+
+**ÖÇ başarısı (Görev 27):** öğrencinin ÖÇ puanı = Σ (alınan × ağırlık) / Σ (soru puanı × ağırlık); ÖÇ puanı ≥ eşik (Notlandırma
+Kuralları, varsayılan %50) → başarılı. Tek çıktılı eşleştirmede (ağırlık %100) sonuçlar öncekiyle aynı: 2025-2026 Bahar Ara Sınav
+ÖÇ1 %86,8 (33/38) · ÖÇ2 %84,2 (32/38) · ÖÇ3 %86,8 (33/38); Dönem ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8 (`OutcomeAnalysisDemoTests`).
+Örnek: Ara Sınav S1–S8 "ÖÇ1 Birincil %70 + ÖÇ2 İkincil %30" yapılırsa ağırlıklı toplamlar ÖÇ1 22,4 · ÖÇ2 41,6 · ÖÇ3 36 = **100**
+(sınav toplamı, çift sayım yok).
