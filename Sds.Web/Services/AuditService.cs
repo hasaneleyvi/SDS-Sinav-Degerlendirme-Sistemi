@@ -78,6 +78,11 @@ public static class AuditLabels
         AuditAction.AiRequestSent => "Yapay zekâ isteği",
         AuditAction.AnswerKeyApprovedFromAi => "Cevap anahtarı onayı (yapay zekâ)",
         AuditAction.OutcomeSuggestionsApplied => "Soru–çıktı önerisi kararı (yapay zekâ)",
+        AuditAction.ImprovementSuggested => "İyileştirme önerisi üretme (yapay zekâ)",
+        AuditAction.ImprovementDecided => "İyileştirme önerisi kararı",
+        AuditAction.ExamEvaluationSaved => "Sınavın değerlendirmesi kaydı",
+        AuditAction.ImprovementActionCreated => "İyileştirme eylemi ekleme",
+        AuditAction.ImprovementActionUpdated => "İyileştirme eylemi güncelleme",
         _ => action.ToString()
     };
 

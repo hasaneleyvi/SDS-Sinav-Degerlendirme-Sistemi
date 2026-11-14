@@ -1,0 +1,257 @@
+@inject IImprovementService Improvements
+@inject ISnackbar Snackbar
+
+@* Görev 28 (Yönerge §4 İyileştirme önerileri, Kabul Kriteri 8). Sayfa sadece servis çağırır: öneri kuralları ImprovementRules,
+   doğrulama ImprovementVerifier, akış ImprovementService. Yapay zekâ notları değiştirmez; kararı öğretim elemanı verir. *@
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h6">İyileştirme Önerileri (Yapay Zekâ)</MudText>
+    <MudSpacer />
+    @if (_state is { Ok: true, CanEdit: true } && _preview is null)
+    {
+        <MudButton Class="no-print" Variant="@(_state.Rows.Count > 0 ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" Size="Size.Small"
+                   StartIcon="@Icons.Material.Outlined.SmartToy" Disabled="_busy" OnClick="PreviewAsync">
+            @(_state.Rows.Count > 0 ? "Yeniden Üret" : "Öneri Üret")
+        </MudButton>
+    }
+</MudStack>
+<MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+    Yapay zekâ yalnızca bu raporun toplu sayılarını (soru başarısı, şık dağılımı, güçlük/ayırt edicilik, çıktı başarısı ve eşik) görür;
+    öğrenci adı veya numarası gönderilmez. Her öneri kaydedilmeden önce aynı analizle sunucuda doğrulanır. Öneriler notları değiştirmez.
+</MudText>
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-6" />
+}
+else if (_state.Ok)
+{
+    <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
+        @if (!_state.CanEdit && _state.ReadOnlyReason is not null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2 no-print">@_state.ReadOnlyReason</MudAlert>
+        }
+
+        @* 1) Gönderim onayı: kullanıcı neyin gideceğini görür *@
+        @if (_preview is not null)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-2 no-print" Icon="@Icons.Material.Outlined.Shield">
+                <MudText Typo="Typo.body2" Class="mb-1">
+                    Gönderilecek veri <b>sadece toplu istatistiktir</b> (öğrenci adı/numarası yok); çıktı metinleri kimliksizleştirildi:
+                    @_preview.Masking!.Total öğe maskelendi (@_preview.Masking.Summary). Sağlayıcı: <b>@_preview.Provider</b>.
+                    Öneriler siz kabul etmeden kesinleşmez.
+                </MudText>
+                <MudExpansionPanels Elevation="0" Dense="true" Class="mb-2">
+                    <MudExpansionPanel Text="Gönderilecek veriyi göster">
+                        <pre style="white-space: pre-wrap; font-size: 0.75rem; max-height: 16rem; overflow: auto; margin: 0;">@_preview.MaskedText</pre>
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy" OnClick="GenerateAsync">
+                        @(_busy ? "Öneriler üretiliyor..." : "Gönder ve Öneri Üret")
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="() => _preview = null">Vazgeç</MudButton>
+                </MudStack>
+            </MudAlert>
+        }
+
+        @if (_state.Rows.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                @(_state.GeneratedAt is null ? "Henüz öneri üretilmedi." : "Bu sınav için öneri yok: hiçbir kural tetiklenmedi.")
+            </MudText>
+        }
+        else
+        {
+            @if (_state.IsStale)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                    <b>Güncel değil — veriler değişti.</b> Öneriler üretildikten sonra analiz değişti (ör. not düzeltmesi). Bekleyen öneriler
+                    kabul edilemez; @(_state.CanEdit ? "\"Yeniden Üret\" ile güncel önerileri alın." : "dersin öğretim elemanı yeniden üretebilir.")
+                </MudAlert>
+            }
+            <MudText Typo="Typo.body2" Class="mb-2">
+                <b>@_state.Rows.Count öneri</b> · kabul @_state.Rows.Count(r => r.Accepted) · reddedilen @_state.Rows.Count(r => r.Status == ImprovementSuggestionStatus.Reddedildi)
+                · bekleyen @_state.Rows.Count(r => r.Pending) · Model: <code>@_state.Model</code> (@_state.Provider)
+                · üretildi: @_state.GeneratedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+            </MudText>
+            <div style="overflow-x: auto;">
+                <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                    <thead>
+                        <tr><th>#</th><th>Öncelik</th><th>Tür</th><th>Öneri</th><th>Gerekçe ve Kanıt</th><th>Durum</th><th class="no-print"></th></tr>
+                    </thead>
+                    <tbody>
+                        @{ var index = 0; }
+                        @foreach (var row in _state.Rows)
+                        {
+                            var current = row;
+                            index++;
+                            <tr class="@(_state.IsStale ? "report-cancelled" : null)">
+                                <td>@index</td>
+                                <td><MudChip T="string" Size="Size.Small" Color="@PriorityColor(row.Priority)">@ImprovementRules.PriorityName(row.Priority)</MudChip></td>
+                                <td style="white-space: nowrap;">@ImprovementRules.KindName(row.Kind)</td>
+                                <td style="min-width: 16rem;">
+                                    @if (_editingId == row.Id)
+                                    {
+                                        <MudTextField T="string" @bind-Value="_editText" Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                      MaxLength="ImprovementService.MaxTextLength" Counter="ImprovementService.MaxTextLength" />
+                                    }
+                                    else
+                                    {
+                                        <span>@row.FinalText</span>
+                                        @if (row.Status == ImprovementSuggestionStatus.Duzenlendi)
+                                        {
+                                            <div class="mud-text-secondary" style="font-size: 0.75rem;">AI önerisi: @row.AiText</div>
+                                        }
+                                    }
+                                </td>
+                                <td style="min-width: 14rem;">
+                                    <div>@row.Rationale</div>
+                                    <div class="mud-text-secondary" style="font-size: 0.75rem;">Kanıt: @row.EvidenceText</div>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@StatusColor(row.Status)">@ImprovementRules.StatusName(row.Status)</MudChip>
+                                    @if (!row.Pending)
+                                    {
+                                        <div class="mud-text-secondary" style="font-size: 0.75rem;">
+                                            @row.SourceLabel<br />@row.DecidedByName · @row.DecidedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                        </div>
+                                    }
+                                </td>
+                                <td class="no-print" style="white-space: nowrap;">
+                                    @if (_state.CanEdit && row.Pending)
+                                    {
+                                        @if (_editingId == row.Id)
+                                        {
+                                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || string.IsNullOrWhiteSpace(_editText))"
+                                                       OnClick="() => DecideAsync(current, ImprovementDecisionKind.Edit)">Kaydet</MudButton>
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _editingId = null">Vazgeç</MudButton>
+                                        }
+                                        else
+                                        {
+                                            <MudButton Size="Size.Small" Color="Color.Success" Variant="Variant.Text" Disabled="@(_busy || _state.IsStale)"
+                                                       OnClick="() => DecideAsync(current, ImprovementDecisionKind.Accept)">Kabul</MudButton>
+                                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" Disabled="@(_busy || _state.IsStale)"
+                                                       OnClick="() => StartEdit(current)">Düzenle</MudButton>
+                                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" Disabled="_busy"
+                                                       OnClick="() => DecideAsync(current, ImprovementDecisionKind.Reject)">Reddet</MudButton>
+                                        }
+                                    }
+                                    else if (row.Accepted && OnConvert.HasDelegate && _state.CanEdit)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TrendingUp"
+                                                   OnClick="() => OnConvert.InvokeAsync(current)">Eyleme dönüştür</MudButton>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </div>
+        }
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>Kabul edilen öneri "Eyleme dönüştür" (Görev 28-C); verilmezse düğme görünmez.</summary>
+    [Parameter]
+    public EventCallback<ImprovementRow> OnConvert { get; set; }
+
+    /// <summary>Öneriler değişince (kabul / düzenleme) üst sayfa (Sınavın Değerlendirmesi taslağı) bilgilendirilir.</summary>
+    [Parameter]
+    public EventCallback<ImprovementState> OnChanged { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ImprovementState? _state;
+    private AiSendPreview? _preview;
+    private bool _busy;
+    private int? _editingId;
+    private string? _editText;
+    private int _userId;
+    private UserRole _role;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _state = await Improvements.GetStateAsync(ExamId, _userId, _role);
+        await OnChanged.InvokeAsync(_state);
+    }
+
+    private async Task PreviewAsync()
+    {
+        _busy = true;
+        var preview = await Improvements.PreviewAsync(ExamId, _userId, _role);
+        _busy = false;
+        if (!preview.Ok)
+        {
+            Snackbar.Add(preview.Errors.FirstOrDefault() ?? "Öneri üretilemez.", Severity.Error);
+            return;
+        }
+        _preview = preview;
+    }
+
+    private async Task GenerateAsync()
+    {
+        _busy = true;
+        var result = await Improvements.GenerateAsync(ExamId, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("Öneri üretilemedi.")), Severity.Error);
+            return;
+        }
+        _preview = null;
+        _editingId = null;
+        foreach (var warning in result.Warnings)
+            Snackbar.Add(warning, Severity.Warning);
+        await ReloadAsync();
+        Snackbar.Add($"{_state!.Rows.Count} öneri üretildi; karar bekliyor.", Severity.Success);
+    }
+
+    private void StartEdit(ImprovementRow row)
+    {
+        _editingId = row.Id;
+        _editText = row.AiText;
+    }
+
+    private async Task DecideAsync(ImprovementRow row, ImprovementDecisionKind decision)
+    {
+        _busy = true;
+        var result = await Improvements.DecideAsync(ExamId, row.Id, decision, decision == ImprovementDecisionKind.Edit ? _editText : null, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("İşlem yapılamadı.")), Severity.Error);
+            await ReloadAsync();
+            return;
+        }
+        _editingId = null;
+        await ReloadAsync();
+    }
+
+    private static Color PriorityColor(ImprovementPriority priority) => priority switch
+    {
+        ImprovementPriority.Yuksek => Color.Error,
+        ImprovementPriority.Orta => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static Color StatusColor(ImprovementSuggestionStatus status) => status switch
+    {
+        ImprovementSuggestionStatus.Kabul or ImprovementSuggestionStatus.Duzenlendi => Color.Success,
+        ImprovementSuggestionStatus.Reddedildi => Color.Error,
+        _ => Color.Default
+    };
+}

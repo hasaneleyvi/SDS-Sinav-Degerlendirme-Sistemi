@@ -53,7 +53,13 @@ public enum AuditAction
     AiRequestSent,
     AnswerKeyApprovedFromAi,
     // Görev 27: yapay zekâ soru–çıktı önerisinin kabulü / düzenlenmesi / silinmesi
-    OutcomeSuggestionsApplied
+    OutcomeSuggestionsApplied,
+    // Görev 28: iyileştirme önerileri, sınavın değerlendirmesi, sürekli iyileştirme (MÜDEK)
+    ImprovementSuggested,
+    ImprovementDecided,
+    ExamEvaluationSaved,
+    ImprovementActionCreated,
+    ImprovementActionUpdated
 }
 
 /// <summary>

@@ -371,7 +371,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     /// bağlı olduğu ESKİ sürümler. Tamamlanmış sınav eski sürümde kaldığı için sonuçları değişmez; yeni sürüm/yeni ÖÇ
     /// bu sınavda "ölçülmedi" görünür. Taslak sınavın eski sürüme bağlantısı olmaz (OutcomeStore yeni sürüme taşır).
     /// </summary>
-    private async Task<List<OutcomeItem>> OutcomesForExamAsync(int courseId, int examId)
+    internal static async Task<List<OutcomeItem>> OutcomesForExamAsync(AppDbContext db, int courseId, int examId)
     {
         var linked = db.OutcomeQuestions.Where(q => q.ExamId == examId).Select(q => q.LearningOutcomeId);
         return ToItems(await db.LearningOutcomes.AsNoTracking()
@@ -413,7 +413,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             Status = ExamFileStatus.Ok,
             QuestionCount = questionCount,
             OpenFrom = openFrom,
-            Outcomes = await OutcomesForExamAsync(access.Exam!.CourseId, examId),
+            Outcomes = await OutcomesForExamAsync(db, access.Exam!.CourseId, examId),
             Links = links.Select(l => (l.OutcomeId, l.QuestionNo)).ToHashSet(),
             Details = links.ToDictionary(l => (l.OutcomeId, l.QuestionNo)),
             BookletMapMissing = map.Required && !map.Saved
@@ -463,7 +463,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return Fail(ExamFileStatus.Invalid, "Önce kitapçık soru eşleştirmesini kaydedin.");
 
         // Seçilebilenler: güncel çıktılar + bu sınavın zaten bağlı olduğu eski sürümler (başka eski sürüm bağlanamaz)
-        var courseOutcomes = (await OutcomesForExamAsync(access.Exam!.CourseId, examId)).Select(o => o.Id).ToHashSet();
+        var courseOutcomes = (await OutcomesForExamAsync(db, access.Exam!.CourseId, examId)).Select(o => o.Id).ToHashSet();
         var list = OutcomeWeights.Normalize(links);
         if (list.Any(l => !courseOutcomes.Contains(l.OutcomeId)))
             return Fail(ExamFileStatus.Invalid, "Bu derse ait olmayan öğrenme çıktısı seçildi.");
@@ -562,16 +562,51 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var access = await examService.GetExamForUserAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return null;
+        return await CalculateOutcomeSuccessAsync(db, examId, thresholdPercent);
+    }
 
+    /// <summary>
+    /// Çıktı başarısı hesabı — YETKİ KONTROLÜ YOK (çağıran kontrol eder). Görev 28: Sürekli İyileştirme etkisi (Dekanlık görünümü
+    /// dahil) aynı hesabı kullanır. thresholdPercent: geçici eşik; null → sınavın döneminin Notlandırma Kuralları eşiği.
+    /// </summary>
+    internal static async Task<List<OutcomeSuccess>> CalculateOutcomeSuccessAsync(AppDbContext db, int examId, int? thresholdPercent = null)
+    {
         var exam = await db.Exams.AsNoTracking().Include(e => e.Course).FirstAsync(e => e.Id == examId);
         // Eşik: geçici değer (sınav analiz sayfası) veya sınavın döneminin Notlandırma Kuralları eşiği
         var threshold = thresholdPercent is int t and >= 1 and <= 100
             ? t
             : await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
         var links = await LoadLinksAsync(db, examId);
-        var items = await OutcomesForExamAsync(exam.CourseId, examId);
+        var items = await OutcomesForExamAsync(db, exam.CourseId, examId);
 
         // Öğrenci × soru puanları ve soru tam puanları (sınav türüne göre); hesap tek yerde: OutcomeAnalysis.Calculate
+        var (students, questionMax, cancelled) = await LoadStudentPointsAsync(db, exam);
+
+        return items.Select(o =>
+        {
+            var own = links.Where(l => l.OutcomeId == o.Id).OrderBy(l => l.QuestionNo).ToList();
+            var questions = own.Select(l => l.QuestionNo).ToList();
+            if (own.Count == 0)
+                return new OutcomeSuccess(o.Id, o.Label, questions, 0, 0, null, o.Text) { ThresholdPercent = threshold };
+            var result = OutcomeAnalysis.Calculate(own, students, questionMax, threshold, cancelled);
+            return new OutcomeSuccess(o.Id, o.Label, questions, result.Successful, result.Total, result.Rate, o.Text)
+            {
+                WeightedTotal = result.WeightedTotal,
+                Status = OutcomeAnalysis.StatusOf(questions.Count, result.Total),
+                ThresholdPercent = threshold,
+                Details = result.Details
+            };
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Öğrenci × soru puanları (sınav türüne göre), soru tam puanları ve iptal edilen sorular. Çıktı başarısı ve madde ayırt edicilik
+    /// (Görev 28) aynı veriyi kullanır. Öğrenciler numara sırasıyla gelir (sonuçlar sıradan bağımsız; ayırt edicilikte eşitlik sırası).
+    /// </summary>
+    internal static async Task<(List<IReadOnlyDictionary<int, QuestionPoints>> Students, Dictionary<int, decimal> QuestionMax, HashSet<int> Cancelled)>
+        LoadStudentPointsAsync(AppDbContext db, Exam exam)
+    {
+        var examId = exam.Id;
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
         var keyA = keys.TryGetValue("A", out var a) ? a : [];
         var questionMax = keyA.Where(q => !q.IsCancelled).ToDictionary(q => q.QuestionNo, q => q.Points);
@@ -595,22 +630,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             students = OutcomeAnalysis.MultipleChoicePoints(keys, await LoadMapAsync(db, examId),
                 await LoadStudentAnswersAsync(db, examId), exam.QuestionCount);
         }
-
-        return items.Select(o =>
-        {
-            var own = links.Where(l => l.OutcomeId == o.Id).OrderBy(l => l.QuestionNo).ToList();
-            var questions = own.Select(l => l.QuestionNo).ToList();
-            if (own.Count == 0)
-                return new OutcomeSuccess(o.Id, o.Label, questions, 0, 0, null, o.Text) { ThresholdPercent = threshold };
-            var result = OutcomeAnalysis.Calculate(own, students, questionMax, threshold, cancelled);
-            return new OutcomeSuccess(o.Id, o.Label, questions, result.Successful, result.Total, result.Rate, o.Text)
-            {
-                WeightedTotal = result.WeightedTotal,
-                Status = OutcomeAnalysis.StatusOf(questions.Count, result.Total),
-                ThresholdPercent = threshold,
-                Details = result.Details
-            };
-        }).ToList();
+        return (students, questionMax, cancelled);
     }
 
     /// <summary>
@@ -620,6 +640,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     internal static Task<List<StudentAnswers>> LoadStudentAnswersAsync(AppDbContext db, int examId) =>
         db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId && s.Attended && s.OptikRecordId != null && s.Booklet != null)
+            .OrderBy(s => s.StudentNumber)
             .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
             .ToListAsync();
 
@@ -631,6 +652,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     {
         var attended = await db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId && s.Attended)
+            .OrderBy(s => s.StudentNumber)
             .Select(s => new { s.StudentNumber, s.Booklet, s.OptikRecordId })
             .ToListAsync();
         var answers = await db.OptikRecords.AsNoTracking()

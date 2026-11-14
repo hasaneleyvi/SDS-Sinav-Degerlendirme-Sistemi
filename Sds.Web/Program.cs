@@ -127,6 +127,7 @@ builder.Services.AddScoped<AiRequestLogService>();
 builder.Services.AddScoped<IQuestionFileService, QuestionFileService>();
 builder.Services.AddScoped<IAiAnswerKeyService, AiAnswerKeyService>();
 builder.Services.AddScoped<IAiOutcomeService, AiOutcomeService>();
+builder.Services.AddScoped<IImprovementService, ImprovementService>();
 
 var app = builder.Build();
 

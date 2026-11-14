@@ -21,6 +21,10 @@ public record QuestionSuccess(int QuestionNo, decimal? Rate, bool IsCancelled, c
     public bool IsOpen { get; init; }
     /// <summary>Doğru yapan öğrenci sayısı (çoktan seçmeli).</summary>
     public int CorrectCount { get; init; }
+    /// <summary>Madde ayırt edicilik indeksi D (Görev 28, <see cref="ItemDiscrimination"/>); iptal edilen soruda veya yetersiz veride null.</summary>
+    public decimal? Discrimination { get; init; }
+    /// <summary>Güçlük düzeyi (1 Çok Kolay … 5 Çok Zor; <see cref="QuestionAnalysisService.Difficulty"/>); iptalde null.</summary>
+    public int? Difficulty => IsCancelled || Rate is null ? null : QuestionAnalysisService.Difficulty(Rate.Value);
 }
 
 /// <summary>Şık dağılımı satırı (A'ya göre birleştirilmiş): A–E yüzdeleri ve boş yüzdesi.</summary>
@@ -107,6 +111,9 @@ public class ExamReport
     // Soru analizi
     public List<QuestionSuccess> Questions { get; init; } = [];
     public List<QuestionSuccess> MostMissed { get; init; } = [];
+    /// <summary>Ayırt edicilikte sayılan öğrenci (puanı olan giren); <see cref="ItemDiscrimination.MinStudents"/>'ten azsa D hesaplanmaz.</summary>
+    public int DiscriminationStudentCount { get; init; }
+    public bool HasDiscrimination => DiscriminationStudentCount >= ItemDiscrimination.MinStudents;
     /// <summary>Sadece çoktan seçmeli.</summary>
     public List<OptionDistributionRow> Options { get; init; } = [];
 

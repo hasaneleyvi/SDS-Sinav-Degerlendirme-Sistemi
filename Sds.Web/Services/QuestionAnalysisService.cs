@@ -158,6 +158,7 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
     {
         var attended = await db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId && s.Attended)
+            .OrderBy(s => s.StudentNumber)
             .Select(s => s.StudentNumber)
             .ToListAsync();
         var scores = (await db.QuestionScores.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync())

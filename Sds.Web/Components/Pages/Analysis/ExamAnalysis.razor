@@ -259,6 +259,54 @@ else
         </MudPaper>
     }
 
+    @* Görev 28 (Yönerge §5): madde güçlük ve ayırt edicilik — ItemDiscrimination (üst/alt %27), güçlük = Soru Bazlı Başarı oranından *@
+    <MudText Typo="Typo.h6" Class="mb-1">Madde Güçlük ve Ayırt Edicilik</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+        Güçlük: Soru Bazlı Başarı oranından (≥ %80 Çok Kolay … &lt; %20 Çok Zor). Ayırt edicilik (D): sınav toplam puanına göre üst ve alt
+        %27'lik grupların sorudaki başarı farkı (−1 … +1); D &lt; @ItemDiscrimination.WeakBelow.ToString("0.00", Tr) zayıf, negatif ters ayırt ediyor.
+    </MudText>
+    @if (!r.HasDiscrimination)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">
+            Ayırt edicilik için yeterli veri yok (@r.DiscriminationStudentCount öğrenci; en az @ItemDiscrimination.MinStudents gerekir).
+        </MudAlert>
+    }
+    else
+    {
+        <MudPaper Outlined="true" Class="mb-6 report-block">
+            <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                <thead>
+                    <tr><th>Soru</th><th>Başarı</th><th>Güçlük</th><th>Ayırt Edicilik (D)</th><th>Yorum</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var q in r.Questions)
+                    {
+                        <tr class="@(q.IsCancelled ? "report-cancelled" : null)">
+                            <td>@QuestionLabel(q.QuestionNo)</td>
+                            @if (q.IsCancelled)
+                            {
+                                <td colspan="4">İptal</td>
+                            }
+                            else
+                            {
+                                <td>%@Percent(q.Rate!.Value)</td>
+                                <td>@QuestionAnalysisService.DifficultyLabel(q.Difficulty!.Value)</td>
+                                <td>@(q.Discrimination?.ToString("0.00", Tr) ?? "-")</td>
+                                <td>
+                                    @if (q.Discrimination is decimal d)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                                 Color="@(d < ItemDiscrimination.WeakBelow ? Color.Warning : Color.Default)">@ItemDiscrimination.Interpretation(d)</MudChip>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+
     @* 7. Öğrenci performansı *@
     <MudText Typo="Typo.h6" Class="mb-2">Öğrenci Performans İncelemesi</MudText>
     <div class="no-print mb-3">
@@ -477,6 +525,9 @@ else
             </MudSimpleTable>
         </MudPaper>
     }
+
+    @* 9. Görev 28: yapay zekâ iyileştirme önerileri (sınav tamamlandığı için rapor açık) *@
+    <ImprovementPanel ExamId="ExamId" />
 }
 
 @code {
@@ -553,7 +604,9 @@ else
     // ÇS sorusu "7", açık uçlu soru "S26" (karmada açık uçlu sorular N+1'den başlar)
     private string QuestionLabel(int questionNo) => ExamLabels.QuestionLabel(questionNo, _report!.OpenFrom);
 
-    private static string Percent(decimal value) => value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    private static string Percent(decimal value) => value.ToString("0.#", Tr);
 
     private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
     {

@@ -353,6 +353,9 @@ public sealed class AiAnswerKeyTests : IDisposable
 
         public Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default) =>
             new DemoAiService().SuggestOutcomesAsync(request, cancellationToken);
+
+        public Task<AiImprovementResult> SuggestImprovementsAsync(AiImprovementRequest request, CancellationToken cancellationToken = default) =>
+            new DemoAiService().SuggestImprovementsAsync(request, cancellationToken);
     }
 
     private sealed class FailingAiService : IAiService
@@ -363,6 +366,9 @@ public sealed class AiAnswerKeyTests : IDisposable
             throw new AiException("kota aşıldı");
 
         public Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default) =>
+            throw new AiException("kota aşıldı");
+
+        public Task<AiImprovementResult> SuggestImprovementsAsync(AiImprovementRequest request, CancellationToken cancellationToken = default) =>
             throw new AiException("kota aşıldı");
     }
 }

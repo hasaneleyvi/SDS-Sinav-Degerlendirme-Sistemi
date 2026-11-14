@@ -205,6 +205,10 @@ public class ExamReportService(
             questions = [.. questions, .. open.Questions.Select(q => new QuestionSuccess(q.QuestionNo, q.SuccessRate, false, null) { IsOpen = true })];
             questionCount += open.Questions.Count;
         }
+        // Görev 28: madde ayırt edicilik (çıktı başarısıyla aynı öğrenci × soru puanlarından)
+        var (points, _, _) = await LearningOutcomeService.LoadStudentPointsAsync(db, exam);
+        var discrimination = ItemDiscrimination.Calculate(points, questions.Where(q => !q.IsCancelled).Select(q => q.QuestionNo));
+        questions = questions.Select(q => discrimination.TryGetValue(q.QuestionNo, out var d) ? q with { Discrimination = d } : q).ToList();
         var mixed = MixedExam.IsMixed(exam.Format);
         var defaultThreshold = await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
         var outcomeRows = await LoadOutcomesAsync(examId, userId, role, outcomeThresholdPercent);
@@ -239,6 +243,7 @@ public class ExamReportService(
             Distribution = statistics.CalculateDistribution(scores.Rows),
             Questions = questions,
             MostMissed = MostMissed(questions),
+            DiscriminationStudentCount = points.Count(s => s.Values.Any(p => p.Possible > 0)),
             Options = options,
             Students = scores.Rows.Where(r => r.Attended).Select(r => new ReportStudent(r.StudentNumber, r.FullName)).ToList(),
             Outcomes = outcomeRows,

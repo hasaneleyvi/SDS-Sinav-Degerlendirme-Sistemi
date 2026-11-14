@@ -16,6 +16,7 @@ public static class AiPurposes
 {
     public const string AnswerKeyParsing = "Cevap anahtarı ayrıştırma";
     public const string OutcomeMatching = "Soru–çıktı eşleştirme";
+    public const string Improvement = "İyileştirme önerisi";
 }
 
 /// <summary>Eşleştirilecek soru (KİMLİKSİZLEŞTİRİLMİŞ metin). Options A–E; CorrectAnswer: onaylı (yoksa önerilen) cevap, örn. "C".</summary>
@@ -71,6 +72,12 @@ public interface IAiService
     /// öğretim elemanı kabul eder, düzenler veya siler. Emin olmadığı soruda öneri vermez. Hata: <see cref="AiException"/>.
     /// </summary>
     Task<AiOutcomeResult> SuggestOutcomesAsync(AiOutcomeRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sınavın TOPLU istatistiklerinden iyileştirme önerileri (Görev 28, Yönerge §4). Her öneri kanıtıyla (soru, oran, şık, çıktı, eşik)
+    /// döner; sunucu kanıtı analizle doğrular (Kabul Kriteri 8). Sadece ÖNERİ: hiçbir notu değiştirmez. Hata: <see cref="AiException"/>.
+    /// </summary>
+    Task<AiImprovementResult> SuggestImprovementsAsync(AiImprovementRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>appsettings → "Ai" bölümü.</summary>
@@ -124,6 +131,14 @@ public class DemoAiService : IAiService
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(new AiOutcomeResult(DemoOutcomeMatcher.ModelName, DemoOutcomeMatcher.ModelVersion,
             DemoOutcomeMatcher.Suggest(request)));
+    }
+
+    /// <summary>İyileştirme önerisi: <see cref="ImprovementRules"/> eşikleriyle kurallı (<see cref="DemoImprovementAdvisor"/>), belirlenimci.</summary>
+    public Task<AiImprovementResult> SuggestImprovementsAsync(AiImprovementRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new AiImprovementResult(DemoImprovementAdvisor.ModelName, DemoImprovementAdvisor.ModelVersion,
+            DemoImprovementAdvisor.Suggest(request)));
     }
 
     private sealed class Block

@@ -38,6 +38,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ExamQuestionFile> ExamQuestionFiles => Set<ExamQuestionFile>();
     public DbSet<BookletQuestion> BookletQuestions => Set<BookletQuestion>();
     public DbSet<OutcomeSuggestion> OutcomeSuggestions => Set<OutcomeSuggestion>();
+    public DbSet<ImprovementSuggestion> ImprovementSuggestions => Set<ImprovementSuggestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -322,6 +323,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.AppliedLinks).HasMaxLength(500);
             e.Property(x => x.CorrectionLabel).HasMaxLength(1000);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Yapay zekâ iyileştirme önerisi (Görev 28): sınav silinince silinir; tür/öncelik/durum adıyla saklanır
+        modelBuilder.Entity<ImprovementSuggestion>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.OrderNo });
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AiText).HasMaxLength(1000);
+            e.Property(x => x.Rationale).HasMaxLength(1000);
+            e.Property(x => x.EvidenceJson).HasMaxLength(2000);
+            e.Property(x => x.AiModel).HasMaxLength(150);
+            e.Property(x => x.DataFingerprint).HasMaxLength(64);
+            e.Property(x => x.EditedText).HasMaxLength(1000);
+            e.Property(x => x.DecidedByName).HasMaxLength(200);
+            e.Ignore(x => x.FinalText);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 
