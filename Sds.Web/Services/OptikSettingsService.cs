@@ -163,7 +163,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
             case OptikTemplateChange.NewVersion:
                 await _audit.LogAsync(AuditAction.OptikTemplateVersionCreated, actorUserId,
                     $"Optik şablon yeni sürüm: {label}{rename}. Sürüm {result.Current.Version - 1} tamamlanmış sınavda / kapalı dönemde kullanıldığı için değiştirilmedi; " +
-                    $"{result.MovedDraftCount} taslak sınav yeni sürüme taşındı. Eski: {oldDescription}. Yeni: {Describe(result.Current)}.",
+                    $"{result.MovedDraftCount} taslak sınav yeni sürüme taşındı (dosyası yüklenmiş taslaklar, ham dosya saklanmadığı için eski sürümde kaldı). Eski: {oldDescription}. Yeni: {Describe(result.Current)}.",
                     AuditTargets.OptikTemplate, templateId);
                 break;
             case OptikTemplateChange.Edited:

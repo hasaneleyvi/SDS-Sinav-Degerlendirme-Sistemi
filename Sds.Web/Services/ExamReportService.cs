@@ -169,6 +169,9 @@ public class ExamReportService(
         var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
         var course = access!.Course!;
         var scores = await scoring.GetScoresAsync(examId, userId, role);
+        var optikSetting = exam.OptikFormSettingId is int settingId
+            ? await db.OptikFormSettings.AsNoTracking().Include(s => s.OptikTemplate).FirstOrDefaultAsync(s => s.Id == settingId)
+            : null;
 
         List<QuestionSuccess> questions;
         List<OptionDistributionRow> options = [];
@@ -225,6 +228,7 @@ public class ExamReportService(
             OpenQuestions = openQuestions,
             Parts = mixed ? CalculateParts(scores.Rows, MixedExam.MultipleChoiceMax(exam), exam.MaxScore) : null,
             BookletCount = exam.BookletCount,
+            OptikTemplateLabel = optikSetting is null ? null : OptikTemplateStore.Label(optikSetting.OptikTemplate?.Name, optikSetting.Version),
             CancelledQuestions = cancelled,
             MapKeyConflicts = mapWarnings,
             TotalStudents = scores.Rows.Count,

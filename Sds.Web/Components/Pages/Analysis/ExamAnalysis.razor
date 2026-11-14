@@ -121,6 +121,10 @@ else
                 @if (r.IsMultipleChoice)
                 {
                     <tr><th>Kitapçık Sayısı</th><td>@r.BookletCount</td></tr>
+                    @if (r.OptikTemplateLabel is { } optikLabel)
+                    {
+                        <tr><th>Optik Şablon</th><td>@optikLabel</td></tr>
+                    }
                 }
                 @if (r.CancelledQuestions.Count > 0)
                 {

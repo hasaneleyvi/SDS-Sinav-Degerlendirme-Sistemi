@@ -23,6 +23,7 @@ public class OptikParser : IOptikParser
         var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var seenNumbers = new HashSet<string>();
         var minLength = RequiredLength(setting);
+        var badRows = 0;
 
         for (var i = 0; i < lines.Length; i++)
         {
@@ -64,9 +65,41 @@ public class OptikParser : IOptikParser
                 result.Warnings.Add($"Satır {lineNumber}: {number} numarası dosyada birden fazla kez geçiyor.");
 
             result.Records.Add(new OptikParsedRecord(lineNumber, studentNo, name, booklet, answers, line));
+
+            // Şablon uyumu: öğrenci no sadece rakam, F alanı 'F' olmalı (cevap anahtarı satırları yukarıda ayrıldı)
+            var problem = RowProblem(number, line[setting.ExamTypeStart]);
+            if (problem is not null)
+            {
+                badRows++;
+                if (badRows <= MaxRowWarnings)
+                    result.Warnings.Add($"Satır {lineNumber}: {problem}");
+            }
         }
 
+        if (badRows > MaxRowWarnings)
+            result.Warnings.Add($"… ve {badRows - MaxRowWarnings} satırda daha aynı türden sorun var.");
+        if (IsTemplateMismatch(result.Records.Count, badRows))
+            result.Warnings.Insert(0, TemplateMismatchWarning);
+
         return result;
+    }
+
+    public const int MaxRowWarnings = 20;
+    public const string TemplateMismatchWarning =
+        "Seçilen şablon bu dosyaya uymuyor olabilir: satırların çoğunda öğrenci numarası rakamlardan oluşmuyor veya F alanı 'F' değil. Başka bir optik şablon seçin.";
+
+    /// <summary>Satırların yarısından fazlası hatalıysa şablon dosyaya uymuyor olabilir (TEK kural; önizleme ve yükleme aynı sonucu görür).</summary>
+    public static bool IsTemplateMismatch(int studentRows, int badRows) => studentRows > 0 && badRows * 2 > studentRows;
+
+    /// <summary>Öğrenci satırı şablona uymuyorsa Türkçe neden, uyuyorsa null.</summary>
+    public static string? RowProblem(string studentNo, char examTypeChar)
+    {
+        var problems = new List<string>();
+        if (!studentNo.All(char.IsAsciiDigit))
+            problems.Add($"öğrenci numarası sadece rakamlardan oluşmalı (\"{studentNo}\")");
+        if (char.ToUpperInvariant(examTypeChar) != 'F')
+            problems.Add($"F alanında 'F' bekleniyor ('{examTypeChar}' okundu)");
+        return problems.Count == 0 ? null : string.Join("; ", problems) + ".";
     }
 
     // Ayarlardaki en sağdaki alanın bittiği konum

@@ -32,7 +32,7 @@ else
     }
     <MudAlert Severity="Severity.Info" Class="mb-4">
         Şablonlar <b>sürümlenir</b>: tamamlanmış bir sınavda veya kapalı dönemde kullanılmış bir şablon düzenlenirse eski sürüm değişmez,
-        yeni sürüm (Sürüm 2, 3…) oluşur. Tamamlanmış sınavlar ve kapalı dönemler eski sürümde kalır; açık dönemdeki taslak sınavlar yeni sürüme geçer.
+        yeni sürüm (Sürüm 2, 3…) oluşur. Tamamlanmış sınavlar ve kapalı dönemler eski sürümde kalır; açık dönemdeki taslak sınavlardan sadece henüz optik dosyası yüklenmemiş olanlar yeni sürüme geçer (yüklenmiş dosya yeni sürümle yeniden okunamayacağı için o sınavlar eski sürümde kalır; dosya yeniden yüklenirse yeni sürüm kullanılır).
         Şablonlar silinmez, pasif yapılır.
     </MudAlert>
 
@@ -443,7 +443,7 @@ else
             {
                 OptikTemplateChange.NewVersion =>
                     $"Sürüm {result.Version} oluşturuldu. Tamamlanmış sınavlar ve kapalı dönemler Sürüm {result.Version - 1}'de kaldı; " +
-                    $"{result.MovedDraftCount} taslak sınav yeni sürüme geçti.",
+                    $"Optik dosyası henüz yüklenmemiş {result.MovedDraftCount} taslak sınav yeni sürüme geçti.",
                 OptikTemplateChange.Edited => $"Şablon kaydedildi (Sürüm {result.Version}).",
                 _ => "Kaydedildi; okuma ayarları değişmedi."
             };

@@ -28,8 +28,9 @@ public record OptikTemplateChangeResult(OptikTemplateChange Change, OptikFormSet
 /// <item>Sürüm hiç kilitli sınavda kullanılmamışsa yerinde güncellenir (gereksiz sürüm açılmaz).</item>
 /// <item>Şablon ve sürüm kayıtları silinmez; şablon pasif yapılır.</item>
 /// </list>
-/// Puanlama kayıtlı (standart) karakterlere baktığı için (OptikMarks) taslak sınavın daha önce yüklenmiş dosyası da yeniden
-/// yüklenene kadar değişmez. Yetki kontrolü çağırandadır.
+/// Ham optik dosyası SAKLANMAZ (sadece standart karakterlere çevrilmiş cevaplar); bu yüzden dosyası yüklenmiş bir sınav (taslak dahil)
+/// yeni sürümle yeniden okunamaz: sürümü kilitler ve eski sürümde kalır (etiket = verinin okunduğu sürüm, Görev 25-E). Yeni sürümle
+/// okumak için dosya yeniden yüklenir. Yetki kontrolü çağırandadır.
 /// </summary>
 public static class OptikTemplateStore
 {
@@ -154,7 +155,9 @@ public static class OptikTemplateStore
         if (SameReading(current, values))
             return new OptikTemplateChangeResult(OptikTemplateChange.None, current, 0);
 
-        var locked = await db.Exams.Where(e => e.OptikFormSettingId == current.Id).AnyAsync(LocksVersion);
+        // Ham dosya saklanmadığı için dosyası yüklenmiş sınav (taslak dahil) sürümü kilitler (Görev 25-E)
+        var locked = await db.Exams.Where(e => e.OptikFormSettingId == current.Id)
+            .AnyAsync(e => e.Status == ExamStatus.Tamamlandi || !e.Course.AcademicTerm.IsActive || db.OptikRecords.Any(r => r.ExamId == e.Id));
         if (!locked)
         {
             CopyReading(values, current);
@@ -175,9 +178,12 @@ public static class OptikTemplateStore
         db.OptikFormSettings.Add(next);
         await db.SaveChangesAsync();
 
-        // Açık dönemdeki taslak sınavlar yeni sürümle devam eder; tamamlanmış / kapalı dönem eski sürümde kalır
+        // Sadece dosyası HİÇ yüklenmemiş açık dönem taslakları yeni sürüme geçer. Dosyası yüklenmiş sınav (taslak dahil) eski sürümde
+        // kalır: ham dosya saklanmadığından yeniden okunamaz; etiket ile verinin okunduğu sürüm hep aynı olmalı.
+        // Yeni sürümle okumak için dosyalar sihirbazda yeniden yüklenir (yükleme güncel sürümü yazar).
         var moved = await db.Exams
-            .Where(e => e.OptikFormSettingId == current.Id && e.Status != ExamStatus.Tamamlandi && e.Course.AcademicTerm.IsActive)
+            .Where(e => e.OptikFormSettingId == current.Id && e.Status != ExamStatus.Tamamlandi && e.Course.AcademicTerm.IsActive
+                && !db.OptikRecords.Any(r => r.ExamId == e.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.OptikFormSettingId, next.Id));
         if (tx is not null)
             await tx.CommitAsync();
