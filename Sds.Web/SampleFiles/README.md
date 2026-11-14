@@ -200,3 +200,39 @@ Kuralları, varsayılan %50) → başarılı. Tek çıktılı eşleştirmede (a�
 ÖÇ1 %86,8 (33/38) · ÖÇ2 %84,2 (32/38) · ÖÇ3 %86,8 (33/38); Dönem ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8 (`OutcomeAnalysisDemoTests`).
 Örnek: Ara Sınav S1–S8 "ÖÇ1 Birincil %70 + ÖÇ2 İkincil %30" yapılırsa ağırlıklı toplamlar ÖÇ1 22,4 · ÖÇ2 41,6 · ÖÇ3 36 = **100**
 (sınav toplamı, çift sayım yok).
+
+## Görev 28: iyileştirme önerileri, Sınavın Değerlendirmesi, Sürekli İyileştirme (2025-2026 Bahar Bulut Bilişim)
+
+Veri: `optik-ornek.txt` ile girilen Ara Sınav (38 giren, ortalama 62,74). Yapay zekâya SADECE toplu istatistik gider.
+
+### Madde güçlük ve ayırt edicilik (analiz raporundaki yeni tablo)
+Ayırt edicilik D = üst %27 grubun başarısı − alt %27 grubun başarısı (38 öğrenci → grup 10 öğrenci). Zayıf: D < 0,20.
+D < 0,20 olan sorular: S2 −0,10 · S9 0,00 · S13 −0,20 · S19 −0,10 · S21 0,10 · S24 0,10.
+
+### Demo öneri kuralları (`ImprovementRules`, eşikler ayar sabiti)
+| Kural | Eşik | Öncelik |
+|---|---|---|
+| ÖÇ başarı oranı (başarılı/ölçülen) < hedef → "çıktıya daha fazla süre, örnek soru" | %70 | < %50 Yüksek, değilse Orta |
+| Soru başarısı < eşik → "konu tekrarı / örnek çözüm" | %40 (Yüksek), %50 (Orta) | |
+| En çok seçilen yanlış şık ≥ eşik veya ≥ doğru şık oranı → "soru ifadesi / çeldirici" | %20 | doğru şık kadar seçildiyse Yüksek, değilse Orta |
+| Ayırt edicilik < eşik → "soruyu gözden geçirin" | 0,20 | negatifse Yüksek, değilse Orta |
+
+### Ara Sınav için beklenen öneriler ("Öneri Üret" sonrası, sırasıyla)
+| # | Öncelik | Tür | Kanıt (ekrandaki tablolarla aynı) |
+|---|---|---|---|
+| 1 | Yüksek | Ayırt edicilik | S2: D = −0,10, başarı %47,4 (ÖÇ1) |
+| 2 | Yüksek | Ayırt edicilik | S13: D = −0,20, başarı %68,4 (ÖÇ2) |
+| 3 | Yüksek | Ayırt edicilik | S19: D = −0,10, başarı %73,7 (ÖÇ3) |
+| 4 | Orta | Soru başarısı | S2: %47,4 < %50 (ÖÇ1) |
+| 5 | Orta | Çeldirici | S9: yanlış B %23,7 (doğru D %60,5), eşik %20 (ÖÇ2) |
+| 6 | Orta | Ayırt edicilik | S9: D = 0,00, başarı %60,5 |
+| 7 | Orta | Ayırt edicilik | S21: D = 0,10, başarı %55,3 |
+| 8 | Orta | Ayırt edicilik | S24: D = 0,10, başarı %68,4 |
+
+ÖÇ önerisi yok: ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8 (hepsi %70 hedefinin üstünde). Hiçbir not değişmez (ortalama 62,74 kalır).
+
+### Sürekli İyileştirme — demo eylem
+2024-2025 Güz'de kararlaştırılan, 2025-2026 Bahar'da uygulanan ÖÇ3 eylemi (durum: Uygulandı).
+Etki: önce **%86,8** (66/76 öğrenci ölçümü, 2024-2025 Güz) → sonra **%86,8** (66/76, 2025-2026 Bahar), fark **0**.
+Fark 0 çünkü iki dönem aynı örnek optik dosyalarını ters sırayla kullanıyor (mevcut demo değerleri korunmak için veri değiştirilmedi).
+Ekranda ayrıca "ÖÇ3 tanımı değişti: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." → "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."" notu görünür.
