@@ -88,6 +88,23 @@ else
                         </MudPaper>
                     }
                 </div>
+                @* Görev 26 (Kabul Kriteri 5): yapay zekâ önerisinden onaylandıysa model ve öğretim elemanının düzelttiği satırlar *@
+                @if (_state.AiBooklets.TryGetValue(letter, out var ai) && ai.Approved)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2" Icon="@Icons.Material.Outlined.SmartToy">
+                        Yapay zekâ önerisinden onaylandı (<code>@ai.Model</code>) ·
+                        @(ai.Corrections.Count == 0 ? "öneri değiştirilmeden onaylandı" : $"{ai.Corrections.Count} satır öğretim elemanınca düzeltildi:")
+                        @if (ai.Corrections.Count > 0)
+                        {
+                            <ul class="my-1 pl-4">
+                                @foreach (var correction in ai.Corrections)
+                                {
+                                    <li>@correction</li>
+                                }
+                            </ul>
+                        }
+                    </MudAlert>
+                }
             }
             else
             {
@@ -100,8 +117,18 @@ else
                 <MudRadioGroup T="string" @bind-Value="booklet.Mode">
                     <MudRadio T="string" Value="@("optik")">Optikten seç</MudRadio>
                     <MudRadio T="string" Value="@("manuel")">Manuel giriş</MudRadio>
+                    <MudRadio T="string" Value="@("ai")">Soru dosyasından (Yapay Zekâ)</MudRadio>
                 </MudRadioGroup>
 
+                @if (booklet.Mode == "ai")
+                {
+                    @* Görev 26: öneri → düzeltme → "Anahtarı Onayla" (aynı kayıt mantığı: AnswerKeyService.SaveBookletAsync) *@
+                    <AiAnswerKeyPanel @key="@($"{letter}-{_aiPanelVersion}")" ExamId="ExamId" Booklet="@letter" EditMode="EditMode"
+                                      Settings="@(new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple))"
+                                      OnApproved="result => OnAiApprovedAsync(letter, result)" />
+                }
+                else
+                {
                 @if (booklet.Mode == "optik")
                 {
                     <MudSelect T="int" Value="booklet.SelectedLine" ValueChanged="line => ApplyOptikLine(booklet, line)"
@@ -150,6 +177,7 @@ else
 
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
                            Disabled="_busy" OnClick="() => SaveAsync(letter)">Kitapçığı Kaydet</MudButton>
+                }
             }
         </MudPaper>
     }
@@ -280,6 +308,8 @@ else
     private bool _dynamic = true;
     private bool _multiple;
     private bool _busy;
+    // Yapay zekâ paneli onaydan/sıfırlamadan sonra yeniden oluşturulsun (@key)
+    private int _aiPanelVersion;
 
     // İptal edilen sorular
     private CancelMethod _cancelMethod;
@@ -335,6 +365,11 @@ else
                     edit.Points[q.QuestionNo - 1] = q.Points;
                     edit.Cancelled[q.QuestionNo - 1] = q.IsCancelled;
                 }
+            }
+            else if (_state.AiBooklets.TryGetValue(letter, out var ai) && !ai.Approved)
+            {
+                // Onay bekleyen yapay zekâ önerisi varsa o açılır (Görev 26)
+                edit.Mode = "ai";
             }
             else if (i < keyLines.Count)
             {
@@ -443,7 +478,22 @@ else
         Snackbar.Add(result.Rescored
             ? $"Kitapçık {letter} kaydedildi; puanlar yeniden hesaplandı.{ChangedText(result.ChangedStudents)}"
             : $"Kitapçık {letter} kaydedildi", Severity.Success);
+        await ReloadAfterSaveAsync(letter);
+    }
 
+    // Görev 26: yapay zekâ önerisi onaylandı → kitapçık kaydedildi (aynı yenileme)
+    private async Task OnAiApprovedAsync(string letter, AiApproveResult result)
+    {
+        var corrections = result.Corrections.Count == 0 ? "" : $" {result.Corrections.Count} satır düzeltildi.";
+        Snackbar.Add(result.Rescored
+            ? $"Kitapçık {letter} anahtarı onaylandı; puanlar yeniden hesaplandı.{ChangedText(result.ChangedStudents)}{corrections}"
+            : $"Kitapçık {letter} anahtarı onaylandı ve kaydedildi.{corrections}", Severity.Success);
+        _aiPanelVersion++;
+        await ReloadAfterSaveAsync(letter);
+    }
+
+    private async Task ReloadAfterSaveAsync(string letter)
+    {
         // Ekran sunucudan yeniden yüklenir. Diğer kitapçıklardaki (veya bu kitapçıktaki) kaydedilmemiş
         // İptal işaretleri ve yöntem seçimi kaybolmasın diye önce saklanır, sonra geri yazılır.
         var pendingCancels = _cancelDirty
@@ -550,6 +600,7 @@ else
             _errors = ["Sıfırlama yapılamadı: sınava erişim yetkiniz yok."];
             return;
         }
+        _aiPanelVersion++;
         await LoadAsync();
     }
 }

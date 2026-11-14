@@ -91,6 +91,8 @@ public class ExamFileService(
         await db.OptikRecords.Where(r => r.ExamId == examId).ExecuteDeleteAsync();
         await db.ClassListEntries.Where(c => c.ExamId == examId).ExecuteDeleteAsync();
         await db.AnswerKeyItems.Where(k => k.ExamId == examId).ExecuteDeleteAsync();
+        // Görev 26: yapay zekâ önerisinden onaylanan satırlar taslağa döner (soru metinleri kalır)
+        await AiAnswerKeyService.ClearApprovalsAsync(db, examId);
 
         foreach (var key in optikResult.KeyLines)
         {

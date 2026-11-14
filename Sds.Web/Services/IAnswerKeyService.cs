@@ -7,6 +7,9 @@ public record AnswerKeySettings(decimal MaxScore, int BookletCount, bool Dynamic
 /// <summary>Anahtardaki bir soru. IsCancelled: iptal edilen soru (bu kitapçıktaki numarasıyla).</summary>
 public record AnswerKeyQuestion(int QuestionNo, string CorrectAnswers, decimal Points, bool IsCancelled = false);
 
+/// <summary>Kitapçığın yapay zekâ durumu (Görev 26). Corrections: "S14 AI: D → Öğretim elemanı: C".</summary>
+public record AiBookletSummary(bool Approved, string? Model, List<string> Corrections);
+
 /// <summary>"Optikten seç" listesindeki bir satır.</summary>
 public record OptikLineOption(int LineNumber, bool IsKeyLine, string Label, string Booklet, string Answers);
 
@@ -21,6 +24,8 @@ public class AnswerKeyState
     public CancelMethod CancelMethod { get; init; }
     public Dictionary<string, List<AnswerKeyQuestion>> Keys { get; init; } = [];
     public List<OptikLineOption> OptikLines { get; init; } = [];
+    /// <summary>Görev 26: yapay zekâ önerisi olan kitapçıklar (taslak veya onaylı).</summary>
+    public Dictionary<string, AiBookletSummary> AiBooklets { get; init; } = [];
 }
 
 public class SaveBookletResult

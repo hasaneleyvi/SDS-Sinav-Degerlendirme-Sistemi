@@ -65,7 +65,13 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
             CancelMethod = exam.CancelMethod,
             Keys = keys,
-            OptikLines = lines.Select(ToOption).ToList()
+            OptikLines = lines.Select(ToOption).ToList(),
+            AiBooklets = (await db.BookletQuestions.AsNoTracking().Where(q => q.ExamId == examId).ToListAsync())
+                .GroupBy(q => q.Booklet)
+                .ToDictionary(g => g.Key, g => new AiBookletSummary(
+                    g.All(q => q.ApprovedAt != null),
+                    g.First().AiModel,
+                    g.OrderBy(q => q.QuestionNo).SelectMany(AiAnswerKeyService.CorrectionLabels).ToList()))
         };
     }
 
@@ -135,6 +141,17 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
         exam.KeyBookletsSaved = string.Join(",", saved.OrderBy(b => b));
 
+        // Görev 26: yapay zekâ önerisinden onaylanmış kitapçık sonradan elle değiştirilirse onaylanan değerler de güncellenir
+        // (yapay zekâ önerisi aynı kalır → "AI: B → Öğretim elemanı: C" her zaman kayıtlı anahtarla karşılaştırılır)
+        var approved = await db.BookletQuestions
+            .Where(q => q.ExamId == examId && q.Booklet == booklet && q.ApprovedAt != null)
+            .ToListAsync();
+        foreach (var question in approved.Where(q => q.QuestionNo <= questionCount))
+        {
+            question.ApprovedAnswer = NormalizeAnswer(answers[question.QuestionNo - 1]);
+            question.ApprovedPoints = finalPoints[question.QuestionNo - 1];
+        }
+
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
@@ -192,6 +209,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
         exam.KeyBookletsSaved = string.Empty;
         await db.SaveChangesAsync();
+        // Yapay zekâ önerisinden onaylanan satırlar taslağa döner (anahtar artık yok)
+        await AiAnswerKeyService.ClearApprovalsAsync(db, examId);
         await tx.CommitAsync();
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }

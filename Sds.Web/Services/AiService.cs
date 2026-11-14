@@ -201,6 +201,13 @@ public class DemoAiService : IAiService
     private static AiParsedQuestion Interpret(Block block, bool allowMultiple)
     {
         var text = string.Join(" ", block.TextLines).Trim();
+        // "(4" ve "puan)" iki satıra bölünmüş olabilir (PDF satır kaydırma): birleşik metinde de aranır
+        var points = PointsInText.Match(text);
+        if (points.Success)
+        {
+            block.Points ??= ParseDecimal(points.Groups[1].Value);
+            text = Regex.Replace(PointsInText.Replace(text, " "), @"\s+", " ").Trim();
+        }
         var optionCount = block.Options.Count(o => o is not null);
         var letters = block.AnswerText is null
             ? []

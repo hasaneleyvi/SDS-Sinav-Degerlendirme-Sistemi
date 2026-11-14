@@ -1,0 +1,368 @@
+@inject IAiAnswerKeyService AiKeys
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+@* Görev 26: "Soru dosyasından (Yapay Zekâ)". Öneri → öğretim elemanı düzeltir → "Anahtarı Onayla" (onaysız kesinleşmez). *@
+
+@if (_state is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_state.Ok)
+{
+    <MudAlert Severity="Severity.Error" Dense="true">Bu sınava erişim yetkiniz yok.</MudAlert>
+}
+else if (_state.File is null)
+{
+    <MudAlert Severity="Severity.Info" Dense="true">
+        Kitapçık @Booklet için soru dosyası yüklenmedi. Adım 1'deki <b>Soru dosyaları</b> bölümünden PDF veya Word (.docx) yükleyin.
+    </MudAlert>
+}
+else
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+        <MudIcon Icon="@Icons.Material.Outlined.Description" Size="Size.Small" />
+        <MudText Typo="Typo.body2"><b>@_state.File.FileName</b></MudText>
+        <MudSpacer />
+        @if (_preview is null)
+        {
+            <MudButton Variant="@(_state.HasDraft ? Variant.Outlined : Variant.Filled)" Color="Color.Primary" Size="Size.Small"
+                       StartIcon="@Icons.Material.Outlined.SmartToy" Disabled="_busy" OnClick="PreviewAsync">
+                @(_state.HasDraft ? "Yeniden Ayrıştır" : "Yapay Zekâ ile Ayrıştır")
+            </MudButton>
+        }
+    </MudStack>
+
+    @* 1) Gönderim onayı: kimliksizleştirilmiş metin gösterilir; kullanıcı onaylamadan hiçbir şey gönderilmez *@
+    @if (_preview is not null)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-3" Icon="@Icons.Material.Outlined.Shield">
+            <MudText Typo="Typo.body2" Class="mb-1">
+                Soru dosyasının metni <b>kimliksizleştirildi</b>: @_preview.Masking!.Total öğe maskelendi (@_preview.Masking.Summary).
+                Metin yapay zekâ sağlayıcısına (<b>@_preview.Provider</b>) gönderilecek. Öneri, siz onaylamadan cevap anahtarı olmaz.
+            </MudText>
+            <MudExpansionPanels Elevation="0" Dense="true" Class="mb-2">
+                <MudExpansionPanel Text="Gönderilecek metni göster">
+                    <pre style="white-space: pre-wrap; font-size: 0.75rem; max-height: 16rem; overflow: auto; margin: 0;">@_preview.MaskedText</pre>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+            <MudStack Row="true" Spacing="2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy" OnClick="ParseAsync">
+                    @(_busy ? "Ayrıştırılıyor..." : "Gönder ve Ayrıştır")
+                </MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="() => _preview = null">Vazgeç</MudButton>
+            </MudStack>
+        </MudAlert>
+    }
+
+    @foreach (var warning in _warnings)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@warning</MudAlert>
+    }
+
+    @if (_state.HasDraft)
+    {
+        var unreadable = _rows.Count(r => r.Status == AiParseStatus.Okunamadi);
+        var unfilled = _rows.Count(r => r.Status == AiParseStatus.Okunamadi && r.Answer.Length == 0);
+        var low = _rows.Count(r => r.Status == AiParseStatus.DusukGuven);
+
+        <MudText Typo="Typo.body2" Class="mb-2">
+            <b>@_rows.Count soru</b> · @(_rows.Count - unreadable - low) okundu · @low düşük güven · @unreadable okunamadı
+            · Model: <code>@_state.Model</code> (@_state.Provider) · kimliksizleştirildi: @_state.MaskedCount öğe maskelendi
+        </MudText>
+
+        @if (_state.CountMismatch)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">
+                Öneri @_rows.Count soru, sınav @_state.QuestionCount soru: soru sayısı değişmiş. Soru dosyasını yeniden ayrıştırın.
+            </MudAlert>
+        }
+        @if (unfilled > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                Yapay zekâ @unfilled soruyu okuyamadı; bu soruların cevabı <b>uydurulmadı</b>. Sarı satırların cevabını siz girin —
+                doldurulmadan anahtar onaylanamaz.
+            </MudAlert>
+        }
+        @if (low > 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                @low soruda cevap belirsiz (Düşük güven): öneriyi kontrol edin, gerekirse düzeltin.
+            </MudAlert>
+        }
+
+        <div style="overflow-x: auto;">
+            <MudSimpleTable Dense="true" Elevation="0" Bordered="true" Style="min-width: 60rem;">
+                <thead>
+                    <tr>
+                        <th style="width: 3rem;">No</th>
+                        <th>Soru metni</th>
+                        <th>Seçenekler (A–E)</th>
+                        <th style="width: 15rem;">Önerilen cevap</th>
+                        <th style="width: 7rem;">Puan</th>
+                        <th style="width: 14rem;">Durum ve not</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _rows)
+                    {
+                        var r = row;
+                        var missing = r.Status == AiParseStatus.Okunamadi && r.Answer.Length == 0;
+                        <tr style="@(r.Status == AiParseStatus.Okunamadi ? "background: rgba(255, 193, 7, 0.18);" : null)">
+                            <td><b>@r.QuestionNo</b></td>
+                            <td style="cursor: pointer;" title="Tamamını görmek için tıklayın" @onclick="() => r.Expanded = !r.Expanded">
+                                @if (r.Text.Length == 0)
+                                {
+                                    <i class="mud-text-secondary">(okunamadı)</i>
+                                }
+                                else
+                                {
+                                    @(r.Expanded ? r.Text : Short(r.Text, 70))
+                                }
+                            </td>
+                            <td style="cursor: pointer; font-size: 0.8rem;" @onclick="() => r.Expanded = !r.Expanded">
+                                @for (var o = 0; o < 5; o++)
+                                {
+                                    var option = r.Options[o];
+                                    <div>
+                                        <b>@("ABCDE"[o]))</b>
+                                        @if (option is null)
+                                        {
+                                            <i class="mud-text-secondary">—</i>
+                                        }
+                                        else
+                                        {
+                                            @(r.Expanded ? option : Short(option, 28))
+                                        }
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <MudStack Row="true" Spacing="1">
+                                    @foreach (var choice in Choices)
+                                    {
+                                        var selected = r.Answer.Contains(choice);
+                                        <MudButton Size="Size.Small" Color="@(missing ? Color.Warning : Color.Primary)" Style="min-width: 2.2rem; padding: 2px;"
+                                                   Variant="@(selected ? Variant.Filled : Variant.Outlined)" Disabled="_busy"
+                                                   OnClick="() => Toggle(r, choice)">@choice</MudButton>
+                                    }
+                                </MudStack>
+                                @if (r.Answer != r.AiAnswer)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="ml-0 mt-1">
+                                        @AiAnswerKeyService.AnswerCorrection(r.AiAnswer, r.Answer)
+                                    </MudChip>
+                                }
+                            </td>
+                            <td>
+                                @if (Settings.DynamicScoring)
+                                {
+                                    <MudText Typo="Typo.body2">@ExamLabels.Points(DynamicPoints[r.QuestionNo - 1])</MudText>
+                                    @if (r.AiPoints is { } aiPoints && aiPoints != DynamicPoints[r.QuestionNo - 1])
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">dosyada @ExamLabels.Points(aiPoints)</MudText>
+                                    }
+                                }
+                                else
+                                {
+                                    <MudNumericField T="decimal" @bind-Value="r.Points" Min="0" Margin="Margin.Dense" Format="0.##"
+                                                     Variant="Variant.Outlined" Disabled="_busy" />
+                                    @if (r.AiPoints is { } aiPoints && aiPoints != r.Points)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Warning">AI: @ExamLabels.Points(aiPoints)</MudText>
+                                    }
+                                }
+                            </td>
+                            <td>
+                                @switch (r.Status)
+                                {
+                                    case AiParseStatus.Okundu:
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined" Class="ml-0">Okundu</MudChip>
+                                        break;
+                                    case AiParseStatus.DusukGuven:
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Filled" Class="ml-0">Düşük güven</MudChip>
+                                        break;
+                                    default:
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled" Class="ml-0">Okunamadı</MudChip>
+                                        break;
+                                }
+                                @if (r.Note is { } note)
+                                {
+                                    <MudText Typo="Typo.caption" Class="d-block">@note</MudText>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </div>
+
+        @if (_errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-2">
+                @foreach (var error in _errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Verified"
+                       Disabled="@(_busy || unfilled > 0 || _state.CountMismatch)" OnClick="ApproveAsync">Anahtarı Onayla</MudButton>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                @(unfilled > 0
+                    ? $"Önce okunamayan {unfilled} sorunun cevabını girin."
+                    : "Onaylayınca kitapçık kaydedilir; değiştirdiğiniz satırlar \"AI → Öğretim elemanı\" olarak saklanır.")
+            </MudText>
+        </MudStack>
+    }
+    else if (_preview is null)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            "Yapay Zekâ ile Ayrıştır" ile soru no, metin, seçenekler, cevap ve puan önerilir. Okunamayan kısımlar uydurulmaz, size bildirilir.
+        </MudText>
+    }
+}
+
+@code {
+    private static readonly string[] Choices = ["A", "B", "C", "D", "E"];
+
+    private sealed class RowEdit
+    {
+        public int QuestionNo { get; init; }
+        public string Text { get; init; } = string.Empty;
+        public IReadOnlyList<string?> Options { get; init; } = [];
+        public string AiAnswer { get; init; } = string.Empty;
+        public decimal? AiPoints { get; init; }
+        public AiParseStatus Status { get; init; }
+        public string? Note { get; init; }
+        public string Answer { get; set; } = string.Empty;
+        public decimal Points { get; set; }
+        public bool Expanded { get; set; }
+    }
+
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Booklet { get; set; } = "A";
+
+    /// <summary>Adım 2'deki güncel ayarlar (puan, kitapçık, dinamik puan, çoklu doğru).</summary>
+    [Parameter, EditorRequired]
+    public AnswerKeySettings Settings { get; set; } = new(100, 1, true, false);
+
+    /// <summary>Tamamlanmış sınav: onay gerekçe ister (yeniden puanlama).</summary>
+    [Parameter]
+    public bool EditMode { get; set; }
+
+    /// <summary>Anahtar onaylanıp kaydedildi (üst bileşen ekranı yeniler).</summary>
+    [Parameter]
+    public EventCallback<AiApproveResult> OnApproved { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private AiKeyState? _state;
+    private AiSendPreview? _preview;
+    private List<RowEdit> _rows = [];
+    private List<string> _warnings = [];
+    private List<string> _errors = [];
+    private bool _busy;
+
+    private List<decimal> DynamicPoints => AnswerKeyService.DistributePoints(Settings.MaxScore, Math.Max(_rows.Count, 1));
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await AiKeys.GetStateAsync(ExamId, Booklet, user.GetUserId(), user.GetRole());
+        var fallback = AnswerKeyService.DistributePoints(Settings.MaxScore, Math.Max(_state.Rows.Count, 1));
+        // Onaylı satırda onaylanan değer, taslakta yapay zekâ önerisi gelir
+        _rows = _state.Rows.Select((r, i) => new RowEdit
+        {
+            QuestionNo = r.QuestionNo,
+            Text = r.Text,
+            Options = r.Options,
+            AiAnswer = r.AiAnswer,
+            AiPoints = r.AiPoints,
+            Status = r.Status,
+            Note = r.Note,
+            Answer = r.ApprovedAnswer ?? r.AiAnswer,
+            Points = r.ApprovedPoints ?? r.AiPoints ?? fallback[i]
+        }).ToList();
+    }
+
+    private async Task PreviewAsync()
+    {
+        _errors = [];
+        _warnings = [];
+        var user = (await AuthState).User;
+        var preview = await AiKeys.PreviewAsync(ExamId, Booklet, user.GetUserId(), user.GetRole());
+        if (!preview.Ok)
+        {
+            Snackbar.Add(preview.Errors.FirstOrDefault() ?? "Sınava erişim yetkiniz yok.", Severity.Error);
+            return;
+        }
+        _preview = preview;
+    }
+
+    private async Task ParseAsync()
+    {
+        _busy = true;
+        try
+        {
+            var user = (await AuthState).User;
+            var result = await AiKeys.ParseAsync(ExamId, Booklet, user.GetUserId(), user.GetRole());
+            if (!result.Ok)
+            {
+                Snackbar.Add(result.Errors.FirstOrDefault() ?? "Sınava erişim yetkiniz yok.", Severity.Error);
+                return;
+            }
+            _preview = null;
+            _warnings = result.Warnings;
+            await LoadAsync();
+            Snackbar.Add("Öneri hazır. Kontrol edip \"Anahtarı Onayla\" ile kaydedin.", Severity.Info);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Toggle(RowEdit row, string choice)
+    {
+        if (!Settings.AllowMultipleCorrect)
+            row.Answer = row.Answer == choice ? string.Empty : choice;
+        else
+            row.Answer = new string((row.Answer.Contains(choice) ? row.Answer.Replace(choice, string.Empty) : row.Answer + choice)
+                .OrderBy(c => c).ToArray());
+    }
+
+    private async Task ApproveAsync()
+    {
+        // Tamamlanmış sınavda anahtar değişikliği toplu yeniden puanlamadır: tek gerekçe (Vazgeç → iptal)
+        var reason = EditMode
+            ? await ChangeReasonDialog.AskAsync(Dialogs, message:
+                "Kayıttan sonra sınav yeniden puanlanır. Nihai puanı değişen her öğrenci için bu gerekçeyle bir kayıt yazılır.")
+            : string.Empty;
+        if (reason is null)
+            return;
+
+        _busy = true;
+        _errors = [];
+        var user = (await AuthState).User;
+        var rows = _rows.Select(r => new AiApprovalRow(r.QuestionNo, r.Answer, Settings.DynamicScoring ? null : r.Points)).ToList();
+        var result = await AiKeys.ApproveAsync(ExamId, Settings, Booklet, rows, user.GetUserId(), user.GetRole(), reason);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Onaylanamadı: sınava erişim yetkiniz yok."];
+            return;
+        }
+        await OnApproved.InvokeAsync(result);
+    }
+
+    private static string Short(string text, int max) => text.Length <= max ? text : text[..max].TrimEnd() + "…";
+}
