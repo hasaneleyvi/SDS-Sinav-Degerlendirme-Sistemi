@@ -4,6 +4,7 @@
 
 using System.Text;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Packaging;
 using Sds.Web.Data;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -236,4 +237,233 @@ for (var i = 0; i < names.Length; i++)
 }
 File.WriteAllText(Path.Combine(outDir, "optik-final-ornek.txt"), string.Join("\r\n", finalLines) + "\r\n", Encoding.GetEncoding(1254));
 
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Görev 26: yapay zekâ cevap anahtarı ayrıştırma örnekleri (SampleFiles/AI): soru-kitapcigi-A.pdf ve soru-kitapcigi-A.docx.
+// 25 soru × 5 seçenek × 4 puan; doğru cevaplar optik-ornek.txt A anahtarıyla AYNI (keyA). Kasıtlı durumlar:
+//   S7  → sadece görsel (metin/seçenek/cevap görselde) → Okunamadı (doğrusu D)
+//   S14 → "Cevap: D ya da C" → Düşük güven, öneri D (yanlış) → öğretim elemanı C yapar
+//   Başlıkta öğretim elemanı adı + e-postası → kimliksizleştirmede maskelenir
+// Yazım: PdfPig (PdfDocumentBuilder + Windows Arial TrueType, Türkçe karakter için) ve DocumentFormat.OpenXml.
+// ---------------------------------------------------------------------------------------------------------------------
+var aiDir = Path.Combine(outDir, "AI");
+Directory.CreateDirectory(aiDir);
+
+const int ImageOnlyQuestion = 7;
+const int AmbiguousQuestion = 14;
+(string Text, string Correct, string[] Wrong)[] cloudQuestions =
+[
+    ("Bulut bilişimde sunucu, depolama ve ağ altyapısının hizmet olarak sunulduğu model hangisidir?", "IaaS", ["SaaS", "PaaS", "FaaS", "DaaS"]),
+    ("Uygulama geliştiricilere çalışma ortamı ve araçlarını hizmet olarak sunan model hangisidir?", "PaaS", ["IaaS", "SaaS", "NaaS", "BaaS"]),
+    ("Son kullanıcıya hazır yazılımın internet üzerinden sunulduğu model hangisidir?", "SaaS", ["IaaS", "PaaS", "CaaS", "HaaS"]),
+    ("Kaynakların talebe göre otomatik olarak artırılıp azaltılmasına ne ad verilir?", "Esneklik (elasticity)", ["Sanallaştırma", "Yedeklilik", "Önbellekleme", "Dağıtık kilit"]),
+    ("Ortak gereksinimleri olan birden fazla kurumun paylaştığı bulut dağıtım modeli hangisidir?", "Topluluk bulutu", ["Genel bulut", "Özel bulut", "Hibrit bulut", "Yerel sunucu"]),
+    ("Fiziksel sunucu üzerinde birden çok sanal makine çalıştırmayı sağlayan yazılım hangisidir?", "Hipervizör", ["Derleyici", "Yük dengeleyici", "DNS sunucusu", "Güvenlik duvarı"]),
+    ("(Görsel soru: metin ve seçenekler görselin içinde)", "-", ["-", "-", "-", "-"]),
+    ("Konteynerlerin çok sayıda sunucuda yönetimi için kullanılan açık kaynak araç hangisidir?", "Kubernetes", ["Apache", "MySQL", "Git", "Nginx"]),
+    ("Kullanılan kaynak kadar ödeme yapılan fiyatlandırma modeline ne denir?", "Kullandıkça öde", ["Sabit lisans", "Ömür boyu lisans", "Ön ödemeli donanım", "Açık artırma"]),
+    ("Sunucu yönetimi olmadan olay tetiklemeli fonksiyon çalıştırma yaklaşımı hangisidir?", "Sunucusuz (serverless)", ["Ana bilgisayar", "İstemci-sunucu", "Eşler arası", "Toplu işlem"]),
+    ("Verinin birden fazla bölgede kopyalanmasının temel amacı nedir?", "Yüksek erişilebilirlik ve felaket kurtarma", ["Lisans maliyetini artırmak", "Ağ gecikmesini artırmak", "Şifrelemeyi kaldırmak", "Kullanıcı sayısını sınırlamak"]),
+    ("Gelen trafiği birden çok sunucuya dağıtan bileşen hangisidir?", "Yük dengeleyici", ["Hipervizör", "Nesne deposu", "Anahtar yönetim servisi", "Sanal özel ağ"]),
+    ("Dosyaların anahtar-nesne biçiminde saklandığı depolama türü hangisidir?", "Nesne depolama", ["Blok depolama", "Teyp yedekleme", "RAM disk", "Önbellek belleği"]),
+    ("Bulut sağlayıcısı ile müşteri arasında hizmet düzeyini tanımlayan sözleşme hangisidir?", "SLA", ["API", "VPN", "CDN", "DNS"]),
+    ("İçeriği kullanıcıya en yakın sunucudan dağıtan ağ hangisidir?", "CDN", ["LAN", "SAN", "VPN", "WAN"]),
+    ("Paylaşılan sorumluluk modelinde müşterinin her zaman sorumlu olduğu konu hangisidir?", "Kendi verisi ve erişim yetkileri", ["Veri merkezinin fiziksel güvenliği", "Sunucu donanımı", "Soğutma sistemi", "Elektrik altyapısı"]),
+    ("Uygulamanın küçük ve bağımsız servislere bölündüğü mimari hangisidir?", "Mikroservis", ["Monolitik", "Katmanlı istemci", "Ana bilgisayar", "Toplu işlem"]),
+    ("Altyapının kod ile tanımlanması yaklaşımına ne ad verilir?", "Kod olarak altyapı (IaC)", ["Elle kurulum", "Donanım sanallaştırma", "Yazılım lisanslama", "Kapasite planlama"]),
+    ("Docker görüntüsünden çalıştırılan yalıtılmış ortama ne denir?", "Konteyner", ["Hipervizör", "Sanal ağ", "Fiziksel sunucu", "Disk bölümü"]),
+    ("Özel bulut ile genel bulutun birlikte kullanıldığı dağıtım modeli hangisidir?", "Hibrit bulut", ["Topluluk bulutu", "Yerel bulut", "Kapalı bulut", "Tek kiracılı bulut"]),
+    ("Birden çok müşterinin aynı fiziksel altyapıyı yalıtılmış biçimde paylaşmasına ne denir?", "Çok kiracılık (multi-tenancy)", ["Tek kiracılık", "Ölçek küçültme", "Kümeleme", "Yük devri"]),
+    ("Sanal makine yerine konteyner kullanmanın temel avantajı hangisidir?", "Daha hafif olması ve hızlı başlatılması", ["Ayrı işletim sistemi çekirdeği gerektirmesi", "Daha fazla bellek kullanması", "Donanıma doğrudan bağımlı olması", "Taşınamaz olması"]),
+    ("Bulut kaynaklarına erişimi kullanıcı ve rol bazında yöneten hizmet hangisidir?", "Kimlik ve erişim yönetimi (IAM)", ["İçerik dağıtım ağı", "Nesne depolama", "Yük dengeleyici", "Mesaj kuyruğu"]),
+    ("Yatay ölçekleme (scale out) neyi ifade eder?", "Sisteme yeni sunucu eklenmesini", ["İşlemcinin yükseltilmesini", "Belleğin artırılmasını", "Diskin büyütülmesini", "Sunucunun kapatılmasını"]),
+    ("Verinin hem aktarımda hem depolamada korunması için kullanılan yöntem hangisidir?", "Şifreleme", ["Sıkıştırma", "Önbellekleme", "Çoğaltma", "İndeksleme"]),
+];
+
+// Seçenekler: doğru cevap A anahtarındaki harfe, yanlışlar sırayla kalan harflere
+string[] OptionsFor(int index)
+{
+    var (_, correct, wrong) = cloudQuestions[index];
+    var options = new string[5];
+    var position = "ABCDE".IndexOf(keyA[index]);
+    var w = 0;
+    for (var o = 0; o < 5; o++)
+        options[o] = o == position ? correct : wrong[w++];
+    return options;
+}
+
+string[] header =
+[
+    "T.C. SELÇUK ÜNİVERSİTESİ TEKNOLOJİ FAKÜLTESİ",
+    "Bilgisayar Mühendisliği - 3301767 Bulut Bilişim - Ara Sınav (2026-2027 Güz)",
+    "Kitapçık: A - Süre: 60 dakika - 25 soru, her soru 4 puan",
+    "Öğretim Elemanı: Dr. Öğr. Üyesi Şükrü Aydoğan - E-posta: saydogan@selcuk.edu.tr",
+    "Öğrenci No: ..................   Ad Soyad: ..............................",
+    "Öğretim elemanı nüshası: doğru cevaplar her sorunun altında yazılıdır."
+];
+
+// Bir sorunun satırları; görsel soruda sadece numara + puan (soru, seçenekler ve cevap görselin içinde)
+List<string> QuestionLines(int index)
+{
+    var no = index + 1;
+    if (no == ImageOnlyQuestion)
+        return [$"{no}. (4 puan)"];
+    var options = OptionsFor(index);
+    var lines = new List<string> { $"{no}. {cloudQuestions[index].Text} (4 puan)" };
+    lines.AddRange(options.Select((o, i) => $"{"ABCDE"[i]}) {o}"));
+    lines.Add(no == AmbiguousQuestion ? "Cevap: D ya da C" : $"Cevap: {keyA[index]}");
+    return lines;
+}
+
+// Görsel: basit bir mimari çizimi (kutular + çizgiler); içinde okunabilir metin yok
+byte[] DiagramPng()
+{
+    const int width = 360, height = 140;
+    var pixels = new byte[height, width];
+    void Box(int x0, int y0, int x1, int y1)
+    {
+        for (var x = x0; x <= x1; x++) { pixels[y0, x] = 1; pixels[y1, x] = 1; pixels[y0 + 1, x] = 1; pixels[y1 - 1, x] = 1; }
+        for (var y = y0; y <= y1; y++) { pixels[y, x0] = 1; pixels[y, x1] = 1; pixels[y, x0 + 1] = 1; pixels[y, x1 - 1] = 1; }
+    }
+    Box(10, 50, 80, 90); Box(140, 20, 220, 60); Box(140, 80, 220, 120); Box(280, 50, 350, 90);
+    for (var x = 80; x < 140; x++) { pixels[60, x] = 1; pixels[100, x] = 1; }
+    for (var x = 220; x < 280; x++) { pixels[45, x] = 1; pixels[95, x] = 1; }
+
+    var raw = new MemoryStream();
+    for (var y = 0; y < height; y++)
+    {
+        raw.WriteByte(0);
+        for (var x = 0; x < width; x++)
+        {
+            var v = pixels[y, x] == 1 ? (byte)30 : (byte)250;
+            raw.WriteByte(v); raw.WriteByte(v); raw.WriteByte(pixels[y, x] == 1 ? (byte)120 : (byte)250);
+        }
+    }
+    var compressed = new MemoryStream();
+    using (var z = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, true))
+        raw.WriteTo(z);
+
+    var png = new MemoryStream();
+    png.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+    void BigEndian(uint value) => png.Write([(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value]);
+    void Chunk(string type, byte[] data)
+    {
+        BigEndian((uint)data.Length);
+        var typed = Encoding.ASCII.GetBytes(type).Concat(data).ToArray();
+        png.Write(typed);
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in typed)
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        BigEndian(crc ^ 0xFFFFFFFFu);
+    }
+    Chunk("IHDR", [0, 0, width >> 8, width & 255, 0, 0, height >> 8, height & 255, 8, 2, 0, 0, 0]);
+    Chunk("IDAT", compressed.ToArray());
+    Chunk("IEND", []);
+    return png.ToArray();
+}
+var diagram = DiagramPng();
+
+// ----- PDF -----
+{
+    var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+    var font = builder.AddTrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf")));
+    var page = builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+    double y = 800;
+    void Write(string text, double size = 10, double indent = 0)
+    {
+        // Uzun satır 95 karakterde kelime sınırından bölünür
+        var remaining = text;
+        while (remaining.Length > 0)
+        {
+            var cut = remaining.Length <= 95 ? remaining.Length : remaining.LastIndexOf(' ', 95);
+            if (cut <= 0) cut = Math.Min(95, remaining.Length);
+            if (y < 50) { page = builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4); y = 800; }
+            page.AddText(remaining[..cut].Trim(), size, new UglyToad.PdfPig.Core.PdfPoint(50 + indent, y), font);
+            y -= size + 5;
+            remaining = remaining[cut..].Trim();
+        }
+    }
+    foreach (var line in header)
+        Write(line);
+    y -= 8;
+    for (var i = 0; i < QuestionCount; i++)
+    {
+        if (y < 150) { page = builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4); y = 800; }
+        var questionLines = QuestionLines(i);
+        Write(questionLines[0]);
+        foreach (var line in questionLines.Skip(1))
+            Write(line, 10, 14);
+        if (i + 1 == ImageOnlyQuestion)
+        {
+            page.AddPng(new MemoryStream(diagram), new UglyToad.PdfPig.Core.PdfRectangle(64, y - 100, 64 + 257, y));
+            y -= 112;
+        }
+        y -= 6;
+    }
+    File.WriteAllBytes(Path.Combine(aiDir, "soru-kitapcigi-A.pdf"), builder.Build());
+}
+
+// ----- DOCX -----
+{
+    using var memory = new MemoryStream();
+    using (var document = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Create(memory, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
+    {
+        var main = document.AddMainDocumentPart();
+        var body = new DocumentFormat.OpenXml.Wordprocessing.Body();
+        main.Document = new DocumentFormat.OpenXml.Wordprocessing.Document(body);
+        void Paragraph(string text, bool bold = false)
+        {
+            var run = new DocumentFormat.OpenXml.Wordprocessing.Run(new DocumentFormat.OpenXml.Wordprocessing.Text(text) { Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve });
+            if (bold) run.PrependChild(new DocumentFormat.OpenXml.Wordprocessing.RunProperties(new DocumentFormat.OpenXml.Wordprocessing.Bold()));
+            body.AppendChild(new DocumentFormat.OpenXml.Wordprocessing.Paragraph(run));
+        }
+        void Image()
+        {
+            var imagePart = main.AddImagePart(DocumentFormat.OpenXml.Packaging.ImagePartType.Png);
+            imagePart.FeedData(new MemoryStream(diagram));
+            var relationshipId = main.GetIdOfPart(imagePart);
+            const long cx = 360L * 9525 * 3 / 2, cy = 140L * 9525 * 3 / 2;     // piksel → EMU (×1,5)
+            var drawing = new DocumentFormat.OpenXml.Wordprocessing.Drawing(
+                new DocumentFormat.OpenXml.Drawing.Wordprocessing.Inline(
+                    new DocumentFormat.OpenXml.Drawing.Wordprocessing.Extent { Cx = cx, Cy = cy },
+                    new DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties { Id = 1U, Name = "Soru 7 sekli" },
+                    new DocumentFormat.OpenXml.Drawing.Graphic(
+                        new DocumentFormat.OpenXml.Drawing.GraphicData(
+                            new DocumentFormat.OpenXml.Drawing.Pictures.Picture(
+                                new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualPictureProperties(
+                                    new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualDrawingProperties { Id = 0U, Name = "sekil.png" },
+                                    new DocumentFormat.OpenXml.Drawing.Pictures.NonVisualPictureDrawingProperties()),
+                                new DocumentFormat.OpenXml.Drawing.Pictures.BlipFill(
+                                    new DocumentFormat.OpenXml.Drawing.Blip { Embed = relationshipId },
+                                    new DocumentFormat.OpenXml.Drawing.Stretch(new DocumentFormat.OpenXml.Drawing.FillRectangle())),
+                                new DocumentFormat.OpenXml.Drawing.Pictures.ShapeProperties(
+                                    new DocumentFormat.OpenXml.Drawing.Transform2D(
+                                        new DocumentFormat.OpenXml.Drawing.Offset { X = 0L, Y = 0L },
+                                        new DocumentFormat.OpenXml.Drawing.Extents { Cx = cx, Cy = cy }),
+                                    new DocumentFormat.OpenXml.Drawing.PresetGeometry(new DocumentFormat.OpenXml.Drawing.AdjustValueList()) { Preset = DocumentFormat.OpenXml.Drawing.ShapeTypeValues.Rectangle })))
+                        { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+                { DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U });
+            body.AppendChild(new DocumentFormat.OpenXml.Wordprocessing.Paragraph(new DocumentFormat.OpenXml.Wordprocessing.Run(drawing)));
+        }
+
+        for (var h = 0; h < header.Length; h++)
+            Paragraph(header[h], bold: h < 2);
+        Paragraph(string.Empty);
+        for (var i = 0; i < QuestionCount; i++)
+        {
+            var questionLines = QuestionLines(i);
+            Paragraph(questionLines[0], bold: true);
+            if (i + 1 == ImageOnlyQuestion)
+                Image();
+            foreach (var line in questionLines.Skip(1))
+                Paragraph(line);
+            Paragraph(string.Empty);
+        }
+        main.Document.Save();
+    }
+    File.WriteAllBytes(Path.Combine(aiDir, "soru-kitapcigi-A.docx"), memory.ToArray());
+}
 Console.WriteLine($"Üretildi: {outDir}");

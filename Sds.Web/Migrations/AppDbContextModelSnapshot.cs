@@ -214,6 +214,87 @@ namespace Sds.Web.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.BookletQuestion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AiAnswer")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AiNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("AiPoints")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("AiRequestLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AiStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedAnswer")
+                        .HasMaxLength(5)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("ApprovedPoints")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Booklet")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OptionA")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptionB")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptionC")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptionD")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OptionE")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "Booklet", "QuestionNo")
+                        .IsUnique();
+
+                    b.ToTable("BookletQuestions");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.BookletQuestionMap", b =>
                 {
                     b.Property<int>("Id")
@@ -569,6 +650,55 @@ namespace Sds.Web.Migrations
                         .IsUnique();
 
                     b.ToTable("ExamQuestions");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestionFile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Booklet")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ExtractedText")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UploadedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "Booklet")
+                        .IsUnique();
+
+                    b.ToTable("ExamQuestionFiles");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamScore", b =>
@@ -1194,6 +1324,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.BookletQuestion", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.BookletQuestionMap", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
@@ -1313,6 +1454,17 @@ namespace Sds.Web.Migrations
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestion", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ExamQuestionFile", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
                         .WithMany()

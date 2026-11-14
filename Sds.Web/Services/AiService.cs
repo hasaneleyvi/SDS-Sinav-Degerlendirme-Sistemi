@@ -1,18 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
-
-/// <summary>Yapay zekânın bir soru için ayrıştırma durumu (veritabanında adıyla saklanır).</summary>
-public enum AiParseStatus
-{
-    /// <summary>Soru, seçenekler ve tek cevap okundu.</summary>
-    Okundu,
-    /// <summary>Soru veya cevap okunamadı: cevap BOŞ bırakılır (uydurulmaz), öğretim elemanı doldurmadan onaylanamaz.</summary>
-    Okunamadi,
-    /// <summary>Okundu ama belirsiz (birden fazla cevap işareti, eksik seçenek…): öneri var, öğretim elemanı kontrol etmeli.</summary>
-    DusukGuven
-}
 
 /// <summary>Yapay zekâya giden metindeki işaretler (metin çıkarılırken eklenir).</summary>
 public static class AiTextMarkers

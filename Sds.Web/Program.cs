@@ -124,6 +124,7 @@ builder.Services.AddSingleton<IAiService>(aiSettings.Provider switch
 });
 builder.Services.AddScoped<AnonymizationService>();
 builder.Services.AddScoped<AiRequestLogService>();
+builder.Services.AddScoped<IQuestionFileService, QuestionFileService>();
 
 var app = builder.Build();
 

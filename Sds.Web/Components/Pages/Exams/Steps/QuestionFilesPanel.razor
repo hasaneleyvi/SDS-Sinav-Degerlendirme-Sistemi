@@ -1,0 +1,179 @@
+@inject IQuestionFileService QuestionFiles
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+@* Görev 26: isteğe bağlı soru dosyası (PDF/Word), kitapçık başına bir dosya. Adım 2'de "Soru dosyasından (Yapay Zekâ)" ile kullanılır. *@
+<MudPaper Outlined="true" Class="pa-3 mt-6">
+    <MudText Typo="Typo.subtitle1" Class="mb-1"><b>Soru dosyaları (isteğe bağlı)</b></MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+        Kitapçığın soru dosyasını (PDF veya Word .docx, en fazla 10 MB) yüklerseniz Adım 2'de cevap anahtarı yapay zekâ ile
+        önerilebilir. Öneri siz onaylamadan kaydedilmez. Dosya metni gönderilmeden önce kimliksizleştirilir (ad, e-posta, numara).
+    </MudText>
+
+    @if (_state is null)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+    }
+    else if (!_state.Ok)
+    {
+        <MudAlert Severity="Severity.Error" Dense="true">Soru dosyaları okunamadı: sınava erişim yetkiniz yok.</MudAlert>
+    }
+    else
+    {
+        @if (_state.Files.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">Soru dosyası yüklenmedi.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Elevation="0" Class="mb-3">
+                <thead>
+                    <tr><th>Kitapçık</th><th>Dosya</th><th>Boyut</th><th>Yükleyen</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var file in _state.Files)
+                    {
+                        <tr>
+                            <td><b>@file.Booklet</b></td>
+                            <td>@file.FileName</td>
+                            <td>@(Math.Max(1, file.SizeBytes / 1024)) KB</td>
+                            <td>@(file.UploadedBy ?? "-") · @file.UploadedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>
+                                @if (!Locked)
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" Size="Size.Small"
+                                                   aria-label="Sil" Disabled="_busy" OnClick="() => DeleteAsync(file)" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (Locked)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Sınav tamamlandı: soru dosyaları değiştirilemez.</MudText>
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                <MudSelect T="string" @bind-Value="_booklet" Label="Kitapçık" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem;">
+                    @foreach (var letter in QuestionFileService.Booklets)
+                    {
+                        <MudSelectItem T="string" Value="@letter.ToString()">Kitapçık @letter</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudFileUpload T="IBrowserFile" Accept=".pdf,.docx" FilesChanged="UploadAsync">
+                    <CustomContent Context="upload">
+                        <MudButton OnClick="() => upload.OpenFilePickerAsync()" Variant="Variant.Outlined" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.UploadFile" Disabled="_busy">
+                            @(_state.Files.Any(f => f.Booklet == _booklet) ? $"Kitapçık {_booklet} Dosyasını Değiştir" : "Soru Dosyası Seç")
+                        </MudButton>
+                    </CustomContent>
+                </MudFileUpload>
+                @if (_busy)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+            </MudStack>
+        }
+
+        @if (_errors.Count > 0)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">
+                @foreach (var error in _errors)
+                {
+                    <div>@error</div>
+                }
+            </MudAlert>
+        }
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public int ExamId { get; set; }
+
+    /// <summary>Düzenleme modu (tamamlanmış sınav): sadece liste.</summary>
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private QuestionFilesState? _state;
+    private string _booklet = "A";
+    private List<string> _errors = [];
+    private bool _busy;
+
+    private bool Locked => ReadOnly || _state?.Locked == true;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var user = (await AuthState).User;
+        _state = await QuestionFiles.GetFilesAsync(ExamId, user.GetUserId(), user.GetRole());
+    }
+
+    private async Task UploadAsync(IBrowserFile? file)
+    {
+        if (file is null)
+            return;
+        _errors = [];
+        // "Tüm dosyalar" seçilerek accept filtresi aşılabilir: uzantı sunucuda da denetlenir
+        if (!QuestionTextExtractor.IsSupported(file.Name))
+        {
+            _errors = ["Soru dosyası PDF (.pdf) veya Word (.docx) olmalıdır."];
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var user = (await AuthState).User;
+            // +1: sınırı aşan dosya tarayıcı akışında IOException verir; sınır sunucu servisinde de kontrol edilir
+            await using var stream = file.OpenReadStream(QuestionFileService.MaxFileSize + 1);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            memory.Position = 0;
+            var result = await QuestionFiles.UploadAsync(ExamId, _booklet, new ExamUploadFile(file.Name, memory), user.GetUserId(), user.GetRole());
+            if (!result.Ok)
+            {
+                _errors = result.Errors.Count > 0 ? result.Errors : ["Yükleme yapılamadı: sınava erişim yetkiniz yok."];
+                return;
+            }
+            Snackbar.Add(result.Replaced ? $"Kitapçık {_booklet} soru dosyası değiştirildi." : $"Kitapçık {_booklet} soru dosyası yüklendi.", Severity.Success);
+            await LoadAsync();
+        }
+        catch (IOException)
+        {
+            _errors = ["Dosya okunamadı veya 10 MB sınırını aşıyor."];
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(QuestionFileInfo file)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Soru dosyasını sil",
+            $"Kitapçık {file.Booklet} soru dosyası ({file.FileName}) silinecek. Onaylanmamış yapay zekâ önerisi de silinir. Emin misiniz?",
+            yesText: "Sil", cancelText: "Vazgeç");
+        if (confirmed != true)
+            return;
+        _busy = true;
+        var user = (await AuthState).User;
+        var result = await QuestionFiles.DeleteAsync(ExamId, file.Booklet, user.GetUserId(), user.GetRole());
+        _busy = false;
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Silinemedi: sınava erişim yetkiniz yok."];
+            return;
+        }
+        Snackbar.Add($"Kitapçık {file.Booklet} soru dosyası silindi.", Severity.Success);
+        await LoadAsync();
+    }
+}

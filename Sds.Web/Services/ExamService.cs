@@ -136,6 +136,9 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
         await db.QuestionScores.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.ExamQuestions.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.StudentMatches.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        // Soru dosyaları ve kitapçık soruları (Görev 26); yapay zekâ istek kaydı (AiRequestLog) silinmez
+        await db.BookletQuestions.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
+        await db.ExamQuestionFiles.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.AnswerKeyItems.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.OptikRecords.Where(x => x.ExamId == examId).ExecuteDeleteAsync();
         await db.ClassListEntries.Where(x => x.ExamId == examId).ExecuteDeleteAsync();

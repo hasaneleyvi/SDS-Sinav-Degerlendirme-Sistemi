@@ -35,6 +35,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
     public DbSet<GradeChangeLog> GradeChangeLogs => Set<GradeChangeLog>();
     public DbSet<AiRequestLog> AiRequestLogs => Set<AiRequestLog>();
+    public DbSet<ExamQuestionFile> ExamQuestionFiles => Set<ExamQuestionFile>();
+    public DbSet<BookletQuestion> BookletQuestions => Set<BookletQuestion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -273,6 +275,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.UserName).HasMaxLength(200);
             e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Soru dosyası (Görev 26): kitapçık başına bir dosya; sınav silinince silinir
+        modelBuilder.Entity<ExamQuestionFile>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.Booklet }).IsUnique();
+            e.Property(x => x.Booklet).HasMaxLength(1);
+            e.Property(x => x.FileName).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Kitapçık soruları: metin + seçenekler + yapay zekâ önerisi + onay (Görev 26)
+        modelBuilder.Entity<BookletQuestion>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.Booklet, x.QuestionNo }).IsUnique();
+            e.Property(x => x.Booklet).HasMaxLength(1);
+            e.Property(x => x.AiStatus).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AiAnswer).HasMaxLength(5);
+            e.Property(x => x.ApprovedAnswer).HasMaxLength(5);
+            e.Property(x => x.AiNote).HasMaxLength(500);
+            e.Property(x => x.AiModel).HasMaxLength(150);
+            e.Ignore(x => x.Options);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 
