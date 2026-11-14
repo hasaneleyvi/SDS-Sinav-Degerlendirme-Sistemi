@@ -1,0 +1,290 @@
+@page "/dersler/{Id:int}/surekli-iyilestirme"
+@attribute [Authorize(Roles = RoleNames.Admin + "," + RoleNames.Instructors)]
+@* Görev 28-C: Sürekli İyileştirme (MÜDEK, Yönerge §5). Tüm kurallar ve etki hesabı ContinuousImprovementService'te; sayfa sadece gösterir.
+   ?sinav=..&oneri=.. ile açılırsa kabul edilmiş öneriden "Eyleme dönüştür" formu hazır gelir. *@
+@inject ContinuousImprovementService Improvement
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Sürekli İyileştirme - SDS</PageTitle>
+
+<MudBreadcrumbs Items="Breadcrumbs" />
+
+@if (_page is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_page.Status == CourseAccessStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Ders bulunamadı.</MudAlert>
+}
+else if (!_page.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu derse erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    var p = _page;
+    <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Class="mb-4">
+        <div>
+            <MudText Typo="Typo.overline" Class="mud-text-secondary">@p.CourseCode · @p.TermName</MudText>
+            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Sürekli İyileştirme</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                @p.CourseName · Kararlaştırılan önlemler ve sonraki dönemlerdeki etkileri (MÜDEK). Ders kodunun tüm dönemleri birlikte listelenir.
+            </MudText>
+        </div>
+        @if (p.CanEdit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenNew">Eylem Ekle</MudButton>
+        }
+    </MudStack>
+
+    @if (p.ReadOnlyReason is not null)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">@p.ReadOnlyReason</MudAlert>
+    }
+
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+        Etki otomatik hesaplanır: karar dönemindeki ÖÇ başarısı → uygulama dönemindeki aynı kodlu ÖÇ başarısı (Dönem Analiz Raporu ile aynı hesap:
+        dönemdeki tamamlanmış sınavlarda başarılı / ölçülen öğrenci). Uygulama döneminde ölçüm yoksa "Henüz ölçülmedi".
+    </MudText>
+
+    @if (p.Rows.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true">Henüz iyileştirme eylemi yok.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Outlined="true" Style="overflow-x: auto;">
+            <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+                <thead>
+                    <tr>
+                        <th>Eylem</th><th>İlgili ÖÇ / soru</th><th>Karar dönemi</th><th>Uygulanacak dönem</th><th>Durum</th><th>Sorumlu</th>
+                        <th>Etki (önce → sonra)</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in p.Rows)
+                    {
+                        var current = row;
+                        <tr>
+                            <td style="min-width: 16rem;">
+                                <div>@row.Text</div>
+                                <div class="mud-text-secondary" style="font-size: 0.75rem;">
+                                    Kaynak: @row.Source · @row.CreatedByName, @row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")
+                                    @if (row.UpdatedAt is { } updated)
+                                    {
+                                        <span> · güncelleyen @row.UpdatedByName, @updated.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(row.Notes))
+                                {
+                                    <div class="mud-text-secondary" style="font-size: 0.75rem; white-space: pre-wrap;">Not: @row.Notes</div>
+                                }
+                            </td>
+                            <td style="white-space: nowrap;">@(row.OutcomeCode ?? "-")@(row.QuestionNos is { } qs ? $" · {ContinuousImprovementService.QuestionLabels(qs)}" : "")</td>
+                            <td style="white-space: nowrap;">@row.DecisionTerm</td>
+                            <td style="white-space: nowrap;">@row.ApplyTerm</td>
+                            <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@StatusColor(row.Status)">@ContinuousImprovementService.StatusName(row.Status)</MudChip></td>
+                            <td>@(row.Responsible ?? "-")</td>
+                            <td style="min-width: 12rem;">
+                                <ImprovementEffectView Effect="row.Effect" />
+                            </td>
+                            <td>
+                                @if (p.CanEdit)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="() => OpenEdit(current)">Düzenle</MudButton>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+}
+
+<MudDialog @bind-Visible="_dialogVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_editingId is null ? (_draft is null ? "Eylem Ekle" : "Öneriyi Eyleme Dönüştür") : "Eylemi Düzenle")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_page is { Ok: true } page)
+        {
+            <MudStack Spacing="2">
+                @if (_errors.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">@string.Join(" ", _errors)</MudAlert>
+                }
+                @if (_draft is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Kaynak: @_draft.SourceLabel</MudText>
+                }
+                <MudTextField T="string" @bind-Value="_text" Label="Eylem metni" Lines="3" Variant="Variant.Outlined"
+                              MaxLength="ContinuousImprovementService.MaxTextLength" Counter="ContinuousImprovementService.MaxTextLength" />
+                <MudStack Row="true" Spacing="2">
+                    <MudSelect T="string" @bind-Value="_outcomeCode" Label="İlgili ÖÇ" Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var o in page.OutcomeCodes)
+                        {
+                            <MudSelectItem T="string" Value="@o.Code">@o.Code — @o.Text</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField T="string" @bind-Value="_questions" Label="İlgili soru(lar)" Placeholder="örn. 2, 9" Variant="Variant.Outlined" Style="max-width: 10rem;" />
+                </MudStack>
+                <MudStack Row="true" Spacing="2">
+                    <MudSelect T="int" @bind-Value="_decisionCourseId" Label="Karar dönemi" Variant="Variant.Outlined" Disabled="@(_draft is not null)">
+                        @foreach (var t in page.DecisionTerms)
+                        {
+                            <MudSelectItem T="int" Value="@t.CourseId">@t.TermName</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect T="int" @bind-Value="_applyTermId" Label="Uygulanacak dönem" Variant="Variant.Outlined">
+                        @foreach (var t in page.ApplyTerms)
+                        {
+                            <MudSelectItem T="int" Value="@t.Id">@t.Name@(t.IsActive ? " (aktif)" : "")</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudStack>
+                <MudStack Row="true" Spacing="2">
+                    <MudSelect T="ImprovementActionStatus" @bind-Value="_status" Label="Durum" Variant="Variant.Outlined">
+                        @foreach (var s in Enum.GetValues<ImprovementActionStatus>())
+                        {
+                            <MudSelectItem T="ImprovementActionStatus" Value="@s">@ContinuousImprovementService.StatusName(s)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField T="string" @bind-Value="_responsible" Label="Sorumlu" Variant="Variant.Outlined" MaxLength="200" />
+                </MudStack>
+                <MudTextField T="string" @bind-Value="_notes" Label="Notlar" Lines="2" Variant="Variant.Outlined" MaxLength="2000" />
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _dialogVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))" OnClick="SaveAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sinav")]
+    public int? ExamId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "oneri")]
+    public int? SuggestionId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ContinuousImprovementPage? _page;
+    private SuggestionActionDraft? _draft;
+    private int _userId;
+    private UserRole _role;
+
+    private bool _dialogVisible;
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Medium, FullWidth = true };
+    private bool _busy;
+    private List<string> _errors = [];
+    private int? _editingId;
+    private string? _text;
+    private string? _outcomeCode;
+    private string? _questions;
+    private int _decisionCourseId;
+    private int _applyTermId;
+    private ImprovementActionStatus _status;
+    private string? _responsible;
+    private string? _notes;
+
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _role == UserRole.Admin
+            ? [new("Sürekli İyileştirme (Fakülte)", "/yonetim/surekli-iyilestirme"), new(_page?.CourseName ?? "Ders", null, disabled: true)]
+            : [new("Derslerim", "/derslerim"), new(_page?.CourseName ?? "Ders", $"/dersler/{Id}"), new("Sürekli İyileştirme", null, disabled: true)];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _page = await Improvement.GetPageAsync(Id, _userId, _role);
+
+        // Analiz raporundan "Eyleme dönüştür"
+        if (_page.CanEdit && ExamId is int examId && SuggestionId is int suggestionId)
+        {
+            _draft = await Improvement.GetSuggestionDraftAsync(examId, suggestionId, _userId, _role);
+            if (_draft is null || _draft.CourseId != Id)
+            {
+                _draft = null;
+                Snackbar.Add("Bu öneri eyleme dönüştürülemez (kabul edilmemiş veya erişim yok).", Severity.Warning);
+            }
+            else
+            {
+                Fill(_draft.Form);
+                _editingId = null;
+                _dialogVisible = true;
+            }
+        }
+    }
+
+    private void Fill(ImprovementActionForm form)
+    {
+        _errors = [];
+        _text = form.Text;
+        _outcomeCode = form.OutcomeCode;
+        _questions = form.QuestionNos;
+        _decisionCourseId = form.DecisionCourseId;
+        _applyTermId = form.ApplyTermId;
+        _status = form.Status;
+        _responsible = form.Responsible;
+        _notes = form.Notes;
+    }
+
+    private void OpenNew()
+    {
+        _draft = null;
+        _editingId = null;
+        var activeTerm = _page!.ApplyTerms.FirstOrDefault(t => t.IsActive)?.Id ?? _page.ApplyTerms.FirstOrDefault()?.Id ?? 0;
+        Fill(new ImprovementActionForm(null, null, null, Id, activeTerm, ImprovementActionStatus.Planlandi, null, null));
+        _dialogVisible = true;
+    }
+
+    private void OpenEdit(ImprovementActionRow row)
+    {
+        _draft = null;
+        _editingId = row.Id;
+        Fill(new ImprovementActionForm(row.Text, row.OutcomeCode, row.QuestionNos, row.DecisionCourseId, row.ApplyTermId, row.Status, row.Responsible, row.Notes));
+        _dialogVisible = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        var form = new ImprovementActionForm(_text, _outcomeCode, _questions, _decisionCourseId, _applyTermId, _status, _responsible, _notes);
+        var result = _draft is not null
+            ? await Improvement.AddFromSuggestionAsync(_draft.ExamId, _draft.SuggestionId, form, _userId, _role)
+            : _editingId is int id
+                ? await Improvement.UpdateAsync(Id, id, form, _userId, _role)
+                : await Improvement.AddAsync(Id, form, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _errors = result.Errors.Count > 0 ? result.Errors : ["Kaydedilemedi (yetki veya kapalı dönem)."];
+            return;
+        }
+        _dialogVisible = false;
+        Snackbar.Add(_editingId is null ? "Eylem eklendi." : "Eylem güncellendi.", Severity.Success);
+        if (_draft is not null)
+        {
+            _draft = null;
+            Navigation.NavigateTo($"/dersler/{Id}/surekli-iyilestirme", replace: true);
+        }
+        _page = await Improvement.GetPageAsync(Id, _userId, _role);
+    }
+
+    private static Color StatusColor(ImprovementActionStatus status) => status switch
+    {
+        ImprovementActionStatus.Planlandi => Color.Default,
+        ImprovementActionStatus.Uygulandi => Color.Info,
+        _ => Color.Success
+    };
+}

@@ -29,6 +29,8 @@ public record ComponentSummary(
 public record TermOutcomeRow(string Label, string Text, IReadOnlyList<string> MeasuredIn, int Successful, int Total, decimal? Rate, bool Retired = false)
 {
     public bool Measured => Rate is not null;
+    /// <summary>Kalıcı çıktı kodu ("ÖÇ3"; sürümden bağımsız). Görev 28: Sürekli İyileştirme etkisi kodla eşleşir.</summary>
+    public string Code { get; init; } = string.Empty;
     /// <summary>Görev 27: dönemdeki sınavlarda çıktıyı ölçen soru sayısı (toplam).</summary>
     public int QuestionCount { get; init; }
     /// <summary>Σ (soru puanı × ağırlık / 100), sınavlar toplamı.</summary>
@@ -209,7 +211,7 @@ public class TermAnalysisService(
             .OrderBy(e => PlanIndex(current.Plan, e.Slot))   // raporlarda plan sırası (Ara Sınav, Final, Bütünleme)
             .ToList();
         var components = await BuildComponentsAsync(current, examList, userId, role);
-        var outcomeRows = await BuildOutcomesAsync(courseId, examList, userId, role);
+        var outcomeRows = await BuildOutcomesAsync(db, courseId, examList);
 
         var (comparison, hidden, baseline, changes) = await BuildComparisonAsync(
             courseId, info.Code, info.DepartmentId, info.EducationType, info.Year, info.Semester, current, outcomeRows, userId, role);
@@ -255,12 +257,27 @@ public class TermAnalysisService(
         return result;
     }
 
+    /// <summary>
+    /// Dersin dönem ÖÇ başarısı — Dönem Analiz Raporu ile AYNI hesap (planın izin verdiği tamamlanmış sınavlar, plan sırası).
+    /// YETKİ KONTROLÜ YOK (çağıran kontrol eder); Görev 28 Sürekli İyileştirme etkisi (önce/sonra) bunu kullanır.
+    /// </summary>
+    internal static async Task<List<TermOutcomeRow>> TermOutcomeRowsAsync(AppDbContext db, int courseId)
+    {
+        var plan = (await AssessmentPlanService.GetEffectivePlanAsync(db, courseId)).Items;
+        var examList = (await db.Exams.AsNoTracking().Where(e => e.CourseId == courseId && e.Status == ExamStatus.Tamamlandi).ToListAsync())
+            .Select(e => new ExamInfo(e.Id, e.CourseId, e.ExamType, e.Format, e.Status, e.CurrentStep) { Sequence = e.Sequence })
+            .Where(e => AssessmentPlans.AllowsSlot(plan, e.Slot))
+            .OrderBy(e => PlanIndex(plan, e.Slot)).ThenBy(e => e.Id)
+            .ToList();
+        return await BuildOutcomesAsync(db, courseId, examList);
+    }
+
     // Dersin çıktıları: dönemdeki tamamlanmış sınavlardaki bağlı sorulardan (LearningOutcomeService hesabı) birleşik başarı
-    private async Task<List<TermOutcomeRow>> BuildOutcomesAsync(int courseId, List<ExamInfo> examList, int userId, UserRole role)
+    private static async Task<List<TermOutcomeRow>> BuildOutcomesAsync(AppDbContext db, int courseId, List<ExamInfo> examList)
     {
         var perExam = new List<(ExamInfo Exam, List<OutcomeSuccess> Success)>();
         foreach (var exam in examList)
-            perExam.Add((exam, await outcomes.GetOutcomeSuccessAsync(exam.Id, userId, role) ?? []));
+            perExam.Add((exam, await LearningOutcomeService.CalculateOutcomeSuccessAsync(db, exam.Id)));
 
         // Satırlar SÜRÜM bazındadır (Görev 24-B): güncel çıktılar + bu dönemde bir sınavda ölçülmüş ESKİ sürümler.
         // Farklı tanımlar (s1, s2) birleştirilmez; tamamlanmış sınavın eski sürüm sonucu aynen kalır.
@@ -284,6 +301,7 @@ public class TermAnalysisService(
             var questionCount = parts.Sum(p => p.Success!.QuestionNos.Count);
             return row with
             {
+                Code = o.Code,
                 Retired = o.Retired,
                 QuestionCount = questionCount,
                 WeightedTotal = parts.Sum(p => p.Success!.WeightedTotal),

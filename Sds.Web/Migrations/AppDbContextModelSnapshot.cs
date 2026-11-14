@@ -903,6 +903,81 @@ namespace Sds.Web.Migrations
                     b.ToTable("GradingRules");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ImprovementAction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ApplyTermId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OutcomeCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("QuestionNos")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Responsible")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SourceExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplyTermId");
+
+                    b.HasIndex("CourseId");
+
+                    b.HasIndex("SourceExamId");
+
+                    b.ToTable("ImprovementActions");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.ImprovementSuggestion", b =>
                 {
                     b.Property<int>("Id")
@@ -1725,6 +1800,30 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("AcademicTerm");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ImprovementAction", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.AcademicTerm", "ApplyTerm")
+                        .WithMany()
+                        .HasForeignKey("ApplyTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sds.Web.Data.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Sds.Web.Data.Entities.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("SourceExamId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ApplyTerm");
+
+                    b.Navigation("Course");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ImprovementSuggestion", b =>

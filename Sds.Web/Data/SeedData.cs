@@ -173,6 +173,27 @@ public static class SeedData
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
         await SeedOlderExamAsync(provider, db, olderTerm, term, olderCloud.Id, instructor1.Id, sampleDir);
+
+        // Görev 28-C (MÜDEK): 2024-2025 Güz'de kararlaştırılıp 2025-2026 Bahar'da uygulanmış örnek iyileştirme eylemi (ÖÇ3).
+        // Etki kaydedilmez; Sürekli İyileştirme sayfası açılınca iki dönemin ÖÇ3 başarısından hesaplanır.
+        db.ImprovementActions.Add(new ImprovementAction
+        {
+            CourseId = olderCloud.Id,
+            ApplyTermId = pastTerm.Id,
+            OutcomeCode = "ÖÇ3",
+            QuestionNos = "17, 18, 19",
+            Text = "ÖÇ3 (bulut uygulama mimarisi) için derse bir ölçeklenebilir mimari tasarım örneği ve haftalık uygulama ödevi eklenecek.",
+            Status = ImprovementActionStatus.Uygulandi,
+            Responsible = instructor1.FullName,
+            Notes = "Demo verisi: 2024-2025 Güz dönem sonu değerlendirmesinde kararlaştırıldı.",
+            Source = "Elle",
+            CreatedByUserId = instructor1.Id,
+            CreatedByName = instructor1.FullName
+        });
+        await db.SaveChangesAsync();
+        await audit.LogAsync(AuditAction.ImprovementActionCreated, instructor1.Id,
+            "İyileştirme eylemi eklendi: 3301767 Bulut Bilişim (2024-2025 Güz): ÖÇ3, uygulama 2025-2026 Bahar (demo verisi).",
+            AuditTargets.Course, olderCloud.Id, bm.Id);
     }
 
     /// <summary>

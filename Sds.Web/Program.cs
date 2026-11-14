@@ -129,6 +129,7 @@ builder.Services.AddScoped<IAiAnswerKeyService, AiAnswerKeyService>();
 builder.Services.AddScoped<IAiOutcomeService, AiOutcomeService>();
 builder.Services.AddScoped<IImprovementService, ImprovementService>();
 builder.Services.AddScoped<ExamEvaluationService>();
+builder.Services.AddScoped<ContinuousImprovementService>();
 
 var app = builder.Build();
 

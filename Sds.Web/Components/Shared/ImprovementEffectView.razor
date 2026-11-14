@@ -1,0 +1,34 @@
+@* Görev 28-C: iyileştirme eyleminin etkisi (önce % → sonra %, fark; ölçüm yoksa "Henüz ölçülmedi"; ÖÇ tanımı değiştiyse not). *@
+
+@if (Effect.Measured)
+{
+    <div style="white-space: nowrap;">
+        <b>%@Percent(Effect.Before!.Value)</b> → <b>%@Percent(Effect.After!.Value)</b>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                 Color="@(Effect.Difference > 0 ? Color.Success : Effect.Difference < 0 ? Color.Error : Color.Default)">
+            @(Effect.Difference > 0 ? "+" : "")@Percent(Effect.Difference!.Value) puan
+        </MudChip>
+    </div>
+    <div class="mud-text-secondary" style="font-size: 0.75rem;">
+        @Effect.BeforeLabel @Effect.BeforeSuccessful/@Effect.BeforeTotal → @Effect.AfterLabel @Effect.AfterSuccessful/@Effect.AfterTotal öğrenci ölçümü
+    </div>
+}
+else
+{
+    @if (Effect.Before is decimal before)
+    {
+        <div>Önce: <b>%@Percent(before)</b> (@Effect.BeforeSuccessful/@Effect.BeforeTotal)</div>
+    }
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Effect.Note</MudText>
+}
+@if (Effect.DefinitionChange is not null)
+{
+    <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block">@Effect.DefinitionChange</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ImprovementEffect Effect { get; set; } = default!;
+
+    private static string Percent(decimal value) => value.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+}

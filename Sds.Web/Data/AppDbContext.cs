@@ -40,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OutcomeSuggestion> OutcomeSuggestions => Set<OutcomeSuggestion>();
     public DbSet<ImprovementSuggestion> ImprovementSuggestions => Set<ImprovementSuggestion>();
     public DbSet<ExamEvaluation> ExamEvaluations => Set<ExamEvaluation>();
+    public DbSet<ImprovementAction> ImprovementActions => Set<ImprovementAction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -352,6 +353,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Text).HasMaxLength(4000);
             e.Property(x => x.UpdatedByName).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Sürekli iyileştirme eylemi (Görev 28-C): ders ve dönem silinmez (Restrict); kaynak sınav silinirse bağlantı boşalır
+        modelBuilder.Entity<ImprovementAction>(e =>
+        {
+            e.HasIndex(x => x.CourseId);
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.Property(x => x.OutcomeCode).HasMaxLength(20);
+            e.Property(x => x.QuestionNos).HasMaxLength(100);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Responsible).HasMaxLength(200);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.Source).HasMaxLength(300);
+            e.Property(x => x.CreatedByName).HasMaxLength(200);
+            e.Property(x => x.UpdatedByName).HasMaxLength(200);
+            e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ApplyTerm).WithMany().HasForeignKey(x => x.ApplyTermId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Exam>().WithMany().HasForeignKey(x => x.SourceExamId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // Yapay zekâ istek kaydı (Görev 26): sınava/kullanıcıya yabancı anahtar YOK (sınav silinse de kayıt kalır)
