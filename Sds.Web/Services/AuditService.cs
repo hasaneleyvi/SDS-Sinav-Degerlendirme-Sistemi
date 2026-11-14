@@ -72,6 +72,11 @@ public static class AuditLabels
         AuditAction.AssessmentPlanChanged => "Değerlendirme planı değişikliği",
         AuditAction.TermAnalysisExcelDownloaded => "Dönem Analiz Excel indirme",
         AuditAction.BolognaImported => "Bologna aktarımı",
+        AuditAction.QuestionFileUploaded => "Soru dosyası yükleme",
+        AuditAction.QuestionFileReplaced => "Soru dosyası değiştirme",
+        AuditAction.QuestionFileDeleted => "Soru dosyası silme",
+        AuditAction.AiRequestSent => "Yapay zekâ isteği",
+        AuditAction.AnswerKeyApprovedFromAi => "Cevap anahtarı onayı (yapay zekâ)",
         _ => action.ToString()
     };
 

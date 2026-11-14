@@ -34,6 +34,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
     public DbSet<GradeChangeLog> GradeChangeLogs => Set<GradeChangeLog>();
+    public DbSet<AiRequestLog> AiRequestLogs => Set<AiRequestLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -273,6 +274,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.UserName).HasMaxLength(200);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Yapay zekâ istek kaydı (Görev 26): sınava/kullanıcıya yabancı anahtar YOK (sınav silinse de kayıt kalır)
+        modelBuilder.Entity<AiRequestLog>(e =>
+        {
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.ExamLabel).HasMaxLength(300);
+            e.Property(x => x.Purpose).HasMaxLength(100);
+            e.Property(x => x.Provider).HasMaxLength(50);
+            e.Property(x => x.ModelName).HasMaxLength(100);
+            e.Property(x => x.ModelVersion).HasMaxLength(50);
+            e.Property(x => x.MaskedSummary).HasMaxLength(200);
+            e.Property(x => x.ErrorMessage).HasMaxLength(1000);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => x.ExamId);
         });
 
         modelBuilder.Entity<ErrorLog>(e =>

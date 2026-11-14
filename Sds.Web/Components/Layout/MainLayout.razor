@@ -58,10 +58,11 @@
                 <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
                 <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
             </AuthorizeView>
-            @* İşlem ve hata kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
+            @* İşlem, hata ve yapay zekâ kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
             <AuthorizeView Roles="@RoleNames.Admin">
                 <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
                 <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
+                <MudNavLink Href="/yonetim/yapay-zeka-kayitlari" Icon="@Icons.Material.Outlined.SmartToy">Yapay Zekâ Kayıtları</MudNavLink>
             </AuthorizeView>
             <AuthorizeView Roles="@RoleNames.Instructors">
                 <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"

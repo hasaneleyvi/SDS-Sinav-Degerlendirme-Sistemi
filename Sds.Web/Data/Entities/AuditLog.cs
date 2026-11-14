@@ -45,7 +45,13 @@ public enum AuditAction
     OptikTemplateVersionCreated,
     OptikTemplateDeactivated,
     OptikTemplateActivated,
-    OptikTemplateDefaultChanged
+    OptikTemplateDefaultChanged,
+    // Görev 26: soru dosyası ve yapay zekâ ile cevap anahtarı
+    QuestionFileUploaded,
+    QuestionFileReplaced,
+    QuestionFileDeleted,
+    AiRequestSent,
+    AnswerKeyApprovedFromAi
 }
 
 /// <summary>

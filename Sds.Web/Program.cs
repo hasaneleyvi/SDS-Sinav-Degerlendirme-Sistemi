@@ -113,6 +113,18 @@ builder.Services.AddSingleton<IBolognaService>(bolognaSettings.Provider switch
 });
 builder.Services.AddScoped<BolognaImportService>();
 
+// Yapay zekâ (Görev 26): sağlayıcı appsettings "Ai:Provider" ile seçilir. Şimdilik sadece "Demo" (kurala dayalı ayrıştırıcı).
+// Gerçek sağlayıcı gelince: IAiService uygulayan yeni sınıf + burada yeni bir dal + ayar. Kimliksizleştirme ve kayıt değişmez.
+var aiSettings = AiSettings.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(aiSettings);
+builder.Services.AddSingleton<IAiService>(aiSettings.Provider switch
+{
+    AiSettings.DemoProvider => new DemoAiService(),
+    _ => throw new InvalidOperationException($"Bilinmeyen yapay zekâ sağlayıcısı: {aiSettings.Provider}")
+});
+builder.Services.AddScoped<AnonymizationService>();
+builder.Services.AddScoped<AiRequestLogService>();
+
 var app = builder.Build();
 
 // Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir.
