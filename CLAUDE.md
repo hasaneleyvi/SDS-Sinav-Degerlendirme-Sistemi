@@ -17,7 +17,7 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 ## Teknoloji (DEĞİŞTİRME)
 - .NET 10, ASP.NET Core, Blazor Web App (Interactive Server)
 - UI: MudBlazor · Veritabanı: EF Core + SQLite (Code First)
-- Excel: ClosedXML · PDF: QuestPDF · Test: xUnit · Git + GitHub
+- Excel: ClosedXML · PDF: QuestPDF (Görev 29'da eklendi, 2026.9.2, Community lisansı, varsayılan yazı tipi Lato) · Word: DocumentFormat.OpenXml (ClosedXML ile gelir) · Test: xUnit · Git + GitHub
 - Soru dosyası okuma (Görev 26): PDF → PdfPig (Apache-2.0, tek küçük okuma paketi) · Word .docx → DocumentFormat.OpenXml (ClosedXML ile zaten gelir)
 - Kimlik: Cookie Authentication + PasswordHasher (ASP.NET Identity KULLANMA)
 - Yapay zeka: IAiService arayüzü arkasında (sağlayıcı henüz belli değil)
@@ -59,9 +59,9 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 ### Kabul Kriterleri (Yönerge Bölüm 8, metin aynen)
 "Teslimde aşağıdakiler gösterilmelidir (testlerde mümkün olduğunca gerçek öğrenci verisi yerine sentetik örnek veri kullanılır):"
 
-Durum: ✅ var · 🟡 kısmi · ❌ yok (14-11-2026, Görev 28 sonrası koda bakılarak doğrulandı).
+Durum: ✅ var · 🟡 kısmi · ❌ yok (15-11-2026, Görev 29 sonrası koda bakılarak doğrulandı).
 
-Özet: ✅ 1, 2, 3, 4, 5 (demo sağlayıcıyla), 6, 8 (demo sağlayıcıyla) · 🟡 7 (optik sürümleme ✅; analiz raporu yansıması kontrol edilmeli), 9 (PDF/Word → Görev 29).
+Özet: ✅ 1, 2, 3, 4, 5 (demo sağlayıcıyla), 6, 8 (demo sağlayıcıyla), 9 · 🟡 7 (optik sürümleme ✅; analiz raporu yansıması kontrol edilmeli).
 
 | # | Kriter (yönerge metni) | Durum | Mevcut durum (kod) | Görev |
 |---|---|---|---|---|
@@ -73,7 +73,7 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (14-11-2026, Görev 28 sonrası koda ba
 | 6 | Bir soru birden fazla öğrenme çıktısıyla ilişkilendirilebilir. | ✅ | `OutcomeQuestion` benzersiz indeksi (ExamId, LearningOutcomeId, QuestionNo) → bir soru birden çok ÖÇ'ye bağlanabilir; karma sınavda ÇS ve açık uçlu sorular aynı matriste (Görev 23-B). Görev 27 (Yönerge §4): her ilişkide rol (Birincil/İkincil), ağırlık (%), gerekçe ve kaynak (Yapay zekâ / Öğretim elemanı); soru başına ağırlık toplamı 100, en fazla bir birincil (`OutcomeWeights`); ÖÇ puanı ağırlıklı → çift sayım yok (`OutcomeAnalysis`); yapay zekâ önerisi Kabul / Düzenle / Sil (`AiOutcomeService`) — testle doğrulandı. | 14, 27 |
 | 7 | Not düzeltmeleri istatistiklere doğru yansır; arşivdeki dönemler yeni ayarlardan etkilenmez. | 🟡 | Bonus/itiraz/proje `ScoreRow.DisplayScore` üzerinden `StatisticsService`'e yansıyor ✅. Notlandırma kuralı dönem bazında, kapalı dönemde değiştirilemez ✅. Değerlendirme planı (varsayılan: dönemin kuralında; derse özel: dersin kendisinde, ders döneme bağlı) dönem bazında saklanır; kapalı dönemde ne varsayılan ne derse özel plan değişir; aktif dönemin varsayılan planı değişince geçmiş dönemin Dönem Değerlendirmesi aynı kalır (demo 63,20 / %82,5) — testle doğrulandı ✅ (Görev 23-A). Bonus düzeltmesi Dönem Değerlendirme'ye yansıyor (test) ✅. Not değişiklik geçmişi (eski/yeni/nihai, kullanıcı, tarih, zorunlu gerekçe) + tekil değişikliği geri alma; geri alma sonrası DisplayScore ve istatistikler testle doğrulandı ✅ (Görev 22-B). Öğrenme çıktıları sürümlenir; kapalı dönem ve tamamlanmış sınavların ÖÇ sonuçları Bologna/elle değişiklikten etkilenmez (test) ✅ (Görev 24). Optik şablonları sürümlenir (Görev 25-C, `OptikTemplateStore`): tamamlanmış sınav ve kapalı dönem eski sürümde kalır, puanları değişmez (test) ✅. Analiz raporu için yansıma: kontrol edilmeli. | 22, 23-A, 24, 25 |
 | 8 | Yapay zekâ önerileri gerçek sayısal analizlerle tutarlıdır. | ✅ | Görev 28: iyileştirme önerileri Sınav Başarı Analiz Raporu’nun AYNI sayılarından (`ExamReportService` → `ImprovementService.BuildRequest`; sadece toplu istatistik) üretilir; her önerinin kanıtı (soru, oran, şık, ayırt edicilik, ÖÇ, eşik) ve metnindeki her sayı kaydedilmeden önce sunucuda aynı analizle doğrulanır (`ImprovementVerifier`), tutmayan öneri kaydedilmez + işlem kaydı. Veri değişince (not düzeltmesi) öneri “Güncel değil”, kabul edilemez. Demo: Bahar Ara Sınav 8 öneri, sayılar ekranla aynı (testle doğrulandı). Gerçek sağlayıcı ~28-11-2026 (aynı doğrulama). | 28 |
-| 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | 🟡 | OBİS notlu Excel (`/sinav/{id}/excel`) ve Dönem Analiz Raporu Excel (`/dersler/{id}/donem-analiz/excel`) var; Dönem Analiz Excel ekrandaki ile AYNI `TermAnalysis` nesnesinden yazılır ve hücre değerleri testle ekranla karşılaştırıldı ✅ (Görev 23-C). Sınav Analiz Raporu (`/sinav/{id}/analiz`) sadece ekranda; PDF (QuestPDF paketi henüz eklenmedi) ve Word yok. Sınav analizi Excel ↔ ekran eşitliği: kontrol edilmeli. | 29 |
+| 9 | İndirilen raporlardaki değerler ekrandakilerle aynıdır. | ✅ | Görev 29: 8 rapor (Sınav TF-BM-SBA-01, Öğrenci Performans, Örnek Kâğıtlar, Ders ÖÇ, Dönem TF-BM-SBA-02, İyileştirme, Bölüm, Fakülte) PDF + Excel + Word. Her rapor ortak `ReportDocument` modelini bir kez üretir (`ReportService`); üç yazıcı (`PdfReportWriter` / `ExcelReportWriter` / `WordReportWriter`) aynı nesneden yazar; veriler ekrandaki AYNI servislerden. Test (`ReportTests`): ekran servisi = Excel hücresi = Word metni = PDF metni (PdfPig) — ortalama 62,74, medyan, geçme oranı, bir sorunun başarısı, bir ÖÇ başarısı; dönem 63,20 / %82,5; ÖÇ %88,2 / %88,2 / %86,8. OBİS Excel ayrı (rapor değil); eski Dönem Analiz Excel adresi (`/dersler/{id}/donem-analiz/excel`) çalışıyor, butonu "Rapor İndir" menüsüne taşındı. | 23-C, 29 |
 
 ## Hocanın ilk istekleri (yönergeden önce; çelişirse yönerge geçerli)
 - E-posta + şifre girişi, ilk girişte şifre değişimi, şifre sıfırlama talepleri.
@@ -107,6 +107,9 @@ Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derst
 | Dönem Analiz Raporu (görme, Excel, yazdır; Dönem Değerlendirme açıkken) | — | kendi bölümü (salt okunur) | kendi dersleri | o ders + dönem |
 | Not değişikliğini geri alma | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
 | İşlem Kayıtları, Hata Kayıtları | ✔ | — | — | — |
+| Ders/sınav raporları indirme (Sınav, Öğrenci, Örnek Kâğıtlar, ÖÇ, Dönem, İyileştirme; Görev 29) | — | kendi bölümü | kendi dersleri | o ders + dönem |
+| Bölüm Raporu (`/raporlar/bolum`) | tüm bölümler | sadece kendi bölümü | — | — |
+| Fakülte Raporu (`/raporlar/fakulte`) | ✔ | — | — | — |
 
 ## Demo Hesapları
 Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık hesabının şifresi konsola bir kez yazılır.
@@ -167,6 +170,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - 14-11-2026: Görev 26 (ae0ec42, 9f5d36a, 3886fa8): AI-1 cevap anahtarı ayrıştırma. `IAiService` + `DemoAiService` ("demo-ayristirici" 1.0, `Ai:Provider`), `Anonymizer` / `AnonymizationService`, `AiRequestLog` + /yonetim/yapay-zeka-kayitlari (Dekanlık). Adım 1 "Soru dosyaları" (`QuestionFilesPanel`, `QuestionFileService`, `QuestionTextExtractor`: PdfPig + OpenXml), Adım 2 "Soru dosyasından (Yapay Zekâ)" (`AiAnswerKeyPanel`, `AiAnswerKeyService`), `BookletQuestion` (soru metni, seçenekler, AI önerisi, onay). Migration: AddAiRequestLogs, AddQuestionFilesAndBookletQuestions. Paket: PdfPig 0.1.16. Örnek: SampleFiles/AI/soru-kitapcigi-A.pdf/.docx. Test sayısı: 714.
 - 14-11-2026: Görev 27 (d3eadfc, 0425fe9, bff6cde): AI-2 soru ↔ çıktı eşleştirme + genişletilmiş ÖÇ analizi. 27-A: `OutcomeQuestion` Role / WeightPercent / Rationale / Source, kurallar `OutcomeWeights`; Adım 5 matrisinde B70/İ30 + "Rol, ağırlık ve gerekçe" tablosu; `SaveLinksAsync`. 27-B: `IAiService.SuggestOutcomesAsync` + `DemoOutcomeMatcher` ("demo-eslestirici" 1.0), `AiOutcomeService`, `OutcomeSuggestion`, Adım 5 `AiOutcomePanel` (Kabul / Düzenle / Sil, Tümünü Kabul Et, Seçilenleri Uygula), işlem kaydı `OutcomeSuggestionsApplied`. 27-C: `OutcomeAnalysis` (tek hesap), `GradingRule.OutcomeThresholdPercent` (Notlandırma Kuralları, varsayılan %50), sınav analiz sayfasında geçici eşik, "Nasıl hesaplandı?" (`OutcomeCalculationDetails`), Dönem Analiz Excel yeni sütunlar + ayrıntı tablosu, `Exam.CompletedAt`. Migration: AddOutcomeLinkWeights, AddOutcomeSuggestions, AddOutcomeThresholdAndExamCompletedAt. Örnek: soru-kitapcigi-A S8/S12/S23 metni (cevaplar aynı). Test sayısı: 753.
 - 14-11-2026: Görev 28 (7c6efaf, c2e032e, b6348bc): AI-3 iyileştirme önerileri + Sınavın Değerlendirmesi + Sürekli İyileştirme (MÜDEK). 28-A: `ItemDiscrimination` (ayırt edicilik, analiz raporunda "Madde Güçlük ve Ayırt Edicilik"), `IAiService.SuggestImprovementsAsync` + `DemoImprovementAdvisor` ("demo-iyilestirme" 1.0), `ImprovementRules` / `ImprovementVerifier`, `ImprovementService`, `ImprovementSuggestion`, rapor bölümü `ImprovementPanel`. 28-B: `ExamEvaluation`, `ExamEvaluationService`, `ExamEvaluationPanel`. 28-C: `ImprovementAction`, `ContinuousImprovementService`, `/dersler/{id}/surekli-iyilestirme`, Dekanlık `/yonetim/surekli-iyilestirme`, seed ÖÇ3 eylemi. Migration: AddImprovementSuggestions, AddExamEvaluations, AddImprovementActions. Test sayısı: 770.
+- 15-11-2026: Görev 29 (bb75c23, ee76654, 5cad9f2, 29-D): Raporlar PDF + Excel + Word (Yönerge §5, Kabul Kriteri 9). 29-A: `Services/Reports/` ortak model `ReportDocument` (üst bilgi + bölüm: başlık/paragraf/anahtar-değer/tablo; hücre = ekran metni + sayı), `PdfReportWriter` (QuestPDF), `ExcelReportWriter` (ClosedXML, bölüm = sayfa), `WordReportWriter` (OpenXml); yetki hesaptan ayrıldı (`ScoringService.LoadRowsAsync`, `TermEvaluationService.EvaluateAsync`, `ExamService.ListExamsAsync`), öğrenci ÖÇ sonucu `OutcomeAnalysis.StudentResult` + `StudentReport.Outcomes`, `ExamReport.MergedQuestions`, işlem türü `ReportDownloaded`. 29-B: `ReportService` (sınav, öğrenci, örnek kâğıt, ÖÇ, dönem, iyileştirme), `GET /rapor/{tür}/{biçim}` (`ReportEndpoints`), `ReportDownloadMenu`. 29-C: `DepartmentReportService`, `/raporlar/bolum`, `/raporlar/fakulte`. 29-D: `ReportTests` (26 test). Paket: QuestPDF 2026.9.2. Migration YOK. Test sayısı: 796.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -246,18 +250,27 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - Sürekli İyileştirme: eylem karar dönemindeki ders KAYDINA bağlı, ders kodu + bölümle listelenir. Ekleme/güncelleme sayfanın ders kaydının eğitmeni + açık dönem (aktif dönem dersinden geçmiş dönem kararı girilebilir); uygulama dönemi karar döneminden önce olamaz; ÖÇ kalıcı KOD ile. Etki kaydedilmez: `TermAnalysisService.TermOutcomeRowsAsync` (Dönem Analiz Raporu ile aynı hesap) — önce → sonra, fark; ölçüm yoksa "Henüz ölçülmedi"; ÖÇ metni değiştiyse not. PÇ hazırlığı: eylem ÖÇ'yü kalıcı kodla tutar; ileride `ProgramOutcome` + ÖÇ↔PÇ bağlantı tablosu eklenince etki PÇ'ye toplanabilir (PÇ ekranı yok).
   - Demo: Bahar Ara Sınav 8 öneri, seed eylem ÖÇ3 %86,8 → %86,8 (fark 0; iki dönem aynı dosyaları ters sırayla kullanıyor) — ayrıntı SampleFiles/README.md.
 
+- **Raporlar (Görev 29, Yönerge §5) — tek yer `Services/Reports/`:**
+  - Her rapor `ReportService` içinde ortak `ReportDocument`'ı BİR KEZ üretir; PDF/Excel/Word aynı nesneden (`ReportWriter.Write`). Veriler ekrandaki AYNI servislerden (`IExamReportService`, `TermAnalysisService`, `IImprovementService`, `ExamEvaluationService`, `ContinuousImprovementService`, `DepartmentReportService`); rapor kodunda yeni hesap YAZILMAZ. Sayı biçimi ekranla aynı (`ExamLabels.Points/TwoDecimals`, yüzde "%82,5"); Excel'de sayı hücresi.
+  - Ortak üst bilgi (`ReportHeader.Lines`): Üniversite / Fakülte, Bölüm, Öğretim yılı, Dönem, Ders (kod + ad), Öğretim elemanı (Sorumlu · Yardımcı), Sınav türü / bileşeni, Rapor tarihi, Form kodu. Dosya adı `SDS_<Kod>_<Ders/Bölüm>_<Yıl>_<Dönem>_<yyyyMMdd>` (Türkçe karaktersiz, `ReportDocument.Ascii`).
+  - Raporlar ve indirme yeri: Sınav Başarı Analiz Raporu (TF-BM-SBA-01), Örnek Kâğıtlar, İyileştirme, Öğrenci Performans (öğrenci seçiliyken) → sınav analizi "Rapor İndir"; Dönem Değerlendirme (TF-BM-SBA-02) + Ders ÖÇ → Dönem Analiz Raporu "Rapor İndir" (Excel butonu menüye taşındı; Yazdır kaldı); Ders ÖÇ → ders sayfası; Bölüm → `/raporlar/bolum`; Fakülte → `/raporlar/fakulte`. OBİS Excel ayrı kalır (rapor değil).
+  - Adres `GET /rapor/{sinav|ogrenci|ornek-kagitlar|ogrenme-ciktilari|donem|iyilestirme|bolum|fakulte}/{pdf|excel|word}?sinav=&ders=&bolum=&donem=&ogrenci=&esik=` (`ReportKinds.Url`); giriş zorunlu, yetki servislerde; başarılı indirme `AuditAction.ReportDownloaded` (rapor adı, biçim, ders/bölüm, dosya adı). Sınav analizindeki geçici ÖÇ eşiği indirmeye de gider (`esik`).
+  - Kimlik: toplu raporlarda (sınav, örnek kâğıtlar, iyileştirme, bölüm, fakülte) öğrenci adı/numarası YOK; örnek kâğıtlarda "Öğrenci 1–3" + `233******`. Tek öğrenci raporunda kimlik görünür (testle doğrulandı).
+  - **BİZİM EKLEME:** Örnek kâğıt seçim kuralı (`SamplePapers.Pick`): en yüksek, en düşük ve medyana en yakın puan; eşitlikte küçük numara. Öğrenci ÖÇ puanı sınıf hesabıyla aynı formül (`OutcomeAnalysis.StudentResult`). Bölüm/fakülte birleşik ortalama = tamamlanmış derslerin tüm öğrenci satırları (`ClassAverage`/`SuccessRate`; aynı öğrenci iki derste iki kayıt). ÖÇ özeti metni ("Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8").
+  - **BELİRSİZ:** TF-BM-SBA-01/02'nin boş örneği elimizde yok; başlıkta form kodu gösterilir, düzen bizim tasarımımız (hoca formu verince sadece `ReportService.ExamSections` / `TermSections` değişir). Dekanlık ders/sınav raporlarını indiremez (ders sayfalarını kullanmadığı için; Bölüm/Fakülte raporunu görür).
+
 ## Sınıflandırma düzeltmeleri (13-11-2026)
 Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 - "Vize → Ara Sınav" adı: **BİZİM EKLEME**.
 - Dönem Analiz Raporu Excel'i: **ZORUNLU** (Yönerge: raporlar PDF + Excel + Word).
 - Ders sayfasındaki Yarıyıl · Kredi · AKTS etiketi: **ZORUNLU**.
+- Görev 29 raporları PDF + Excel + Word ve ortak üst bilgi: **ZORUNLU**; örnek kâğıt seçim kuralı, rapor düzeni (form boş örneği yok): **BİZİM EKLEME / BELİRSİZ**.
 
 ## Kalan görevler (bu sırayla)
-(22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C/D/E/F, 26, 27, 28 tamamlandı.)
-1. Görev 29: Raporlar PDF/Excel/Word + resmi form TF-BM-SBA-01/02 (kriter 9).
-2. Görev 30: Soru bankası + yedekleme.
-3. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına (`ParseAnswerKeyAsync` + `SuggestOutcomesAsync` + `SuggestImprovementsAsync`).
-4. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı.
+(22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C/D/E/F, 26, 27, 28, 29 tamamlandı.)
+1. Görev 30: Soru bankası + yedekleme.
+2. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına (`ParseAnswerKeyAsync` + `SuggestOutcomesAsync` + `SuggestImprovementsAsync`).
+3. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı. (TF-BM-SBA-01/02 boş form örneği gelirse rapor düzeni ona uyarlanır.)
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).

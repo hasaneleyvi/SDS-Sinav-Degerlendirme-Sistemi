@@ -236,3 +236,20 @@ D < 0,20 olan sorular: S2 −0,10 · S9 0,00 · S13 −0,20 · S19 −0,10 · S2
 Etki: önce **%86,8** (66/76 öğrenci ölçümü, 2024-2025 Güz) → sonra **%86,8** (66/76, 2025-2026 Bahar), fark **0**.
 Fark 0 çünkü iki dönem aynı örnek optik dosyalarını ters sırayla kullanıyor (mevcut demo değerleri korunmak için veri değiştirilmedi).
 Ekranda ayrıca "ÖÇ3 tanımı değişti: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." → "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."" notu görünür.
+
+## Görev 29: Raporlar (PDF + Excel + Word) — demo beklenen değerleri
+Yeni örnek dosya yok; raporlar mevcut demo verisinden üretilir. Her rapor tek bir ortak modelden (PDF, Excel, Word) yazılır, değerler ekrandakiyle aynıdır (Kabul Kriteri 9).
+Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_3301767_2025-2026_Bahar_20261115.pdf`).
+
+| Rapor | Nereden indirilir | Demo kontrol değeri (2025-2026 Bahar Bulut Bilişim) |
+|---|---|---|
+| Sınav Başarı Analiz Raporu (TF-BM-SBA-01) | Sınav analizi → **Rapor İndir** | Ara Sınav ortalama **62,74**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8 |
+| Öğrenci Performans Raporu (kimlik görünür) | Sınav analizi → öğrenci seç → **Rapor İndir** | Ekrandaki öğrenci puanı ve ÖÇ puanı aynı |
+| Örnek Kâğıtlar (yüksek / orta / düşük, kimlik gizli) | Sınav analizi → **Rapor İndir** | Seçim kuralı raporda yazılı; "Öğrenci 1–3", numara `233******` |
+| İyileştirme Raporu | Sınav analizi → **Rapor İndir** | "Öneri Üret" sonrası 8 öneri; ÖÇ3 eylemi %86,8 → %86,8 |
+| Dönem Değerlendirme Raporu (TF-BM-SBA-02) | Dönem Analiz Raporu → **Rapor İndir** | ortalama **63,20**, geçme **%82,5**, AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7 |
+| Ders Öğrenme Çıktısı Raporu | Ders sayfası veya Dönem Analiz Raporu → **Rapor İndir** | ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8 |
+| Bölüm Raporu | Menü → Bölüm Raporu (dönem: 2025-2026 Bahar) | Bulut Bilişim: 40 öğrenci, 63,20, %82,5, "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8", tamamlandı: Evet |
+| Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu | BM satırında Bulut Bilişim sayıları birleşik özete girer |
+
+Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu sadece `hkaplan@`.
