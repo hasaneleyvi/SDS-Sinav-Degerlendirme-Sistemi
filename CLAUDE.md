@@ -52,7 +52,7 @@ Hoca 12-11-2026'da resmi yönerge gönderdi: **"Sınav Başarısı Analiz ve De�
 - **Not değişiklikleri:** her değişiklikte eski değer, yeni değer, kullanıcı, tarih ve gerekçe (zorunlu) saklanır (Görev 22-B ile karşılandı: GradeChangeLog).
 - **Kayıtlar:** denetim kaydı (kim, ne zaman, ne yaptı) ve hata kaydı (Görev 22-A ile karşılandı: AuditLog, ErrorLog).
 - **Raporlar:** PDF + Excel + Word (bu yüzden Dönem Analiz Raporu Excel'i ZORUNLU; PDF ve Word Görev 29).
-- **Sürümleme, yedekleme ve geri alma** desteklenir.
+- **Sürümleme, yedekleme ve geri alma** desteklenir (yedekleme / geri yükleme Görev 30-B: `/yonetim/yedekleme`; geri alma: not değişikliği, Görev 22-B). Soru bankası Görev 30-A.
 - **Güvenlik:** tahmin edilebilir varsayılan şifre yasak (Görev 21-B ile karşılandı).
 - **9 kabul kriteri:** aşağıdaki "Kabul Kriterleri" bölümü.
 
@@ -110,6 +110,9 @@ Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derst
 | Ders/sınav raporları indirme (Sınav, Öğrenci, Örnek Kâğıtlar, ÖÇ, Dönem, İyileştirme; Görev 29) | — | kendi bölümü | kendi dersleri | o ders + dönem |
 | Bölüm Raporu (`/raporlar/bolum`) | tüm bölümler | sadece kendi bölümü | — | — |
 | Fakülte Raporu (`/raporlar/fakulte`) | ✔ | — | — | — |
+| Soru Bankası görme (`/dersler/{id}/soru-bankasi`; Görev 30-A) | — (soru metinleri gizli) | kendi bölümü (salt okunur) | kendi dersleri | o ders + dönem kaydı |
+| Soru Bankası bağ düzenleme (aynı soru bağla / ayır / bağı kaldır) | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem kaydı |
+| Yedekleme: yedek al, indir, geri yükle (`/yonetim/yedekleme`; Görev 30-B) | ✔ (geri yüklemede şifre) | — | — | — |
 
 ## Demo Hesapları
 Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık hesabının şifresi konsola bir kez yazılır.
@@ -171,6 +174,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 - 14-11-2026: Görev 27 (d3eadfc, 0425fe9, bff6cde): AI-2 soru ↔ çıktı eşleştirme + genişletilmiş ÖÇ analizi. 27-A: `OutcomeQuestion` Role / WeightPercent / Rationale / Source, kurallar `OutcomeWeights`; Adım 5 matrisinde B70/İ30 + "Rol, ağırlık ve gerekçe" tablosu; `SaveLinksAsync`. 27-B: `IAiService.SuggestOutcomesAsync` + `DemoOutcomeMatcher` ("demo-eslestirici" 1.0), `AiOutcomeService`, `OutcomeSuggestion`, Adım 5 `AiOutcomePanel` (Kabul / Düzenle / Sil, Tümünü Kabul Et, Seçilenleri Uygula), işlem kaydı `OutcomeSuggestionsApplied`. 27-C: `OutcomeAnalysis` (tek hesap), `GradingRule.OutcomeThresholdPercent` (Notlandırma Kuralları, varsayılan %50), sınav analiz sayfasında geçici eşik, "Nasıl hesaplandı?" (`OutcomeCalculationDetails`), Dönem Analiz Excel yeni sütunlar + ayrıntı tablosu, `Exam.CompletedAt`. Migration: AddOutcomeLinkWeights, AddOutcomeSuggestions, AddOutcomeThresholdAndExamCompletedAt. Örnek: soru-kitapcigi-A S8/S12/S23 metni (cevaplar aynı). Test sayısı: 753.
 - 14-11-2026: Görev 28 (7c6efaf, c2e032e, b6348bc): AI-3 iyileştirme önerileri + Sınavın Değerlendirmesi + Sürekli İyileştirme (MÜDEK). 28-A: `ItemDiscrimination` (ayırt edicilik, analiz raporunda "Madde Güçlük ve Ayırt Edicilik"), `IAiService.SuggestImprovementsAsync` + `DemoImprovementAdvisor` ("demo-iyilestirme" 1.0), `ImprovementRules` / `ImprovementVerifier`, `ImprovementService`, `ImprovementSuggestion`, rapor bölümü `ImprovementPanel`. 28-B: `ExamEvaluation`, `ExamEvaluationService`, `ExamEvaluationPanel`. 28-C: `ImprovementAction`, `ContinuousImprovementService`, `/dersler/{id}/surekli-iyilestirme`, Dekanlık `/yonetim/surekli-iyilestirme`, seed ÖÇ3 eylemi. Migration: AddImprovementSuggestions, AddExamEvaluations, AddImprovementActions. Test sayısı: 770.
 - 15-11-2026: Görev 29 (bb75c23, ee76654, 5cad9f2, 29-D): Raporlar PDF + Excel + Word (Yönerge §5, Kabul Kriteri 9). 29-A: `Services/Reports/` ortak model `ReportDocument` (üst bilgi + bölüm: başlık/paragraf/anahtar-değer/tablo; hücre = ekran metni + sayı), `PdfReportWriter` (QuestPDF), `ExcelReportWriter` (ClosedXML, bölüm = sayfa), `WordReportWriter` (OpenXml); yetki hesaptan ayrıldı (`ScoringService.LoadRowsAsync`, `TermEvaluationService.EvaluateAsync`, `ExamService.ListExamsAsync`), öğrenci ÖÇ sonucu `OutcomeAnalysis.StudentResult` + `StudentReport.Outcomes`, `ExamReport.MergedQuestions`, işlem türü `ReportDownloaded`. 29-B: `ReportService` (sınav, öğrenci, örnek kâğıt, ÖÇ, dönem, iyileştirme), `GET /rapor/{tür}/{biçim}` (`ReportEndpoints`), `ReportDownloadMenu`. 29-C: `DepartmentReportService`, `/raporlar/bolum`, `/raporlar/fakulte`. 29-D: `ReportTests` (26 test). Paket: QuestPDF 2026.9.2. Migration YOK. Test sayısı: 796.
+- 15-11-2026: Görev 30 (bb084bc, 8b94e20, 30-C): Soru bankası + yedekleme / geri yükleme (Yönerge §5, §6). 30-A: `QuestionBankKeys` (metin normalleştirme + SHA-256 parmak izi), `QuestionBankLink` (elle bağla / ayır), `QuestionBankService`, `/dersler/{id}/soru-bankasi` (ders sayfasında "Soru Bankası" butonu), analiz sayfasında "Bankada: N kullanım" + `QuestionBankHistoryDialog`, `QuestionBankUsageTable`, demo `DemoQuestionBankSeeder`. 30-B: `BackupService`, `BackupSettings` (appsettings `Yedekleme:Klasor` / `OtomatikYedek`), `/yonetim/yedekleme` (`BackupManagement.razor`), `GET /yonetim/yedekleme/indir/{dosya}`, `AppBootId.Rotate`, `.gitignore` → `Sds.Web/Backups/`. 30-C: `QuestionBankTests` (12), `BackupTests` (7). Migration: AddQuestionBankLinks. Paket YOK. Test sayısı: 815.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -259,6 +263,20 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - **BİZİM EKLEME:** Örnek kâğıt seçim kuralı (`SamplePapers.Pick`): en yüksek, en düşük ve medyana en yakın puan; eşitlikte küçük numara. Öğrenci ÖÇ puanı sınıf hesabıyla aynı formül (`OutcomeAnalysis.StudentResult`). Bölüm/fakülte birleşik ortalama = tamamlanmış derslerin tüm öğrenci satırları (`ClassAverage`/`SuccessRate`; aynı öğrenci iki derste iki kayıt). ÖÇ özeti metni ("Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8").
   - **BELİRSİZ:** TF-BM-SBA-01/02'nin boş örneği elimizde yok; başlıkta form kodu gösterilir, düzen bizim tasarımımız (hoca formu verince sadece `ReportService.ExamSections` / `TermSections` değişir). Dekanlık ders/sınav raporlarını indiremez (ders sayfalarını kullanmadığı için; Bölüm/Fakülte raporunu görür).
 
+- **Soru bankası (Görev 30-A, Yönerge §5) — tek yer `QuestionBankService` + `QuestionBankKeys`:**
+  - Kimlik: A kitapçığı `BookletQuestion.Text` normalleştirilir (Türkçe küçük harf, `[GÖRSEL]` ve noktalama atılır, boşluk tekleşir) → "h:" + SHA-256'nın ilk 16 hanesi. Aynı kimlik = aynı banka sorusu. Metni olmayan (sadece görsel) soru bankaya girmez. Elle düzeltme `QuestionBankLink` (sınav + A soru no başına bir satır): **Bağla** = başka banka sorusunun kimliği; **Ayır** = `x:{sınav}:{soru}`; satır silinince otomatik eşleşmeye döner.
+  - Kapsam: aynı ders KODU + aynı BÖLÜM, tüm dönemler, sadece TAMAMLANMIŞ sınavlar. Kullanıcının görüntüleyemediği dönem kaydı (başka hocanın dersi) bankaya alınmaz, sayısı yazılır (Dönem Analiz Raporu kuralıyla aynı).
+  - Değerler YENİ HESAPLANMAZ: her sınav için `IExamReportService.GetReportAsync` (başarı oranı, ayırt edicilik D, ÖÇ etiketleri). Sadece toplu istatistik; öğrenci adı/numarası yok (testle doğrulandı). Trend = ilk → son ölçülen başarı (iptal hariç). 2+ kullanım üstte.
+  - Yetki (sunucuda): görme = `GetCourseForUserAsync` (eğitmen/yardımcı + kendi bölümünün başkanı); Dekanlık GÖRMEZ (soru metinleri gizli). Bağ düzenleme = o ders kaydının sorumlu/yardımcısı (`IsOwnCourse`). **BELİRSİZ (bizim yorumumuz):** banka dönemler arası olduğu için kapalı dönem kaydından da bağ düzenlenebilir (sınav verisi değişmez). İşlem kaydı `QuestionBankLinked` / `QuestionBankUnlinked`.
+  - Demo (**BİZİM EKLEME**): `DemoQuestionBankSeeder` iki dönemin Ara Sınavına metin ekler (puanlar değişmez); beklenen değerler SampleFiles/README.md "Görev 30-A".
+- **Yedekleme / geri yükleme (Görev 30-B, Yönerge §6) — tek yer `BackupService`:**
+  - Yedek: SQLite çevrimiçi yedekleme API'si (`SqliteConnection.BackupDatabase`; uygulama çalışırken tutarlı, WAL dahil). `Sds.Web/Backups/sds-yedek-YYYYMMDD-HHmmss.db` + yan dosya `.json` (tür Elle/Otomatik/GeriYuklemeOncesi, alan kullanıcı, not). Yedek bilgisi veritabanında DEĞİL (geri yükleme listeyi silmesin). Klasör git'e girmez.
+  - Geri yükleme: sadece Dekanlık + şifre (`AuthService.IsPasswordCorrect`); doğrulama `BackupService.Validate` (açılabilen SQLite + `PRAGMA quick_check` + `__EFMigrationsHistory` + son migration uygulamanınkiyle aynı + bilinmeyen migration yok); önce "geri yükleme öncesi" yedek; yedek aynı API ile ÇALIŞAN veritabanının üzerine yazılır; `SqliteConnection.ClearAllPools()` + `ChangeTracker.Clear()`; `AppBootId.Rotate()` → tüm cookie'ler bir sonraki istekte geçersiz, sayfa "yeniden giriş yapın" der. Geri yükleme işlem kaydı GERİ YÜKLENEN veritabanına yazılır (öncekiler "geri yükleme öncesi" yedekte). Reddedilen deneme `BackupRestoreFailed` (şifre yazılmaz).
+  - Otomatik: açılışta (Testing ortamı hariç) bugün otomatik yedek yoksa alınır; en yeni 10 otomatik kalır; elle ve geri yükleme öncesi yedekler silinmez.
+  - **DİKKAT (Development):** `DemoVerisiniSifirla = true` olduğu için her başlatmada veritabanı silinip demo verisi yeniden kurulur. Geri yüklemeyi denerken uygulamayı YENİDEN BAŞLATMAYIN: geri yükleme çalışan uygulamada hemen görünür (yeniden başlatma gerekmez); yeniden başlatılırsa geri yüklenen veri sıfırlanır. Yedek dosyaları sıfırlamada silinmez.
+  - **Bilinen sınır:** başka kullanıcıların açık Blazor ekranları geri yüklemeden sonra bir sonraki tam sayfa isteğine kadar eski ekran durumunu gösterebilir; ilk sunucu isteğinde cookie reddedilip girişe yönlenirler.
+  - §6'nın üç parçası: yedekleme ve veri kurtarma `/yonetim/yedekleme`; işlem geri alma = not değişikliği geri alma (Görev 22-B, Not Değişiklik Geçmişi → Geri Al). Ayrıntı SampleFiles/README.md "Görev 30-B".
+
 ## Sınıflandırma düzeltmeleri (13-11-2026)
 Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 - "Vize → Ara Sınav" adı: **BİZİM EKLEME**.
@@ -267,10 +285,9 @@ Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 - Görev 29 raporları PDF + Excel + Word ve ortak üst bilgi: **ZORUNLU**; örnek kâğıt seçim kuralı, rapor düzeni (form boş örneği yok): **BİZİM EKLEME / BELİRSİZ**.
 
 ## Kalan görevler (bu sırayla)
-(22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C/D/E/F, 26, 27, 28, 29 tamamlandı.)
-1. Görev 30: Soru bankası + yedekleme.
-2. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına (`ParseAnswerKeyAsync` + `SuggestOutcomesAsync` + `SuggestImprovementsAsync`).
-3. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı. (TF-BM-SBA-01/02 boş form örneği gelirse rapor düzeni ona uyarlanır.)
+(22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C/D/E/F, 26, 27, 28, 29, 30 tamamlandı.)
+1. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına (`ParseAnswerKeyAsync` + `SuggestOutcomesAsync` + `SuggestImprovementsAsync`).
+2. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı. (TF-BM-SBA-01/02 boş form örneği gelirse rapor düzeni ona uyarlanır.)
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).

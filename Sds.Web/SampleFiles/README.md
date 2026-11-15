@@ -253,3 +253,34 @@ Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_33017
 | Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu | BM satırında Bulut Bilişim sayıları birleşik özete girer |
 
 Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu sadece `hkaplan@`.
+
+## Görev 30-A: Soru Bankası — demo beklenen değerleri
+Yeni örnek dosya yok. Demo verisi (`DemoQuestionBankSeeder`, **BİZİM EKLEME**) 2024-2025 Güz ve 2025-2026 Bahar Bulut Bilişim **Ara Sınavlarına** A kitapçığı soru metinlerini ekler (Bahar metinleri `AI/soru-kitapcigi-A` ile aynı). Sadece metin eklenir: puanlar, anahtar ve ÖÇ bağlantıları değişmez (Ara Sınav ortalaması **62,74**, dönem **63,20** / **62,00**, ÖÇ3 **%86,8** aynı).
+
+Nereden: ders sayfası (2025-2026 Bahar veya 2024-2025 Güz Bulut Bilişim, `saydogan@`) → **Soru Bankası** · Sınav analizi → "Madde Güçlük ve Ayırt Edicilik" tablosunda **"Bankada: 2 kullanım"** (tıklayınca geçmiş).
+
+Beklenen: 4 tamamlanmış sınav tarandı, **44 banka sorusu**, **6 tanesi 2 kez kullanıldı** (üstte):
+
+| Güz → Bahar | Soru (kısaltılmış) | Başarı Güz → Bahar | D Güz → Bahar | ÖÇ |
+|---|---|---|---|---|
+| S1 → S1 | IaaS (sunucu, depolama ve ağ altyapısı) | %73,7 → %73,7 | 0,50 → 0,30 | ÖÇ1 |
+| S4 → S4 | Kaynakların otomatik artırılıp azaltılması (Güz metni BÜYÜK harf + soru işaretsiz; yine otomatik eşleşir) | %81,6 → %65,8 | 0,00 → 0,20 | ÖÇ1 |
+| S6 → S6 | Hipervizör | %65,8 → %68,4 | 0,70 → 0,20 | ÖÇ1 |
+| S10 → S12 | Yük dengeleyici (farklı soru numarası) | %65,8 → %50 | 0,30 → 0,60 | ÖÇ2 |
+| S19 → S19 | Konteyner (Docker) | %68,4 → %73,7 | 0,30 → −0,10 | ÖÇ3 |
+| S23 → S23 | IAM | %57,9 → %71,1 | 0,20 → 0,30 | ÖÇ3 |
+
+Elle bağlama denemesi: Güz S14 ("…hizmet düzeyini tanımlayan sözleşmeye ne ad verilir?") ile Bahar S14 ("…sözleşme hangisidir?") aynı soru ama metin farklı → ayrı görünür (Güz %78,9, Bahar %68,4). Güz S14 satırında **Başka soruya bağla** → Bahar S14 seçilir → 7 tekrar kullanılan soru. **Bağı Kaldır** ile geri döner. Otomatik eşleşen bir soruda **Ayır** → ayrı banka sorusu olur; **Ayırmayı Geri Al** ile birleşir. Her işlem İşlem Kayıtları'nda ("Soru bankası bağlama / bağ kaldırma").
+
+Yetki: `myildirim@` (BM başkanı) görür, bağ düzenleyemez; `ekaratas@` ve `akurt@` açamaz; Dekanlık (`hkaplan@`) soru bankasını görmez. Yardımcı (`myalin@`, sadece bir döneme atanırsa) sadece o dönemin sorularını görür.
+
+## Görev 30-B: Yedekleme / Geri Yükleme (Yönerge §6)
+§6 "yedekleme, veri kurtarma ve işlem geri alma" üç parçası:
+
+| Parça | Nerede |
+|---|---|
+| **Yedekleme** | Menü → **Yedekleme** (`/yonetim/yedekleme`, sadece Dekanlık) → **Şimdi Yedek Al** (isteğe bağlı not). Ayrıca açılışta günde bir otomatik yedek (en fazla 10 tutulur). Dosyalar `Sds.Web/Backups/sds-yedek-YYYYMMDD-HHmmss.db` (git'e girmez). Listede tarih, tür, boyut, alan kullanıcı, not, **İndir**. |
+| **Veri kurtarma** | Aynı sayfada **Geri Yükle** → onay penceresi + şifre. Önce mevcut durumun "Geri yükleme öncesi" yedeği alınır; geçersiz dosya (SQLite değil, SDS şeması değil, farklı migration) reddedilir. Geri yükleme çalışan uygulamada hemen görünür; tüm oturumlar kapanır, yeniden giriş istenir. |
+| **İşlem geri alma** | Not değişikliği: ders sayfası → sınav kartı ⋮ → **Not Değişiklik Geçmişi** → **Geri Al** (Görev 22-B, gerekçe zorunlu). |
+
+Tarayıcı testi: Yedek Al → bir sınavda bonus ver (Sınavı Düzenle) → Yedekleme → az önceki yedekte **Geri Yükle** + şifre `Sds12345*` (Development) → "Giriş Sayfasına Git" → tekrar giriş → bonus yok, ortalama eski değerinde. Yanlış şifre → "Şifre hatalı." Development'ta `DemoVerisiniSifirla = true` olduğu için uygulama YENİDEN BAŞLATILIRSA veri zaten sıfırlanır; geri yüklemeyi yeniden başlatmadan deneyin.
