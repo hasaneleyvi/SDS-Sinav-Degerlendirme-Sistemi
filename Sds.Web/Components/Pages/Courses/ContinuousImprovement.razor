@@ -55,11 +55,11 @@ else
     }
     else
     {
-        <MudPaper Outlined="true" Style="overflow-x: auto;">
-            <MudSimpleTable Dense="true" Elevation="0" Striped="true">
+        <MudPaper Outlined="true">
+            <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
                 <thead>
                     <tr>
-                        <th>Eylem</th><th>İlgili ÖÇ / soru</th><th>Karar dönemi</th><th>Uygulanacak dönem</th><th>Durum</th><th>Sorumlu</th>
+                        <th style="width: 28%;">Eylem</th><th>İlgili ÖÇ / soru</th><th>Karar dönemi</th><th>Uygulanacak dönem</th><th>Durum</th><th>Sorumlu</th>
                         <th>Etki (önce → sonra)</th><th></th>
                     </tr>
                 </thead>
@@ -68,7 +68,7 @@ else
                     {
                         var current = row;
                         <tr>
-                            <td style="min-width: 16rem;">
+                            <td>
                                 <div>@row.Text</div>
                                 <div class="mud-text-secondary" style="font-size: 0.75rem;">
                                     Kaynak: @row.Source · @row.CreatedByName, @row.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")
@@ -82,12 +82,12 @@ else
                                     <div class="mud-text-secondary" style="font-size: 0.75rem; white-space: pre-wrap;">Not: @row.Notes</div>
                                 }
                             </td>
-                            <td style="white-space: nowrap;">@(row.OutcomeCode ?? "-")@(row.QuestionNos is { } qs ? $" · {ContinuousImprovementService.QuestionLabels(qs)}" : "")</td>
-                            <td style="white-space: nowrap;">@row.DecisionTerm</td>
-                            <td style="white-space: nowrap;">@row.ApplyTerm</td>
+                            <td>@(row.OutcomeCode ?? "-")@(row.QuestionNos is { } qs ? $" · {ContinuousImprovementService.QuestionLabels(qs)}" : "")</td>
+                            <td>@row.DecisionTerm</td>
+                            <td>@row.ApplyTerm</td>
                             <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@StatusColor(row.Status)">@ContinuousImprovementService.StatusName(row.Status)</MudChip></td>
                             <td>@(row.Responsible ?? "-")</td>
-                            <td style="min-width: 12rem;">
+                            <td>
                                 <ImprovementEffectView Effect="row.Effect" />
                             </td>
                             <td>

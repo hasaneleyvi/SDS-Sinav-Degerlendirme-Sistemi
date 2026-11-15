@@ -2,7 +2,7 @@
 
 @if (Effect.Measured)
 {
-    <div style="white-space: nowrap;">
+    <div>
         <b>%@Percent(Effect.Before!.Value)</b> → <b>%@Percent(Effect.After!.Value)</b>
         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                  Color="@(Effect.Difference > 0 ? Color.Success : Effect.Difference < 0 ? Color.Error : Color.Default)">

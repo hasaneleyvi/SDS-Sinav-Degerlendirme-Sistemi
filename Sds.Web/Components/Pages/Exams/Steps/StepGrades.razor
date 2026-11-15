@@ -121,8 +121,8 @@ else
                    StartIcon="@Icons.Material.Filled.Download">Excel'e Aktar</MudButton>
     </MudStack>
 
-    @* Geniş tablo: dar ekranda sağdaki sütunlar kesilmesin diye yatay kaydırma *@
-    <MudTable Items="_result.Rows" Filter="Matches" Dense="true" Hover="true" Elevation="0" HorizontalScrollbar="true"
+    @* Görev 28-E: tablo sayfa genişliğine sığar (yatay kaydırma yok): dar hücre boşluğu, başlıklar ve Ad Soyad satır kaydırır *@
+    <MudTable Items="_result.Rows" Filter="Matches" Dense="true" Hover="true" Elevation="0" Class="sds-fit-table"
               RowStyleFunc="RowStyle">
         <HeaderContent>
             <MudTh Style="width: 1%;">

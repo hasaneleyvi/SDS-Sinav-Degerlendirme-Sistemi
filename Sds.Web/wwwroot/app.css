@@ -125,6 +125,45 @@ h1:focus {
     font-weight: 600;
 }
 
+/* Görev 28-E: kapsayıcıya sığan tablo (yatay kaydırma yok). Hücre boşlukları daraltılır, metin satır kaydırır,
+   sıralama oku sadece sıralı sütunda yer kaplar (diğerlerinde imleç/hover yine sıralanabilir olduğunu gösterir). */
+.sds-fit-table .mud-table-container {
+    overflow-x: visible;
+}
+
+.sds-fit-table table {
+    width: 100%;
+}
+
+.sds-fit-table th,
+.sds-fit-table td {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    padding-inline-start: 6px !important;
+    padding-inline-end: 6px !important;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.sds-fit-table .mud-table-sort-label .mud-table-sort-label-icon {
+    display: none;
+    font-size: 16px;
+    margin-left: 2px;
+    margin-right: 0;
+}
+
+    .sds-fit-table .mud-table-sort-label .mud-table-sort-label-icon.mud-direction-asc,
+    .sds-fit-table .mud-table-sort-label .mud-table-sort-label-icon.mud-direction-desc {
+        display: inline-block;
+    }
+
+/* İşlem butonları: sığmazsa alt alta */
+.sds-cell-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
 /* Yönetim kartları */
 .sds-full-height {
     height: 100%;
