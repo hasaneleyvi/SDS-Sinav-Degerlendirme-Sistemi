@@ -37,13 +37,13 @@ else
     <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Class="mb-5">
         <div>
             <MudText Typo="Typo.overline" Class="mud-text-secondary">@h.CourseCode · @h.TermName</MudText>
-            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Analiz Raporu</MudText>
+            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Dönem Analiz Raporu <span class="mud-text-secondary" style="font-size: 0.9rem;">TF-BM-SBA-02</span></MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary">@h.CourseName</MudText>
         </div>
+        @* Görev 29: Excel butonu "Rapor İndir" menüsüne taşındı (PDF / Excel / Word aynı rapor modelinden); Yazdır kaldı *@
         <MudStack Row="true" Spacing="2" Class="no-print">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TableView"
-                       Href="@($"/dersler/{Id}/donem-analiz/excel")" download="">Excel'e Aktar</MudButton>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
+            <ReportDownloadMenu Items="Reports" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print"
                        OnClick="PrintAsync">Yazdır</MudButton>
         </MudStack>
     </MudStack>
@@ -269,6 +269,15 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private TermAnalysis? _report;
+
+    // Görev 29: Dönem Değerlendirme Raporu (TF-BM-SBA-02) ve ders öğrenme çıktısı raporu
+    private IReadOnlyList<ReportMenuItem> Reports =>
+    [
+        new("Dönem Değerlendirme Raporu (TF-BM-SBA-02)",
+            f => ReportKinds.Url(ReportKind.Donem, f, courseId: Id)),
+        new("Ders Öğrenme Çıktısı Raporu",
+            f => ReportKinds.Url(ReportKind.OgrenmeCiktilari, f, courseId: Id))
+    ];
 
     // Görev 27: açık "Nasıl hesaplandı?" satırları
     private readonly HashSet<string> _expanded = [];

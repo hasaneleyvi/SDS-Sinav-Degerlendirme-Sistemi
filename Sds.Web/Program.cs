@@ -8,6 +8,7 @@ using Sds.Web.Data;
 using Sds.Web.Data.Entities;
 using Sds.Web.Components;
 using Sds.Web.Services;
+using Sds.Web.Services.Reports;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -130,6 +131,8 @@ builder.Services.AddScoped<IAiOutcomeService, AiOutcomeService>();
 builder.Services.AddScoped<IImprovementService, ImprovementService>();
 builder.Services.AddScoped<ExamEvaluationService>();
 builder.Services.AddScoped<ContinuousImprovementService>();
+// Raporlar (Görev 29): ortak model + PDF (QuestPDF) / Excel (ClosedXML) / Word (OpenXml)
+builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
 
 var app = builder.Build();
 
@@ -251,6 +254,9 @@ app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, Ht
     return Results.File(TermAnalysisExcel.Create(report),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.FileName);
 }).RequireAuthorization();
+
+// Raporlar (Görev 29): GET /rapor/{tür}/{biçim} — PDF / Excel / Word; yetki serviste, indirme işlem kaydına yazılır
+app.MapReportEndpoints();
 
 // Açık uçlu sınav not şablonu (OGRENCINO, ADSOYAD, S1..Sn); yetki kontrolü serviste
 app.MapGet("/sinav/{examId:int}/not-sablonu", async (int examId, HttpContext context, IOpenEndedExamService openEnded) =>

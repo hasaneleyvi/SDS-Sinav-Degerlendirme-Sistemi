@@ -2,7 +2,7 @@
 @attribute [Authorize(Roles = RoleNames.Instructors)]
 @* Sınav Başarı Analiz Raporu. Tüm hesaplar ExamReportService'te; sayfa sadece gösterir.
    Yetki (eğitmen / bölüm başkanı) ve "Tamamlandı" kontrolü sunucuda, serviste yapılır. *@
-@inject IExamReportService Reports
+@inject IExamReportService ExamReports
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 
@@ -36,13 +36,17 @@ else
     <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Class="mb-5">
         <div>
             <MudText Typo="Typo.overline" Class="mud-text-secondary">@r.CourseCode · @r.TermName</MudText>
-            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Sınav Başarı Analiz Raporu</MudText>
+            <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Sınav Başarı Analiz Raporu <span class="mud-text-secondary" style="font-size: 0.9rem;">TF-BM-SBA-01</span></MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary">
                 @r.CourseName · @r.ExamName · @ExamLabels.FormatName(r.Format)
             </MudText>
         </div>
-        <MudButton Class="no-print" Variant="Variant.Filled" Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync">Yazdır</MudButton>
+        @* Görev 29: tek "Rapor İndir" menüsü (sınav, örnek kâğıtlar, iyileştirme, seçili öğrenci); Yazdır kaldı *@
+        <MudStack Row="true" Spacing="2" Class="no-print">
+            <ReportDownloadMenu Items="Reports" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync">Yazdır</MudButton>
+        </MudStack>
     </MudStack>
 
     @if (r.MapKeyConflicts.Count > 0)
@@ -416,6 +420,33 @@ else
                     </tbody>
                 </MudSimpleTable>
             }
+            @if (_student.Outcomes.Count > 0)
+            {
+                @* Görev 29 (Yönerge §5 öğrenci bazlı çıktı başarısı): sınıf hesabıyla aynı formül ve eşik *@
+                <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Öğrenme Çıktısı Başarısı (eşik %@_student.Outcomes[0].ThresholdPercent)</MudText>
+                <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
+                    <thead>
+                        <tr><th>ÖÇ</th><th>Açıklama</th><th>Sorular</th><th>ÖÇ puanı</th><th>Sonuç</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in _student.Outcomes)
+                        {
+                            <tr>
+                                <td>@o.Label</td>
+                                <td>@o.Text</td>
+                                <td>@string.Join(", ", o.QuestionNos.Select(QuestionLabel))</td>
+                                <td>@(o.Percent is decimal p ? $"%{Percent(p)}" : "—")</td>
+                                <td>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="@(o.Successful switch { true => Color.Success, false => Color.Error, _ => Color.Default })">
+                                        @(o.Successful switch { true => "Başarılı", false => "Başarısız", _ => "Değerlendirilmedi" })
+                                    </MudChip>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
         </MudPaper>
     }
     else
@@ -558,7 +589,7 @@ else
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
-        _report = await Reports.GetReportAsync(ExamId, _userId, _role);
+        _report = await ExamReports.GetReportAsync(ExamId, _userId, _role);
         _threshold = _report.OutcomeThresholdPercent;
     }
 
@@ -572,13 +603,50 @@ else
             _expanded.Add(label);
     }
 
-    private async Task ApplyThresholdAsync() =>
-        _report = await Reports.GetReportAsync(ExamId, _userId, _role, _threshold);
+    private async Task ApplyThresholdAsync()
+    {
+        _report = await ExamReports.GetReportAsync(ExamId, _userId, _role, _threshold);
+        await ReloadStudentAsync();
+    }
 
     private async Task ResetThresholdAsync()
     {
-        _report = await Reports.GetReportAsync(ExamId, _userId, _role);
+        _report = await ExamReports.GetReportAsync(ExamId, _userId, _role);
         _threshold = _report.OutcomeThresholdPercent;
+        await ReloadStudentAsync();
+    }
+
+    // Geçici eşik: rapor ve indirilen dosyalar ekrandaki eşikle aynı (null = dönem varsayılanı)
+    private int? TemporaryThreshold => _report is { OutcomeThresholdIsTemporary: true } r ? r.OutcomeThresholdPercent : null;
+
+    private async Task ReloadStudentAsync()
+    {
+        if (_selectedStudent is not null)
+            _student = await ExamReports.GetStudentReportAsync(ExamId, _selectedStudent.StudentNumber, _userId, _role, TemporaryThreshold);
+    }
+
+    // Görev 29: "Rapor İndir" menüsü — değerler ekrandakiyle aynı (aynı servis, aynı eşik)
+    private IReadOnlyList<ReportMenuItem> Reports
+    {
+        get
+        {
+            var items = new List<ReportMenuItem>
+            {
+                new("Sınav Başarı Analiz Raporu (TF-BM-SBA-01)",
+                    f => ReportKinds.Url(ReportKind.Sinav, f, examId: ExamId, threshold: TemporaryThreshold)),
+                new("Örnek Kâğıtlar — yüksek / orta / düşük (kimlikler gizli)",
+                    f => ReportKinds.Url(ReportKind.OrnekKagitlar, f, examId: ExamId, threshold: TemporaryThreshold)),
+                new("İyileştirme Raporu (öneriler, değerlendirme, eylemler)",
+                    f => ReportKinds.Url(ReportKind.Iyilestirme, f, examId: ExamId))
+            };
+            if (_selectedStudent is { } s)
+            {
+                items.Add(new($"Öğrenci Performans Raporu — {s.StudentNumber} {s.FullName}",
+                    f => ReportKinds.Url(ReportKind.OgrenciPerformans, f, examId: ExamId,
+                        studentNumber: s.StudentNumber, threshold: TemporaryThreshold)));
+            }
+            return items;
+        }
     }
 
     private IEnumerable<(string Label, string Value)> SummaryCards =>
@@ -599,7 +667,7 @@ else
     private async Task OnStudentChangedAsync(ReportStudent? student)
     {
         _selectedStudent = student;
-        _student = student is null ? null : await Reports.GetStudentReportAsync(ExamId, student.StudentNumber, _userId, _role);
+        _student = student is null ? null : await ExamReports.GetStudentReportAsync(ExamId, student.StudentNumber, _userId, _role, TemporaryThreshold);
     }
 
     // Görev 28-C: kabul edilmiş öneri → dersin Sürekli İyileştirme sayfasında hazır eylem formu

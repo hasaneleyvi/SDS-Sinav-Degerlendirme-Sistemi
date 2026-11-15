@@ -79,6 +79,8 @@ else
         <MudSpacer />
         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TrendingUp"
                    Href="@($"/dersler/{Id}/surekli-iyilestirme")">Sürekli İyileştirme</MudButton>
+        @* Görev 29: ders öğrenme çıktısı raporu (dönemdeki tamamlanmış sınavlar; Dönem Analiz Raporu ile aynı ÖÇ hesabı) *@
+        <ReportDownloadMenu Items="CourseReports" />
     </div>
 
     @if (course.IsReadOnly)
@@ -336,6 +338,13 @@ else
 </MudDialog>
 
 @code {
+    // Görev 29: "Rapor İndir" menüsü (ders öğrenme çıktısı raporu)
+    private IReadOnlyList<ReportMenuItem> CourseReports =>
+    [
+        new("Ders Öğrenme Çıktısı Raporu",
+            f => ReportKinds.Url(ReportKind.OgrenmeCiktilari, f, courseId: Id))
+    ];
+
     private readonly DialogOptions _assistantDialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
     private bool _canManageAssistants;
     private bool _assistantDialogVisible;

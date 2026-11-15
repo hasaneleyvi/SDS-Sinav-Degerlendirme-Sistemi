@@ -1,0 +1,38 @@
+@inject NavigationManager Navigation
+@* Görev 29: sayfadaki tek "Rapor İndir" menüsü — her rapor için PDF / Excel / Word.
+   Dosya tam sayfa GET isteğiyle iner (/rapor/...); sayfa açık kalır. Yetki ve işlem kaydı sunucuda (ReportEndpoints). *@
+
+<MudMenu Label="Rapor İndir" Variant="Variant.Filled" Color="Color.Primary" Class="no-print"
+         StartIcon="@Icons.Material.Filled.Download" EndIcon="@Icons.Material.Filled.KeyboardArrowDown">
+    @for (var i = 0; i < Items.Count; i++)
+    {
+        var item = Items[i];
+        @if (i > 0)
+        {
+            <MudDivider Class="my-1" />
+        }
+        <MudText Typo="Typo.caption" Class="px-4 pt-2 pb-1 d-block mud-text-secondary" Style="max-width: 22rem; white-space: normal;">@item.Title</MudText>
+        @foreach (var format in Formats)
+        {
+            var f = format;
+            <MudMenuItem Icon="@Icon(f)" OnClick="() => Download(item, f)">@ReportFormats.Name(f)</MudMenuItem>
+        }
+    }
+</MudMenu>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ReportMenuItem> Items { get; set; } = [];
+
+    private static readonly ReportFormat[] Formats = [ReportFormat.Pdf, ReportFormat.Excel, ReportFormat.Word];
+
+    private static string Icon(ReportFormat format) => format switch
+    {
+        ReportFormat.Pdf => Icons.Material.Filled.PictureAsPdf,
+        ReportFormat.Excel => Icons.Material.Filled.TableView,
+        _ => Icons.Material.Filled.Description
+    };
+
+    // Tam sayfa isteği: dosya iner, Blazor sayfası değişmez (Content-Disposition: attachment)
+    private void Download(ReportMenuItem item, ReportFormat format) => Navigation.NavigateTo(item.Url(format), forceLoad: true);
+}
