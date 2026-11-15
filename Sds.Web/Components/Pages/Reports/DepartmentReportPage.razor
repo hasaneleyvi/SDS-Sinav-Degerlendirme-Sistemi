@@ -1,0 +1,141 @@
+@page "/raporlar/bolum"
+@attribute [Authorize(Roles = RoleNames.Managers)]
+@* Görev 29: Bölüm Raporu (Yönerge §2: Bölüm Başkanlığı "bölüm raporlarını ve değerlendirmelerin tamamlanmasını izler").
+   Hesap ve yetki DepartmentReportService'te (sunucuda): bölüm başkanı sadece kendi bölümü, Dekanlık tüm bölümler. İndirilen rapor aynı nesneden. *@
+@inject DepartmentReportService Departments
+
+<PageTitle>Bölüm Raporu - SDS</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
+    <div>
+        <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Bölüm Raporu</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">Bölümdeki derslerin dönem özeti ve değerlendirmelerin tamamlanma durumu.</MudText>
+    </div>
+    @if (_report is { Ok: true } r)
+    {
+        <ReportDownloadMenu Items="ReportItems(r)" />
+    }
+</MudStack>
+
+<MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mb-4 no-print">
+    <MudSelect T="int?" Label="Dönem" Value="_termId" ValueChanged="OnTermChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem;">
+        @foreach (var t in _terms)
+        {
+            <MudSelectItem T="int?" Value="@t.Id">@t.Name@(t.IsActive ? " (aktif)" : "")</MudSelectItem>
+        }
+    </MudSelect>
+    @if (_departments.Count > 1)
+    {
+        <MudSelect T="int?" Label="Bölüm" Value="_departmentId" ValueChanged="OnDepartmentChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem;">
+            @foreach (var d in _departments)
+            {
+                <MudSelectItem T="int?" Value="@d.Id">@d.Name</MudSelectItem>
+            }
+        </MudSelect>
+    }
+</MudStack>
+
+@if (_report is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_report.Status == ReportStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Bölüm raporunu sadece bölüm başkanı (kendi bölümü) ve Dekanlık görebilir.</MudAlert>
+}
+else if (!_report.Ok)
+{
+    <MudAlert Severity="Severity.Warning">Bölüm veya dönem bulunamadı.</MudAlert>
+}
+else
+{
+    var r = _report;
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@r.DepartmentName</b> · @r.TermName · @r.FacultyName</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3">
+        Ders sayısı: <b>@r.Courses.Count</b> · Değerlendirmesi tamamlanan: <b>@r.CompletedCount</b>
+    </MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+        Öğrenci sayısı, ortalama ve geçme oranı Dönem Değerlendirme ile aynı hesaptan (geçme = FF olmayan); plandaki tüm bileşenler tamamlanmadıysa boş.
+        ÖÇ özeti Dönem Analiz Raporu'nun ÖÇ satırlarından.
+    </MudText>
+    <MudPaper Outlined="true" Class="mb-6">
+        <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
+            <thead>
+                <tr><th>Ders</th><th>Öğretim elemanı</th><th>Öğrenci</th><th>Ortalama</th><th>Geçme oranı</th><th>ÖÇ başarı özeti</th><th>Değerlendirme tamamlandı mı</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in r.Courses)
+                {
+                    <tr>
+                        <td>@c.Code @c.Name</td>
+                        <td>@c.Instructors</td>
+                        <td>@(c.StudentCount?.ToString() ?? "—")</td>
+                        <td>@(c.Mean is decimal m ? ExamLabels.TwoDecimals(m) : "—")</td>
+                        <td>@(c.PassRate is decimal p ? $"%{ExamLabels.Points(p)}" : "—")</td>
+                        <td>@c.OutcomeSummary</td>
+                        <td>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(c.Completed ? Color.Success : Color.Warning)">
+                                @(c.Completed ? "Evet" : "Hayır")
+                            </MudChip>
+                            @if (!c.Completed)
+                            {
+                                <span class="mud-text-secondary" style="font-size: 0.8rem;">eksik: @string.Join(", ", c.Missing)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (r.Courses.Count == 0)
+                {
+                    <tr><td colspan="7">Bu dönemde bölümün dersi yok.</td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private int _userId;
+    private UserRole _role;
+    private List<TermOption> _terms = [];
+    private List<DepartmentOption> _departments = [];
+    private int? _termId;
+    private int? _departmentId;
+    private DepartmentReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _terms = await Departments.GetTermOptionsAsync();
+        _departments = await Departments.GetDepartmentOptionsAsync(_userId, _role);
+        _termId = _terms.FirstOrDefault(t => t.IsActive)?.Id ?? _terms.FirstOrDefault()?.Id;
+        _departmentId = _departments.FirstOrDefault()?.Id;
+        await LoadAsync();
+    }
+
+    private async Task OnTermChangedAsync(int? termId)
+    {
+        _termId = termId;
+        await LoadAsync();
+    }
+
+    private async Task OnDepartmentChangedAsync(int? departmentId)
+    {
+        _departmentId = departmentId;
+        await LoadAsync();
+    }
+
+    // Yetki sunucuda: başkan için bölüm parametresi kendi bölümü olmalı (değilse Forbidden)
+    private async Task LoadAsync() =>
+        _report = await Departments.GetDepartmentReportAsync(_departmentId, _termId, _userId, _role);
+
+    private static IReadOnlyList<ReportMenuItem> ReportItems(DepartmentReport r) =>
+    [
+        new($"Bölüm Raporu — {r.DepartmentName} · {r.TermName}",
+            f => ReportKinds.Url(ReportKind.Bolum, f, departmentId: r.DepartmentId, termId: r.TermId))
+    ];
+}

@@ -57,6 +57,11 @@
                 <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
                 <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
                 <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
+                @* Görev 29: bölüm raporu (başkan kendi bölümü, Dekanlık tüm bölümler; yetki sunucuda) *@
+                <MudNavLink Href="/raporlar/bolum" Icon="@Icons.Material.Outlined.Summarize">Bölüm Raporu</MudNavLink>
+            </AuthorizeView>
+            <AuthorizeView Roles="@RoleNames.Admin">
+                <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Domain">Fakülte Raporu</MudNavLink>
             </AuthorizeView>
             @* İşlem, hata ve yapay zekâ kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
             <AuthorizeView Roles="@RoleNames.Admin">

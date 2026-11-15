@@ -1,0 +1,105 @@
+@page "/raporlar/fakulte"
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@* Görev 29: Fakülte Raporu (Yönerge §2: Dekanlık "fakülte/bölüm raporlarını izler") — bölüm bazında dönem özeti.
+   Hesap ve yetki DepartmentReportService'te (sunucuda; sadece Dekanlık). İndirilen rapor aynı nesneden. *@
+@inject DepartmentReportService Departments
+
+<PageTitle>Fakülte Raporu - SDS</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
+    <div>
+        <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Fakülte Raporu</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">Bölüm bazında dönem özeti.</MudText>
+    </div>
+    @if (_report is { Ok: true } r)
+    {
+        <ReportDownloadMenu Items="ReportItems(r)" />
+    }
+</MudStack>
+
+<MudStack Row="true" Spacing="3" Class="mb-4 no-print">
+    <MudSelect T="int?" Label="Dönem" Value="_termId" ValueChanged="OnTermChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem;">
+        @foreach (var t in _terms)
+        {
+            <MudSelectItem T="int?" Value="@t.Id">@t.Name@(t.IsActive ? " (aktif)" : "")</MudSelectItem>
+        }
+    </MudSelect>
+</MudStack>
+
+@if (_report is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_report.Status == ReportStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Fakülte raporunu sadece Dekanlık görebilir.</MudAlert>
+}
+else if (!_report.Ok)
+{
+    <MudAlert Severity="Severity.Warning">Dönem bulunamadı.</MudAlert>
+}
+else
+{
+    var r = _report;
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@r.FacultyName</b> · @r.TermName</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">@DepartmentReportService.AggregateNote</MudText>
+    <MudPaper Outlined="true" Class="mb-6">
+        <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
+            <thead>
+                <tr>
+                    <th>Bölüm</th><th>Bölüm başkanı</th><th>Ders</th><th>Değerlendirmesi tamamlanan</th><th>Öğrenci (ders kaydı)</th>
+                    <th>Ortalama</th><th>Geçme oranı</th><th>ÖÇ başarı özeti</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in r.Departments)
+                {
+                    <tr>
+                        <td>@d.Name (@d.Code)</td>
+                        <td>@(d.Head ?? "—")</td>
+                        <td>@d.CourseCount</td>
+                        <td>@d.CompletedCount</td>
+                        <td>@d.StudentCount</td>
+                        <td>@(d.Mean is decimal m ? ExamLabels.TwoDecimals(m) : "—")</td>
+                        <td>@(d.PassRate is decimal p ? $"%{ExamLabels.Points(p)}" : "—")</td>
+                        <td>@d.OutcomeSummary</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private int _userId;
+    private UserRole _role;
+    private List<TermOption> _terms = [];
+    private int? _termId;
+    private FacultyReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _terms = await Departments.GetTermOptionsAsync();
+        _termId = _terms.FirstOrDefault(t => t.IsActive)?.Id ?? _terms.FirstOrDefault()?.Id;
+        await LoadAsync();
+    }
+
+    private async Task OnTermChangedAsync(int? termId)
+    {
+        _termId = termId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _report = await Departments.GetFacultyReportAsync(_termId, _userId, _role);
+
+    private static IReadOnlyList<ReportMenuItem> ReportItems(FacultyReport r) =>
+    [
+        new($"Fakülte Raporu — {r.TermName}", f => ReportKinds.Url(ReportKind.Fakulte, f, termId: r.TermId))
+    ];
+}

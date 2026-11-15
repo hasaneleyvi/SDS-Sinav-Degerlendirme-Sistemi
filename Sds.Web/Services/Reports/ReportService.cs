@@ -146,7 +146,7 @@ public static class SamplePapers
 /// Raporlar (Görev 29, Yönerge §5, Kabul Kriteri 9). Her rapor ortak <see cref="ReportDocument"/> modelini BİR KEZ üretir; PDF/Excel/Word
 /// aynı nesneden yazılır. Veriler ekrandaki sayfaların AYNI servislerinden gelir (yeni hesap yok): <see cref="IExamReportService"/>,
 /// <see cref="TermAnalysisService"/>, <see cref="IImprovementService"/>, <see cref="ExamEvaluationService"/>,
-/// <see cref="ContinuousImprovementService"/>. Yetki bu servislerin kendi kontrolleriyle (sunucuda).
+/// <see cref="ContinuousImprovementService"/>, <see cref="DepartmentReportService"/>. Yetki bu servislerin kendi kontrolleriyle (sunucuda).
 /// </summary>
 public class ReportService(
     AppDbContext db,
@@ -156,7 +156,8 @@ public class ReportService(
     TermAnalysisService termAnalysis,
     IImprovementService improvements,
     ExamEvaluationService evaluations,
-    ContinuousImprovementService continuous)
+    ContinuousImprovementService continuous,
+    DepartmentReportService departments)
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -172,7 +173,8 @@ public class ReportService(
                 ReportKind.OgrenmeCiktilari => await CourseOutcomesAsync(request, userId, role),
                 ReportKind.Donem => await TermAsync(request, userId, role),
                 ReportKind.Iyilestirme => await ImprovementAsync(request, userId, role),
-                _ => new ReportResult { Status = ReportStatus.Invalid, Message = "Bu rapor henüz yok." },
+                ReportKind.Bolum => await DepartmentAsync(request, userId, role),
+                _ => await FacultyAsync(request, userId, role)
             };
         }
         catch (MissingParameterException)
@@ -766,4 +768,76 @@ public class ReportService(
         return e.DefinitionChange is null ? text : $"{text} · {e.DefinitionChange}";
     }
 
+    // ---------- f) Bölüm raporu, g) Fakülte raporu ----------
+
+    private async Task<ReportResult> DepartmentAsync(ReportRequest request, int userId, UserRole role)
+    {
+        var report = await departments.GetDepartmentReportAsync(request.DepartmentId, request.TermId, userId, role);
+        if (!report.Ok)
+            return new ReportResult { Status = report.Status };
+        var document = new ReportDocument
+        {
+            Header = new ReportHeader
+            {
+                ReportName = ReportKinds.Name(ReportKind.Bolum),
+                Faculty = report.FacultyName,
+                Department = report.DepartmentName,
+                AcademicYear = report.Year,
+                Semester = TermLabels.SemesterName(report.Semester)
+            },
+            Code = ReportKinds.FileCode(ReportKind.Bolum),
+            Subject = report.DepartmentCode,
+            Sections = [DepartmentSection(report)]
+        };
+        return new ReportResult { Status = ReportStatus.Ok, Document = document, AuditTarget = AuditTargets.Department, AuditTargetId = report.DepartmentId };
+    }
+
+    public static ReportSection DepartmentSection(DepartmentReport report) =>
+        new SectionBuilder("Derslerin Dönem Özeti")
+            .Pairs(("Ders sayısı", ReportCell.Int(report.Courses.Count)), ("Değerlendirmesi tamamlanan", ReportCell.Int(report.CompletedCount)))
+            .Paragraph("Öğrenci sayısı, ortalama ve geçme oranı Dönem Değerlendirme ile aynı hesaptan (geçme = FF olmayan); değerlendirme planındaki tüm bileşenler " +
+                       "tamamlanmadıysa boş. ÖÇ özeti Dönem Analiz Raporu'nun ÖÇ satırlarından.")
+            .Table(["Ders", "Öğretim elemanı", "Öğrenci", "Ortalama", "Geçme oranı", "ÖÇ başarı özeti", "Değerlendirme tamamlandı mı"],
+                report.Courses.Select(c => (IReadOnlyList<ReportCell>)
+                [
+                    $"{c.Code} {c.Name}", c.Instructors, ReportCell.Int(c.StudentCount), ReportCell.Two(c.Mean), ReportCell.Percent(c.PassRate),
+                    c.OutcomeSummary, c.CompletedText
+                ]), [2f, 2f, 0.7f, 0.8f, 0.8f, 2f, 1.4f])
+            .Build();
+
+    private async Task<ReportResult> FacultyAsync(ReportRequest request, int userId, UserRole role)
+    {
+        var report = await departments.GetFacultyReportAsync(request.TermId, userId, role);
+        if (!report.Ok)
+            return new ReportResult { Status = report.Status };
+        var document = new ReportDocument
+        {
+            Header = new ReportHeader
+            {
+                ReportName = ReportKinds.Name(ReportKind.Fakulte),
+                Faculty = report.FacultyName,
+                AcademicYear = report.Year,
+                Semester = TermLabels.SemesterName(report.Semester)
+            },
+            Code = ReportKinds.FileCode(ReportKind.Fakulte),
+            Subject = Initials(report.FacultyName),
+            Sections = [FacultySection(report)]
+        };
+        return new ReportResult { Status = ReportStatus.Ok, Document = document };
+    }
+
+    public static ReportSection FacultySection(FacultyReport report) =>
+        new SectionBuilder("Bölümlerin Dönem Özeti")
+            .Paragraph(DepartmentReportService.AggregateNote)
+            .Table(["Bölüm", "Bölüm başkanı", "Ders", "Değerlendirmesi tamamlanan", "Öğrenci (ders kaydı)", "Ortalama", "Geçme oranı", "ÖÇ başarı özeti"],
+                report.Departments.Select(d => (IReadOnlyList<ReportCell>)
+                [
+                    $"{d.Name} ({d.Code})", d.Head ?? "—", ReportCell.Int(d.CourseCount), ReportCell.Int(d.CompletedCount), ReportCell.Int(d.StudentCount),
+                    ReportCell.Two(d.Mean), ReportCell.Percent(d.PassRate), d.OutcomeSummary
+                ]), [2f, 1.8f, 0.6f, 1f, 0.9f, 0.8f, 0.8f, 2f])
+            .Build();
+
+    /// <summary>"Teknoloji Fakültesi" → "TF" (dosya adı için).</summary>
+    public static string Initials(string name) =>
+        string.Concat(name.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Select(w => ReportDocument.Ascii(w[..1]).ToUpperInvariant()));
 }

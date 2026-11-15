@@ -131,7 +131,8 @@ builder.Services.AddScoped<IAiOutcomeService, AiOutcomeService>();
 builder.Services.AddScoped<IImprovementService, ImprovementService>();
 builder.Services.AddScoped<ExamEvaluationService>();
 builder.Services.AddScoped<ContinuousImprovementService>();
-// Raporlar (Görev 29): ortak model + PDF (QuestPDF) / Excel (ClosedXML) / Word (OpenXml)
+// Raporlar (Görev 29): ortak model + PDF (QuestPDF) / Excel (ClosedXML) / Word (OpenXml); bölüm ve fakülte özeti
+builder.Services.AddScoped<Sds.Web.Services.Reports.DepartmentReportService>();
 builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
 
 var app = builder.Build();
