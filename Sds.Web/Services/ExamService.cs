@@ -15,7 +15,12 @@ public class ExamService(AppDbContext db, CourseService courseService, IAuditSer
         var access = await courseService.GetCourseForUserAsync(courseId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return [];
+        return await ListExamsAsync(db, courseId);
+    }
 
+    /// <summary>Dersin sınavları — YETKİ KONTROLÜ YOK (çağıran kontrol eder; Görev 29 bölüm/fakülte raporu).</summary>
+    internal static async Task<List<ExamInfo>> ListExamsAsync(AppDbContext db, int courseId)
+    {
         return await db.Exams.AsNoTracking()
             .Where(e => e.CourseId == courseId)
             .OrderBy(e => e.ExamType).ThenBy(e => e.Sequence)

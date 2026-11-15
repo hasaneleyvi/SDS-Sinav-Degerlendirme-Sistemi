@@ -76,20 +76,13 @@ public static class OutcomeAnalysis
         decimal thresholdPercent,
         IReadOnlySet<int>? cancelled = null)
     {
-        var ordered = links.GroupBy(l => l.QuestionNo).Select(g => g.First()).OrderBy(l => l.QuestionNo).ToList();
+        var ordered = Ordered(links);
         int successful = 0, total = 0;
         var earnedSum = ordered.ToDictionary(l => l.QuestionNo, _ => 0m);
         var counted = ordered.ToDictionary(l => l.QuestionNo, _ => 0);
         foreach (var student in students)
         {
-            decimal earned = 0, possible = 0;
-            foreach (var link in ordered)
-            {
-                if (!student.TryGetValue(link.QuestionNo, out var points) || points.Possible <= 0)
-                    continue;
-                earned += points.Earned * link.WeightPercent;
-                possible += points.Possible * link.WeightPercent;
-            }
+            var (earned, possible) = WeightedSums(ordered, student);
             if (possible <= 0)
                 continue;
 
@@ -112,6 +105,36 @@ public static class OutcomeAnalysis
                 average, Weighted(average, l.WeightPercent), isCancelled);
         }).ToList();
         return new OutcomeCalculation(successful, total, details.Sum(d => d.WeightedMax), details);
+    }
+
+    /// <summary>
+    /// Tek öğrencinin ÖÇ puanı (%, 1 ondalık) ve başarısı (Görev 29, öğrenci performans raporu) — <see cref="Calculate"/> ile AYNI formül
+    /// ve eşik kuralı (ÖÇ puanı ≥ eşik). Öğrencide değerlendirilen sorusu yoksa null.
+    /// </summary>
+    public static (decimal Percent, bool Successful)? StudentResult(
+        IReadOnlyCollection<OutcomeLink> links, IReadOnlyDictionary<int, QuestionPoints> student, decimal thresholdPercent)
+    {
+        var (earned, possible) = WeightedSums(Ordered(links), student);
+        if (possible <= 0)
+            return null;
+        return (Math.Round(earned * 100 / possible, 1, MidpointRounding.AwayFromZero), earned * 100 >= possible * thresholdPercent);
+    }
+
+    private static List<OutcomeLink> Ordered(IEnumerable<OutcomeLink> links) =>
+        links.GroupBy(l => l.QuestionNo).Select(g => g.First()).OrderBy(l => l.QuestionNo).ToList();
+
+    // Σ (alınan × ağırlık) ve Σ (soru puanı × ağırlık): öğrencide değerlendirilen sorular
+    private static (decimal Earned, decimal Possible) WeightedSums(IEnumerable<OutcomeLink> ordered, IReadOnlyDictionary<int, QuestionPoints> student)
+    {
+        decimal earned = 0, possible = 0;
+        foreach (var link in ordered)
+        {
+            if (!student.TryGetValue(link.QuestionNo, out var points) || points.Possible <= 0)
+                continue;
+            earned += points.Earned * link.WeightPercent;
+            possible += points.Possible * link.WeightPercent;
+        }
+        return (earned, possible);
     }
 
     /// <summary>puan × ağırlık / 100 (2 ondalık).</summary>

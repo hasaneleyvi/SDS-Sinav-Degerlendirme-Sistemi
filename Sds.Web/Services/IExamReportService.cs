@@ -74,6 +74,8 @@ public class StudentReport
     public List<StudentQuestionRow> OpenQuestions { get; init; } = [];
     /// <summary>Çoktan seçmelide kitapçığı okunamadıysa (karmada optik kaydı yoksa) ÇS soru tablosu yoktur.</summary>
     public string? Warning { get; init; }
+    /// <summary>Görev 29 (Yönerge §5 öğrenci bazlı "çıktı başarısı"): öğrencinin ÖÇ puanı ve eşiğe göre sonucu (sınıf hesabıyla aynı formül).</summary>
+    public List<StudentOutcomeResult> Outcomes { get; init; } = [];
     public bool Ok => Status == ExamReportStatus.Ok;
 }
 
@@ -116,6 +118,11 @@ public class ExamReport
     public bool HasDiscrimination => DiscriminationStudentCount >= ItemDiscrimination.MinStudents;
     /// <summary>Sadece çoktan seçmeli.</summary>
     public List<OptionDistributionRow> Options { get; init; } = [];
+    /// <summary>
+    /// Çoktan seçmeli: A'ya göre birleştirilmiş soru sayımları (doğru / yanlış / boş / çift / geçersiz) — şık dağılımıyla aynı
+    /// <see cref="ExamReportService.AnalyzeMerged"/> sonucu (Görev 29: sınav raporundaki soru analizi tablosu).
+    /// </summary>
+    public List<QuestionStat> MergedQuestions { get; init; } = [];
 
     public List<ReportStudent> Students { get; init; } = [];
     public List<OutcomeReportRow> Outcomes { get; init; } = [];
@@ -146,8 +153,8 @@ public interface IExamReportService
     /// <summary>outcomeThresholdPercent: çıktı başarısı için geçici eşik (%); null → dönemin Notlandırma Kuralları eşiği (Görev 27).</summary>
     Task<ExamReport> GetReportAsync(int examId, int userId, UserRole role, int? outcomeThresholdPercent = null);
 
-    /// <summary>Seçilen öğrencinin soru soru sonucu (sınava girmeyen için NotFound).</summary>
-    Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role);
+    /// <summary>Seçilen öğrencinin soru soru sonucu ve ÖÇ sonuçları (sınava girmeyen için NotFound). outcomeThresholdPercent: rapordaki geçici eşik.</summary>
+    Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role, int? outcomeThresholdPercent = null);
 }
 
 /// <summary>

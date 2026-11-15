@@ -59,7 +59,9 @@ public enum AuditAction
     ImprovementDecided,
     ExamEvaluationSaved,
     ImprovementActionCreated,
-    ImprovementActionUpdated
+    ImprovementActionUpdated,
+    // Görev 29: rapor indirme (PDF / Excel / Word)
+    ReportDownloaded
 }
 
 /// <summary>

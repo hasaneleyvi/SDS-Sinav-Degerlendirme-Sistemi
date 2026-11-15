@@ -175,6 +175,7 @@ public class ExamReportService(
 
         List<QuestionSuccess> questions;
         List<OptionDistributionRow> options = [];
+        List<QuestionStat> mergedStats = [];
         List<int> cancelled = [];
         List<string> mapWarnings = [];
         int questionCount;
@@ -188,6 +189,7 @@ public class ExamReportService(
             var merged = AnalyzeMerged(keys, map, students);
             questions = CalculateQuestionSuccess(keys, map, students, merged);
             options = ToOptionRows(merged);
+            mergedStats = merged.Questions;
             mapWarnings = LearningOutcomeService.FindKeyConflicts(keys, map);
             cancelled = questions.Where(q => q.IsCancelled).Select(q => q.QuestionNo).ToList();
             questionCount = exam.QuestionCount;
@@ -245,6 +247,7 @@ public class ExamReportService(
             MostMissed = MostMissed(questions),
             DiscriminationStudentCount = points.Count(s => s.Values.Any(p => p.Possible > 0)),
             Options = options,
+            MergedQuestions = mergedStats,
             Students = scores.Rows.Where(r => r.Attended).Select(r => new ReportStudent(r.StudentNumber, r.FullName)).ToList(),
             Outcomes = outcomeRows,
             OutcomeThresholdPercent = outcomeRows.FirstOrDefault()?.ThresholdPercent ?? defaultThreshold,
@@ -274,7 +277,7 @@ public class ExamReportService(
             .ToList();
     }
 
-    public async Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role)
+    public async Task<StudentReport> GetStudentReportAsync(int examId, string studentNumber, int userId, UserRole role, int? outcomeThresholdPercent = null)
     {
         var (status, access) = await CheckAccessAsync(examId, userId, role);
         if (status != ExamReportStatus.Ok)
@@ -286,6 +289,8 @@ public class ExamReportService(
             return new StudentReport { Status = ExamReportStatus.NotFound };
 
         var format = access!.Exam!.Format;
+        // Görev 29: öğrencinin ÖÇ sonuçları (sınıf hesabıyla aynı puanlar ve formül)
+        var outcomeResults = await LearningOutcomeService.CalculateStudentOutcomesAsync(db, examId, studentNumber, outcomeThresholdPercent);
         // Açık uçlu sorular (açık uçlu ve karma): aldığı puan / soru puanı
         List<StudentQuestionRow> openRows = [];
         if (MixedExam.HasOpenEnded(format))
@@ -300,7 +305,7 @@ public class ExamReportService(
                 .ToList();
         }
         if (format == ExamFormat.AcikUcLu)
-            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Questions = openRows };
+            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Questions = openRows, Outcomes = outcomeResults };
 
         var answers = await db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId && s.StudentNumber == studentNumber && s.OptikRecordId != null)
@@ -310,7 +315,7 @@ public class ExamReportService(
         {
             // Karma: optik kaydı yoksa ÇS tablosu yerine uyarı, açık uçlu tablo yine gösterilir
             var warning = row.Warning ?? (answers is null && MixedExam.IsMixed(format) ? MixedExam.NoOptikWarning : ScoringService.BookletWarning);
-            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Warning = warning, OpenQuestions = openRows };
+            return new StudentReport { Status = ExamReportStatus.Ok, Score = row, Warning = warning, OpenQuestions = openRows, Outcomes = outcomeResults };
         }
 
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
@@ -320,7 +325,8 @@ public class ExamReportService(
             Status = ExamReportStatus.Ok,
             Score = row,
             Questions = BuildStudentRows(row.Booklet, answers, keys, map),
-            OpenQuestions = openRows
+            OpenQuestions = openRows,
+            Outcomes = outcomeResults
         };
     }
 

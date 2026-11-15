@@ -600,6 +600,64 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     }
 
     /// <summary>
+    /// Tek öğrencinin çıktı sonuçları (Görev 29, öğrenci performans raporu) — YETKİ KONTROLÜ YOK (çağıran kontrol eder).
+    /// Öğrencinin soru puanları sınıf hesabıyla AYNI fonksiyonlardan (<see cref="OutcomeAnalysis.MultipleChoicePoints"/>,
+    /// <see cref="OutcomeAnalysis.OpenEndedPoints"/>, <see cref="OutcomeAnalysis.MixedPoints"/>), ÖÇ puanı <see cref="OutcomeAnalysis.StudentResult"/>.
+    /// Sadece sorusu olan çıktılar; öğrencide değerlendirilen sorusu yoksa Percent null.
+    /// </summary>
+    internal static async Task<List<StudentOutcomeResult>> CalculateStudentOutcomesAsync(
+        AppDbContext db, int examId, string studentNumber, int? thresholdPercent = null)
+    {
+        var exam = await db.Exams.AsNoTracking().Include(e => e.Course).FirstAsync(e => e.Id == examId);
+        var threshold = thresholdPercent is int t and >= 1 and <= 100
+            ? t
+            : await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+        var links = await LoadLinksAsync(db, examId);
+        var items = await OutcomesForExamAsync(db, exam.CourseId, examId);
+        var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
+
+        IReadOnlyDictionary<int, QuestionPoints>? points = null;
+        if (MixedExam.HasOpenEnded(exam.Format))
+        {
+            var openMax = await db.ExamQuestions.AsNoTracking().Where(q => q.ExamId == examId).ToDictionaryAsync(q => q.QuestionNo, q => q.MaxPoints);
+            if (exam.Format == ExamFormat.AcikUcLu)
+            {
+                var attended = await db.ExamScores.AsNoTracking().AnyAsync(s => s.ExamId == examId && s.StudentNumber == studentNumber && s.Attended);
+                var scores = await db.QuestionScores.AsNoTracking()
+                    .Where(s => s.ExamId == examId && s.StudentNumber == studentNumber)
+                    .ToDictionaryAsync(s => s.QuestionNo, s => s.Points);
+                points = attended ? OutcomeAnalysis.OpenEndedPoints(openMax, [scores])[0] : null;
+            }
+            else
+            {
+                var mixed = await LoadMixedStudentsAsync(db, examId, studentNumber);
+                points = mixed.Count == 0 ? null
+                    : OutcomeAnalysis.MixedPoints(exam.QuestionCount, keys, await LoadMapAsync(db, examId), openMax, mixed)[0];
+            }
+        }
+        else
+        {
+            var answers = await db.ExamScores.AsNoTracking()
+                .Where(s => s.ExamId == examId && s.StudentNumber == studentNumber && s.Attended && s.OptikRecordId != null && s.Booklet != null)
+                .Join(db.OptikRecords, s => s.OptikRecordId, r => r.Id, (s, r) => new StudentAnswers(s.Booklet!, r.Answers))
+                .FirstOrDefaultAsync();
+            points = answers is null ? null
+                : OutcomeAnalysis.MultipleChoicePoints(keys, await LoadMapAsync(db, examId), [answers], exam.QuestionCount)[0];
+        }
+
+        return items
+            .Select(o => (Outcome: o, Links: links.Where(l => l.OutcomeId == o.Id).OrderBy(l => l.QuestionNo).ToList()))
+            .Where(x => x.Links.Count > 0)
+            .Select(x =>
+            {
+                var result = points is null ? null : OutcomeAnalysis.StudentResult(x.Links, points, threshold);
+                return new StudentOutcomeResult(x.Outcome.Label, x.Outcome.Text, x.Links.Select(l => l.QuestionNo).Distinct().ToList(),
+                    result?.Percent, result?.Successful, threshold);
+            })
+            .ToList();
+    }
+
+    /// <summary>
     /// Öğrenci × soru puanları (sınav türüne göre), soru tam puanları ve iptal edilen sorular. Çıktı başarısı ve madde ayırt edicilik
     /// (Görev 28) aynı veriyi kullanır. Öğrenciler numara sırasıyla gelir (sonuçlar sıradan bağımsız; ayırt edicilikte eşitlik sırası).
     /// </summary>
@@ -646,12 +704,12 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
 
     /// <summary>
     /// Karma: sınava giren her öğrenci — optik cevapları (eşleşmesi onaylı ve kitapçığı okunabiliyorsa; yoksa null)
-    /// ve açık uçlu soru puanları (soru no → puan).
+    /// ve açık uçlu soru puanları (soru no → puan). onlyStudent: sadece bu öğrenci (öğrenci performans raporu, Görev 29).
     /// </summary>
-    internal static async Task<List<MixedStudentResult>> LoadMixedStudentsAsync(AppDbContext db, int examId)
+    internal static async Task<List<MixedStudentResult>> LoadMixedStudentsAsync(AppDbContext db, int examId, string? onlyStudent = null)
     {
         var attended = await db.ExamScores.AsNoTracking()
-            .Where(s => s.ExamId == examId && s.Attended)
+            .Where(s => s.ExamId == examId && s.Attended && (onlyStudent == null || s.StudentNumber == onlyStudent))
             .OrderBy(s => s.StudentNumber)
             .Select(s => new { s.StudentNumber, s.Booklet, s.OptikRecordId })
             .ToListAsync();

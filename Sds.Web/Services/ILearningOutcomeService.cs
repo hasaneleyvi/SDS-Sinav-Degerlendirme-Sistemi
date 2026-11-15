@@ -84,6 +84,12 @@ public record OutcomeSuccess(int OutcomeId, string Label, List<int> QuestionNos,
     public IReadOnlyList<OutcomeQuestionDetail> Details { get; init; } = [];
 }
 
+/// <summary>
+/// Tek öğrencinin bir çıktıdaki sonucu (Görev 29): ÖÇ puanı (%, ağırlıklı) ve eşiğe göre başarılı mı. Öğrencide değerlendirilen sorusu
+/// yoksa Percent / Successful null.
+/// </summary>
+public record StudentOutcomeResult(string Label, string Text, List<int> QuestionNos, decimal? Percent, bool? Successful, int ThresholdPercent);
+
 /// <summary>Bir öğrencinin kitapçığı ve cevapları (başarı oranı hesabı için).</summary>
 public record StudentAnswers(string Booklet, string Answers);
 

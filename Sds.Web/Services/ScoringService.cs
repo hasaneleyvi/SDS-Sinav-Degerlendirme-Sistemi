@@ -229,6 +229,29 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
         if (access.Status != CourseAccessStatus.Allowed)
             return new ExamScoresResult { Status = ExamFileService.MapStatus(access.Status) };
 
+        var exam = await db.Exams.AsNoTracking().FirstAsync(e => e.Id == examId);
+        var mixed = MixedExam.IsMixed(exam.Format);
+        return new ExamScoresResult
+        {
+            Status = ExamFileStatus.Ok,
+            CourseCode = access.Course!.Code,
+            ExamType = access.Exam!.ExamType,
+            ExamSequence = access.Exam.Sequence,
+            Format = exam.Format,
+            MaxScore = exam.MaxScore,
+            MultipleChoiceMaxScore = mixed ? MixedExam.MultipleChoiceMax(exam) : null,
+            OpenFrom = mixed ? exam.QuestionCount + 1 : null,
+            Project = GetProjectWeights(exam),
+            Rows = await LoadRowsAsync(db, examId)
+        };
+    }
+
+    /// <summary>
+    /// Adım 4 puan satırları (son puan = DisplayScore) — YETKİ KONTROLÜ YOK (çağıran kontrol eder). <see cref="GetScoresAsync"/> ve
+    /// Görev 29 bölüm/fakülte raporu (Dekanlık dahil, <see cref="TermEvaluationService.EvaluateAsync"/>) aynı satırları kullanır.
+    /// </summary>
+    internal static async Task<List<ScoreRow>> LoadRowsAsync(AppDbContext db, int examId)
+    {
         var scores = await db.ExamScores.AsNoTracking()
             .Where(s => s.ExamId == examId)
             .ToDictionaryAsync(s => s.StudentNumber);
@@ -251,7 +274,7 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 .ToDictionary(g => g.Key, g => g.Sum(q => q.Points))
             : [];
 
-        var rows = students.Select(c =>
+        return students.Select(c =>
             {
                 if (!scores.TryGetValue(c.StudentNumber, out var s) || !s.Attended)
                     return new ScoreRow(c.StudentNumber, c.FullName, false, null, 0, 0, 0, null, null, null);
@@ -277,20 +300,6 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
                 };
             })
             .ToList();
-
-        return new ExamScoresResult
-        {
-            Status = ExamFileStatus.Ok,
-            CourseCode = access.Course!.Code,
-            ExamType = access.Exam!.ExamType,
-            ExamSequence = access.Exam.Sequence,
-            Format = exam.Format,
-            MaxScore = exam.MaxScore,
-            MultipleChoiceMaxScore = mixed ? MixedExam.MultipleChoiceMax(exam) : null,
-            OpenFrom = mixed ? exam.QuestionCount + 1 : null,
-            Project = project,
-            Rows = rows
-        };
     }
 
     /// <summary>Sınavda proje notu oranları kayıtlıysa döner.</summary>

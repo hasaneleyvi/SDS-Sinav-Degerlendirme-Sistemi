@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Sds.Web.Data;
 using Sds.Web.Data.Entities;
 
@@ -68,7 +69,7 @@ public class TermEvaluationResult
 /// Puanlar Adım 4'teki son puandır (ScoreRow.DisplayScore: bonus, manuel düzeltme ve proje dahil).
 /// Hesaplama <see cref="Calculate"/> içinde (saf, veritabanı yok); kurallar <see cref="GradeRules"/> ve <see cref="AssessmentPlans"/> içinde.
 /// </summary>
-public class TermEvaluationService(AppDbContext db, CourseService courses, IExamService exams, IScoringService scoring, GradingRuleService rules)
+public class TermEvaluationService(AppDbContext db, CourseService courses, GradingRuleService rules)
 {
     /// <summary>Kart/sayfa açılma koşulu: plandaki her satırın sınavı tamamlandı (Final için Final veya Bütünleme).</summary>
     public static bool IsAvailable(IEnumerable<PlanComponent> plan, IEnumerable<ExamInfo> courseExams) =>
@@ -82,10 +83,18 @@ public class TermEvaluationService(AppDbContext db, CourseService courses, IExam
             return new TermEvaluationResult { Status = TermEvaluationStatus.NotFound };
         if (access.Status != CourseAccessStatus.Allowed)
             return new TermEvaluationResult { Status = TermEvaluationStatus.Forbidden };
+        return await EvaluateAsync(courseId, access.Course!);
+    }
 
-        var course = access.Course!;
+    /// <summary>
+    /// Dönem Değerlendirme hesabı — YETKİ KONTROLÜ YOK (çağıran kontrol eder). <see cref="GetEvaluationAsync"/> ve Görev 29 bölüm/fakülte
+    /// raporu (bölüm başkanı kendi bölümü, Dekanlık tüm bölümler) AYNI hesabı kullanır. course: sayfa için ders özeti (rapor için null olabilir).
+    /// </summary>
+    internal async Task<TermEvaluationResult> EvaluateAsync(int courseId, CourseSummary? course)
+    {
+        var termId = course?.TermId ?? await db.Courses.AsNoTracking().Where(c => c.Id == courseId).Select(c => c.AcademicTermId).FirstAsync();
         var plan = await AssessmentPlanService.GetEffectivePlanAsync(db, courseId);
-        var courseExams = await exams.GetExamsAsync(courseId, userId, role);
+        var courseExams = await ExamService.ListExamsAsync(db, courseId);
         var missing = AssessmentPlans.MissingComponents(plan.Items, courseExams);
         if (missing.Count > 0)
         {
@@ -100,15 +109,13 @@ public class TermEvaluationService(AppDbContext db, CourseService courses, IExam
         var bySlot = new Dictionary<ExamSlot, TermExamScores>();
         foreach (var exam in courseExams.Where(e => e.Status == ExamStatus.Tamamlandi && AssessmentPlans.AllowsSlot(plan.Items, e.Slot)))
         {
-            var scores = await scoring.GetScoresAsync(exam.Id, userId, role);
-            if (!scores.Ok)
-                return new TermEvaluationResult { Status = TermEvaluationStatus.Forbidden };
-            foreach (var row in scores.Rows)
+            var examRows = await ScoringService.LoadRowsAsync(db, exam.Id);
+            foreach (var row in examRows)
                 names.TryAdd(row.StudentNumber, row.FullName);
-            bySlot[exam.Slot] = new TermExamScores(scores.Rows.ToDictionary(r => r.StudentNumber, r => r.DisplayScore));
+            bySlot[exam.Slot] = new TermExamScores(examRows.ToDictionary(r => r.StudentNumber, r => r.DisplayScore));
         }
 
-        var rule = await rules.GetRuleAsync(course.TermId);
+        var rule = await rules.GetRuleAsync(termId);
         var students = names.Select(n => new TermStudent(n.Key, n.Value)).ToList();
         var rows = Calculate(students, plan.Items, bySlot, rule.Letters);
 

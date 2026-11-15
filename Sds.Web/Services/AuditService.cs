@@ -83,6 +83,7 @@ public static class AuditLabels
         AuditAction.ExamEvaluationSaved => "Sınavın değerlendirmesi kaydı",
         AuditAction.ImprovementActionCreated => "İyileştirme eylemi ekleme",
         AuditAction.ImprovementActionUpdated => "İyileştirme eylemi güncelleme",
+        AuditAction.ReportDownloaded => "Rapor indirme",
         _ => action.ToString()
     };
 
