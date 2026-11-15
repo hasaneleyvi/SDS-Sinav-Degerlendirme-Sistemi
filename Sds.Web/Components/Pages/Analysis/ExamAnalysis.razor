@@ -5,6 +5,8 @@
 @inject IExamReportService ExamReports
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject QuestionBankService QuestionBank
+@inject IDialogService DialogService
 
 <PageTitle>Sınav Analizi - SDS</PageTitle>
 
@@ -275,13 +277,24 @@ else
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">
             Ayırt edicilik için yeterli veri yok (@r.DiscriminationStudentCount öğrenci; en az @ItemDiscrimination.MinStudents gerekir).
         </MudAlert>
+        @if (_bank.Values.Any(b => b.UsageCount >= 2))
+        {
+            @* Görev 30-A: ayırt edicilik tablosu yoksa tekrar kullanılan sorular burada *@
+            <div class="d-flex flex-wrap gap-2 mb-6 no-print" style="align-items: center;">
+                <MudText Typo="Typo.body2">Soru bankasında tekrar kullanılan sorular:</MudText>
+                @foreach (var no in _bank.Where(b => b.Value.UsageCount >= 2).Select(b => b.Key).Order())
+                {
+                    <span>@QuestionLabel(no) @BankChip(no)</span>
+                }
+            </div>
+        }
     }
     else
     {
         <MudPaper Outlined="true" Class="mb-6 report-block">
             <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
                 <thead>
-                    <tr><th>Soru</th><th>Başarı</th><th>Güçlük</th><th>Ayırt Edicilik (D)</th><th>Yorum</th></tr>
+                    <tr><th>Soru</th><th>Başarı</th><th>Güçlük</th><th>Ayırt Edicilik (D)</th><th>Yorum</th><th class="no-print">Soru Bankası</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var q in r.Questions)
@@ -305,6 +318,7 @@ else
                                     }
                                 </td>
                             }
+                            <td class="no-print">@BankChip(q.QuestionNo)</td>
                         </tr>
                     }
                 </tbody>
@@ -591,6 +605,35 @@ else
         _role = user.GetRole();
         _report = await ExamReports.GetReportAsync(ExamId, _userId, _role);
         _threshold = _report.OutcomeThresholdPercent;
+        if (_report.Ok)
+            _bank = await QuestionBank.GetExamBadgesAsync(ExamId, _userId, _role);
+    }
+
+    // Görev 30-A: soru no → banka kimliği ve kullanım sayısı ("Bankada: 2 kullanım"; tıklayınca geçmiş)
+    private Dictionary<int, BankBadge> _bank = [];
+
+    private RenderFragment BankChip(int questionNo) => builder =>
+    {
+        if (!_bank.TryGetValue(questionNo, out var badge) || badge.UsageCount < 2)
+            return;
+        builder.OpenComponent<MudChip<string>>(0);
+        builder.AddAttribute(1, "Size", Size.Small);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Color", Color.Primary);
+        builder.AddAttribute(4, "Icon", Icons.Material.Outlined.Quiz);
+        builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowBankHistoryAsync(badge.Key)));
+        builder.AddAttribute(6, "ChildContent", (RenderFragment)(b => b.AddContent(7, $"Bankada: {badge.UsageCount} kullanım")));
+        builder.CloseComponent();
+    };
+
+    private async Task ShowBankHistoryAsync(string key)
+    {
+        var bank = await QuestionBank.GetCourseBankAsync(_report!.CourseId, _userId, _role);
+        if (bank.Questions.FirstOrDefault(q => q.Key == key) is not { } question)
+            return;
+        await DialogService.ShowAsync<QuestionBankHistoryDialog>("Soru Bankası",
+            new DialogParameters<QuestionBankHistoryDialog> { { d => d.Question, question }, { d => d.CourseId, _report.CourseId } },
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
     }
 
     // Görev 27: çıktı tablosu için geçici eşik (kaydedilmez; sadece bu görünüm)

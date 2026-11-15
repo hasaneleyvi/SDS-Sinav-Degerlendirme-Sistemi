@@ -77,6 +77,9 @@ else
         }
         @* Görev 28-C: Sürekli İyileştirme (MÜDEK) — görüntüleme herkes, ekleme/güncelleme sayfada yetkiye göre *@
         <MudSpacer />
+        @* Görev 30-A: soru bankası (aynı ders kodunun tüm dönemleri; yetki serviste) *@
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Quiz"
+                   Href="@($"/dersler/{Id}/soru-bankasi")">Soru Bankası</MudButton>
         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TrendingUp"
                    Href="@($"/dersler/{Id}/surekli-iyilestirme")">Sürekli İyileştirme</MudButton>
         @* Görev 29: ders öğrenme çıktısı raporu (dönemdeki tamamlanmış sınavlar; Dönem Analiz Raporu ile aynı ÖÇ hesabı) *@

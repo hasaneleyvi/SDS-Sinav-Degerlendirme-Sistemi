@@ -1,0 +1,103 @@
+@* Görev 30-A: bir banka sorusunun kullanımları (dönem sırasıyla). Değerler sınavın analiz raporundan; öğrenci bilgisi yok.
+   OnUnlink / OnLink verilirse (bağ düzenleme yetkisi) satırda "Bağı Kaldır / Ayır" ve "Başka soruya bağla" düğmeleri çıkar. *@
+
+<MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
+    <thead>
+        <tr>
+            <th>Dönem</th><th>Sınav</th><th>Soru</th><th>Başarı</th><th>Ayırt Edicilik (D)</th><th>İlgili ÖÇ</th><th>Eşleşme</th>
+            @if (Editable)
+            {
+                <th></th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var usage in Question.Usages)
+        {
+            var u = usage;
+            <tr>
+                <td>@u.TermName</td>
+                <td><a href="@($"/sinav/{u.ExamId}/analiz")">@u.ExamName</a></td>
+                <td>@u.QuestionLabel</td>
+                <td>
+                    @if (u.IsCancelled)
+                    {
+                        <span>İptal</span>
+                    }
+                    else if (u.Rate is decimal rate)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="@RateColor(rate)">%@Percent(rate)</MudChip>
+                    }
+                    else
+                    {
+                        <span>-</span>
+                    }
+                </td>
+                <td>@(u.Discrimination?.ToString("0.00", Tr) ?? "-")</td>
+                <td>@(string.IsNullOrEmpty(u.Outcomes) ? "-" : u.Outcomes)</td>
+                <td>
+                    @MatchName(u.Match)
+                    @if (u.LinkedBy is { } by)
+                    {
+                        <div class="mud-text-secondary" style="font-size: 0.75rem;">@by</div>
+                    }
+                    @if (ShowText && QuestionBankKeys.Normalize(u.Text) != QuestionBankKeys.Normalize(Question.Text))
+                    {
+                        <div class="mud-text-secondary" style="font-size: 0.75rem;">Metin: @u.Text</div>
+                    }
+                </td>
+                @if (Editable)
+                {
+                    <td>
+                        @if (u.Match != BankMatch.Otomatik || Question.UsageCount >= 2)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" Disabled="Busy"
+                                       StartIcon="@Icons.Material.Outlined.LinkOff" OnClick="@(() => OnUnlink.InvokeAsync(u))">
+                                @UnlinkLabel(u)
+                            </MudButton>
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Disabled="Busy"
+                                   StartIcon="@Icons.Material.Outlined.Link" OnClick="@(() => OnLink.InvokeAsync(u))">Başka soruya bağla</MudButton>
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</MudSimpleTable>
+
+@code {
+    [Parameter, EditorRequired] public BankQuestion Question { get; set; } = default!;
+    [Parameter] public EventCallback<BankUsage> OnUnlink { get; set; }
+    [Parameter] public EventCallback<BankUsage> OnLink { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Metni banka sorusunun metninden farklı olan kullanımda metni göster (elle bağlananlar).</summary>
+    [Parameter] public bool ShowText { get; set; } = true;
+
+    private bool Editable => CanEdit && OnUnlink.HasDelegate && OnLink.HasDelegate;
+
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    public static string Percent(decimal value) => value.ToString("0.#", Tr);
+
+    public static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
+    {
+        RateBand.Low => Color.Error,
+        RateBand.Medium => Color.Warning,
+        _ => Color.Success
+    };
+
+    private static string MatchName(BankMatch match) => match switch
+    {
+        BankMatch.ElleBaglandi => "Elle bağlandı",
+        BankMatch.ElleAyrildi => "Elle ayrıldı",
+        _ => "Otomatik (aynı metin)"
+    };
+
+    private static string UnlinkLabel(BankUsage u) => u.Match switch
+    {
+        BankMatch.ElleBaglandi => "Bağı Kaldır",
+        BankMatch.ElleAyrildi => "Ayırmayı Geri Al",
+        _ => "Ayır"
+    };
+}

@@ -173,6 +173,8 @@ public static class SeedData
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
         await SeedOlderExamAsync(provider, db, olderTerm, term, olderCloud.Id, instructor1.Id, sampleDir);
+        // Görev 30-A: soru bankası demosu — iki dönemin Ara Sınavına soru metinleri (bazıları aynı); puanlar değişmez
+        await DemoQuestionBankSeeder.SeedAsync(db, olderCloud.Id, pastCloud.Id);
 
         // Görev 28-C (MÜDEK): 2024-2025 Güz'de kararlaştırılıp 2025-2026 Bahar'da uygulanmış örnek iyileştirme eylemi (ÖÇ3).
         // Etki kaydedilmez; Sürekli İyileştirme sayfası açılınca iki dönemin ÖÇ3 başarısından hesaplanır.

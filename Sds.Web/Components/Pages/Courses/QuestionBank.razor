@@ -1,0 +1,248 @@
+@page "/dersler/{Id:int}/soru-bankasi"
+@attribute [Authorize(Roles = RoleNames.Instructors)]
+@* Görev 30-A: Soru Bankası (Yönerge §5). Kimlik, kapsam, yetki ve değerler QuestionBankService'te; sayfa sadece gösterir.
+   Dekanlık bu sayfayı açamaz (soru metinleri gizli); bölüm başkanı kendi bölümünde sadece görür. *@
+@inject QuestionBankService Bank
+@inject ISnackbar Snackbar
+
+<PageTitle>Soru Bankası - SDS</PageTitle>
+
+<MudBreadcrumbs Items="Breadcrumbs" />
+
+@if (_page is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_page.Status == QuestionBankStatus.NotFound)
+{
+    <MudAlert Severity="Severity.Warning">Ders bulunamadı.</MudAlert>
+}
+else if (!_page.Ok)
+{
+    <MudAlert Severity="Severity.Error">Bu dersin soru bankasına erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    var p = _page;
+    <div class="mb-4">
+        <MudText Typo="Typo.overline" Class="mud-text-secondary">@p.CourseCode · @p.TermName</MudText>
+        <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Soru Bankası</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            @p.CourseName · Ders kodunun tüm dönemlerindeki tamamlanmış sınavların soruları (@p.ExamCount sınav). Aynı metinli sorular
+            (büyük/küçük harf, boşluk ve noktalama farkı yok sayılır) aynı banka sorusudur. Değerler sınavın analiz raporuyla aynıdır;
+            sadece toplu istatistik gösterilir, öğrenci bilgisi yoktur.
+        </MudText>
+    </div>
+
+    @if (!p.CanEdit)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            Bu dersin eğitmeni değilsiniz; soru bankasını sadece görüntüleyebilirsiniz (bağ düzenleme dersin öğretim elemanına aittir).
+        </MudAlert>
+    }
+    @if (p.HiddenCourseCount > 0)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            Bu ders kodunun @p.HiddenCourseCount dönem kaydına (başka öğretim elemanının dersi) erişim yetkiniz olmadığı için o dönemlerin soruları gösterilmedi.
+        </MudAlert>
+    }
+
+    <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="mb-3" Wrap="Wrap.Wrap">
+        <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="Soru metninde ara" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width: 24rem;" />
+        <MudSwitch T="bool" @bind-Value="_onlyReused" Color="Color.Primary" Label="Sadece tekrar kullanılanlar" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+            @p.Questions.Count banka sorusu · @p.Questions.Count(q => q.IsReused) tanesi 2+ kez kullanıldı
+        </MudText>
+    </MudStack>
+
+    @if (Visible.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true">
+            @(p.Questions.Count == 0
+                ? "Bankada soru yok. Soru metinleri, sınavın soru dosyası yapay zekâ ile ayrıştırılıp (Adım 2) sınav tamamlanınca bankaya girer."
+                : "Filtreye uyan soru yok.")
+        </MudAlert>
+    }
+    else
+    {
+        <MudPaper Outlined="true">
+            <MudSimpleTable Dense="true" Elevation="0" Class="sds-fit-table">
+                <thead>
+                    <tr><th style="width: 46%;">Soru</th><th>Kullanım</th><th>Başarı trendi</th><th>Son kullanım</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var question in Visible)
+                    {
+                        var q = question;
+                        var open = _expanded.Contains(q.Key);
+                        <tr>
+                            <td>@q.Text</td>
+                            <td>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                         Color="@(q.IsReused ? Color.Primary : Color.Default)">@q.UsageCount kullanım</MudChip>
+                            </td>
+                            <td>
+                                @if (q.Trend is { } trend)
+                                {
+                                    <span>%@QuestionBankUsageTable.Percent(trend.First) → %@QuestionBankUsageTable.Percent(trend.Last)</span>
+                                    <MudIcon Size="Size.Small" Class="ml-1" Style="vertical-align: middle;"
+                                             Color="@(trend.Last >= trend.First ? Color.Success : Color.Error)"
+                                             Icon="@(trend.Last > trend.First ? Icons.Material.Filled.TrendingUp : trend.Last < trend.First ? Icons.Material.Filled.TrendingDown : Icons.Material.Filled.TrendingFlat)" />
+                                }
+                                else if (q.Latest.Rate is decimal rate)
+                                {
+                                    <span>%@QuestionBankUsageTable.Percent(rate)</span>
+                                }
+                                else
+                                {
+                                    <span>-</span>
+                                }
+                            </td>
+                            <td>@q.Latest.TermName · @q.Latest.ExamName · @q.Latest.QuestionLabel</td>
+                            <td>
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => Toggle(q.Key))"
+                                           EndIcon="@(open ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)">Geçmiş</MudButton>
+                            </td>
+                        </tr>
+                        @if (open)
+                        {
+                            <tr>
+                                <td colspan="5" style="background-color: var(--mud-palette-background-gray);">
+                                    <QuestionBankUsageTable Question="q" CanEdit="p.CanEdit" Busy="_busy"
+                                                            OnUnlink="UnlinkAsync" OnLink="OpenLinkDialog" />
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+            Başarı trendi: ilk ve son kullanımdaki başarı oranı (iptal edilen kullanım hariç). Otomatik eşleşme yanlışsa "Ayır";
+            metni biraz farklı ama aynı soruysa "Başka soruya bağla". Her bağ değişikliği işlem kaydına yazılır.
+        </MudText>
+    }
+}
+
+<MudDialog @bind-Visible="_linkDialogVisible" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Aynı soru olarak bağla</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_linkSource is { } source)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">
+                <b>@source.TermName · @source.ExamName · @source.QuestionLabel:</b> @source.Text
+            </MudText>
+            <MudSelect T="string" @bind-Value="_linkTarget" Label="Bağlanacak banka sorusu" Variant="Variant.Outlined">
+                @foreach (var target in LinkTargets)
+                {
+                    <MudSelectItem T="string" Value="@target.Key">
+                        @Shorten(target.Text) (@target.UsageCount kullanım; son: @target.Latest.TermName @target.Latest.QuestionLabel)
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                Bağlanan soru seçilen banka sorusunun geçmişine eklenir. "Bağı Kaldır" ile otomatik eşleşmeye döner.
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _linkDialogVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_linkTarget is null || _busy)" OnClick="LinkAsync">Bağla</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private QuestionBankPage? _page;
+    private int _userId;
+    private UserRole _role;
+    private string? _search;
+    private bool _onlyReused;
+    private bool _busy;
+    private readonly HashSet<string> _expanded = [];
+
+    private bool _linkDialogVisible;
+    private BankUsage? _linkSource;
+    private string? _linkTarget;
+
+    private List<BreadcrumbItem> Breadcrumbs =>
+        _page is { Ok: true } p
+            ? [new("Derslerim", "/derslerim"), new(p.CourseName, $"/dersler/{Id}"), new("Soru Bankası", null, disabled: true)]
+            : [new("Derslerim", "/derslerim")];
+
+    private List<BankQuestion> Visible =>
+        _page?.Questions
+            .Where(q => !_onlyReused || q.IsReused)
+            .Where(q => string.IsNullOrWhiteSpace(_search)
+                        || q.Usages.Any(u => QuestionBankKeys.Normalize(u.Text).Contains(QuestionBankKeys.Normalize(_search))))
+            .ToList() ?? [];
+
+    // Bağlanabilecek banka soruları: kaynağın şu an bulunduğu soru hariç
+    private IEnumerable<BankQuestion> LinkTargets =>
+        _page?.Questions.Where(q => !q.Usages.Any(u => u.ExamId == _linkSource?.ExamId && u.QuestionNo == _linkSource?.QuestionNo)) ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _page = await Bank.GetCourseBankAsync(Id, _userId, _role);
+
+    private void Toggle(string key)
+    {
+        if (!_expanded.Remove(key))
+            _expanded.Add(key);
+    }
+
+    private void OpenLinkDialog(BankUsage usage)
+    {
+        _linkSource = usage;
+        _linkTarget = null;
+        _linkDialogVisible = true;
+    }
+
+    private async Task LinkAsync()
+    {
+        if (_linkSource is null || _linkTarget is null)
+            return;
+        _busy = true;
+        var result = await Bank.LinkAsync(Id, _linkSource.ExamId, _linkSource.QuestionNo, _linkTarget, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? "Bu işlem için yetkiniz yok.", Severity.Error);
+            return;
+        }
+        _linkDialogVisible = false;
+        _expanded.Add(_linkTarget);
+        Snackbar.Add("Soru seçilen banka sorusuna bağlandı.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task UnlinkAsync(BankUsage usage)
+    {
+        _busy = true;
+        var result = await Bank.UnlinkAsync(Id, usage.ExamId, usage.QuestionNo, _userId, _role);
+        _busy = false;
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error ?? "Bu işlem için yetkiniz yok.", Severity.Error);
+            return;
+        }
+        Snackbar.Add(usage.Match == BankMatch.Otomatik ? "Soru ayrı bir banka sorusu yapıldı." : "Soru otomatik eşleşmeye döndü.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private static string Shorten(string text) => text.Length <= 80 ? text : text[..77] + "...";
+}

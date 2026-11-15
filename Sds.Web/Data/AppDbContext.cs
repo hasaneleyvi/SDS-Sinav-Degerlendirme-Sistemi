@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ImprovementSuggestion> ImprovementSuggestions => Set<ImprovementSuggestion>();
     public DbSet<ExamEvaluation> ExamEvaluations => Set<ExamEvaluation>();
     public DbSet<ImprovementAction> ImprovementActions => Set<ImprovementAction>();
+    public DbSet<QuestionBankLink> QuestionBankLinks => Set<QuestionBankLink>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -371,6 +372,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ApplyTerm).WithMany().HasForeignKey(x => x.ApplyTermId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Exam>().WithMany().HasForeignKey(x => x.SourceExamId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Soru bankası elle bağlama / ayırma (Görev 30-A): sınav + A soru no başına en fazla bir satır; sınav silinince silinir
+        modelBuilder.Entity<QuestionBankLink>(e =>
+        {
+            e.HasIndex(x => new { x.ExamId, x.QuestionNo }).IsUnique();
+            e.Property(x => x.BankKey).HasMaxLength(64);
+            e.Property(x => x.CreatedByName).HasMaxLength(200);
+            e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Yapay zekâ istek kaydı (Görev 26): sınava/kullanıcıya yabancı anahtar YOK (sınav silinse de kayıt kalır)

@@ -1408,6 +1408,42 @@ namespace Sds.Web.Migrations
                     b.ToTable("PasswordResetRequests");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.QuestionBankLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BankKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("QuestionNo")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExamId", "QuestionNo")
+                        .IsUnique();
+
+                    b.ToTable("QuestionBankLinks");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.QuestionScore", b =>
                 {
                     b.Property<int>("Id")
@@ -1926,6 +1962,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("ProcessedBy");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.QuestionBankLink", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.QuestionScore", b =>

@@ -134,6 +134,8 @@ builder.Services.AddScoped<ContinuousImprovementService>();
 // Raporlar (Görev 29): ortak model + PDF (QuestPDF) / Excel (ClosedXML) / Word (OpenXml); bölüm ve fakülte özeti
 builder.Services.AddScoped<Sds.Web.Services.Reports.DepartmentReportService>();
 builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
+// Soru bankası (Görev 30-A): değerler sınav analiz raporundan; yetki serviste
+builder.Services.AddScoped<QuestionBankService>();
 
 var app = builder.Build();
 

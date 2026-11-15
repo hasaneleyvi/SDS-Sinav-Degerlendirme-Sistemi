@@ -61,7 +61,14 @@ public enum AuditAction
     ImprovementActionCreated,
     ImprovementActionUpdated,
     // Görev 29: rapor indirme (PDF / Excel / Word)
-    ReportDownloaded
+    ReportDownloaded,
+    // Görev 30: soru bankası elle bağlama / ayırma; yedekleme ve geri yükleme (Yönerge §5, §6)
+    QuestionBankLinked,
+    QuestionBankUnlinked,
+    BackupCreated,
+    BackupDownloaded,
+    BackupRestored,
+    BackupRestoreFailed
 }
 
 /// <summary>

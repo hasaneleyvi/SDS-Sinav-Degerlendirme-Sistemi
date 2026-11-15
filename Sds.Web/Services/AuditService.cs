@@ -84,6 +84,12 @@ public static class AuditLabels
         AuditAction.ImprovementActionCreated => "İyileştirme eylemi ekleme",
         AuditAction.ImprovementActionUpdated => "İyileştirme eylemi güncelleme",
         AuditAction.ReportDownloaded => "Rapor indirme",
+        AuditAction.QuestionBankLinked => "Soru bankası bağlama",
+        AuditAction.QuestionBankUnlinked => "Soru bankası bağ kaldırma",
+        AuditAction.BackupCreated => "Yedek alma",
+        AuditAction.BackupDownloaded => "Yedek indirme",
+        AuditAction.BackupRestored => "Yedekten geri yükleme",
+        AuditAction.BackupRestoreFailed => "Geri yükleme reddi",
         _ => action.ToString()
     };
 
