@@ -136,6 +136,9 @@ builder.Services.AddScoped<Sds.Web.Services.Reports.DepartmentReportService>();
 builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
 // Soru bankası (Görev 30-A): değerler sınav analiz raporundan; yetki serviste
 builder.Services.AddScoped<QuestionBankService>();
+// Yedekleme / geri yükleme (Görev 30-B, Yönerge §6): klasör appsettings "Yedekleme:Klasor" (varsayılan Sds.Web/Backups)
+builder.Services.AddSingleton(BackupSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath));
+builder.Services.AddScoped<BackupService>();
 
 var app = builder.Build();
 
@@ -150,6 +153,21 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DemoVer
 
 // Bekleyen migration'ları uygula ve boşsa deneme verilerini ekle
 await SeedData.InitializeAsync(app.Services);
+
+// Otomatik yedek (Görev 30-B): açılışta günde bir kez, en fazla 10 otomatik yedek. Testlerde (Testing ortamı) alınmaz.
+if (!app.Environment.IsEnvironment("Testing") && app.Services.GetRequiredService<BackupSettings>().AutomaticBackup)
+{
+    using var scope = app.Services.CreateScope();
+    try
+    {
+        if (await scope.ServiceProvider.GetRequiredService<BackupService>().RunDailyAutomaticBackupAsync() is { } backup)
+            Console.WriteLine($"Otomatik yedek alındı: {backup}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Otomatik yedek alınamadı: {ex.Message}");
+    }
+}
 
 // Configure the HTTP request pipeline.
 // Yakalanmayan hata (her ortamda): ErrorLogExceptionHandler ayrıntıyı ErrorLog'a yazar, kullanıcı sadece
@@ -257,6 +275,19 @@ app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, Ht
     return Results.File(TermAnalysisExcel.Create(report),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.FileName);
 }).RequireAuthorization();
+
+// Yedek indirme (Görev 30-B): sadece Dekanlık; dosya adı doğrulanır, indirme işlem kaydına yazılır
+app.MapGet("/yonetim/yedekleme/indir/{fileName}", async (string fileName, HttpContext context, BackupService backups) =>
+{
+    var user = context.User;
+    var (status, path) = await backups.PrepareDownloadAsync(fileName, user.GetUserId(), user.GetRole());
+    return status switch
+    {
+        BackupStatus.Ok => Results.File(path!, "application/vnd.sqlite3", fileName),
+        BackupStatus.NotFound => Results.NotFound(),
+        _ => Results.Forbid()
+    };
+}).RequireAuthorization(new AuthorizeAttribute { Roles = RoleNames.Admin });
 
 // Raporlar (Görev 29): GET /rapor/{tür}/{biçim} — PDF / Excel / Word; yetki serviste, indirme işlem kaydına yazılır
 app.MapReportEndpoints();

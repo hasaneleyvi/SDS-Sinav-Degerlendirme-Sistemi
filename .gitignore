@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # SDS: Development e-postaları (gerçek gönderim yok; geçici şifre içerir)
 Sds.Web/App_Data/GidenEpostalar/
+
+# SDS: veritabanı yedekleri (Görev 30-B; gerçek veri içerebilir)
+Sds.Web/Backups/
