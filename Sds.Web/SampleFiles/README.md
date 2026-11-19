@@ -228,6 +228,10 @@ D < 0,20 olan sorular: S2 −0,10 · S9 0,00 · S13 −0,20 · S19 −0,10 · S2
 | 6 | Orta | Ayırt edicilik | S9: D = 0,00, başarı %60,5 |
 | 7 | Orta | Ayırt edicilik | S21: D = 0,10, başarı %55,3 |
 | 8 | Orta | Ayırt edicilik | S24: D = 0,10, başarı %68,4 |
+| 9 | Orta | Tekrarlanan soru başarısı düştü (Görev 32) | S4: önceki %81,6 → bu sınav %65,8, düşüş 15,8 puan, eşik 10 puan (ÖÇ1) |
+| 10 | Orta | Tekrarlanan soru başarısı düştü (Görev 32) | S12: önceki %65,8 → bu sınav %50, düşüş 15,8 puan, eşik 10 puan (ÖÇ2) |
+
+9–10 sadece soru bankası metinleri olan demoda (Görev 30-A) çıkar; bankasız sınavda 8 öneri (testteki gibi).
 
 ÖÇ önerisi yok: ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8 (hepsi %70 hedefinin üstünde). Hiçbir not değişmez (ortalama 62,74 kalır).
 
@@ -245,8 +249,8 @@ Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_33017
 |---|---|---|
 | Sınav Başarı Analiz Raporu (TF-BM-SBA-01) | Sınav analizi → **Rapor İndir** | Ara Sınav ortalama **62,74**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8 |
 | Öğrenci Performans Raporu (kimlik görünür) | Sınav analizi → öğrenci seç → **Rapor İndir** | Ekrandaki öğrenci puanı ve ÖÇ puanı aynı |
-| Örnek Kâğıtlar (yüksek / orta / düşük, kimlik gizli) | Sınav analizi → **Rapor İndir** | Seçim kuralı raporda yazılı; "Öğrenci 1–3", numara `233******` |
-| İyileştirme Raporu | Sınav analizi → **Rapor İndir** | "Öneri Üret" sonrası 8 öneri; ÖÇ3 eylemi %86,8 → %86,8 |
+| Örnek Kâğıtlar (yüksek / orta / düşük, kimlik gizli) | Sınav analizi → **Rapor İndir** (analizdeki "Her gruptan kâğıt sayısı" ile) | Görev 32: her gruptan N (1/3/5/10, varsayılan 3); "Öğrenci 1–9", numara `233******`; eski adres (adet yok) = her gruptan 1 |
+| İyileştirme Raporu | Sınav analizi → **Rapor İndir** | "Öneri Üret" sonrası 8 öneri (Görev 32 sonrası, soru bankası metinleri olan demoda **10**: + S4, S12 "Tekrarlanan soru başarısı düştü"); ÖÇ3 eylemi %86,8 → %86,8 |
 | Dönem Değerlendirme Raporu (TF-BM-SBA-02) | Dönem Analiz Raporu → **Rapor İndir** | ortalama **63,20**, geçme **%82,5**, AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7 |
 | Ders Öğrenme Çıktısı Raporu | Ders sayfası veya Dönem Analiz Raporu → **Rapor İndir** | ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8 |
 | Bölüm Raporu | Menü → Bölüm Raporu (dönem: 2025-2026 Bahar) | Bulut Bilişim: 40 öğrenci, 63,20, %82,5, "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8", tamamlandı: Evet |
@@ -316,3 +320,40 @@ Sabit `F` alanı **yok**. İlk iki satır cevap anahtarı (A, B). Bilerek konmu�
 - **Excel'e Aktar** (OBİS): sayfa adı **Sayfa1**, sütunlar `OGRENCINO | ADSOYAD | SINAVNOTU`, öğrenci sırası yüklenen listeyle aynı (193301061 … 233311060), `OGRENCINO` **sayı** hücresi, `SINAVNOTU` dolu. Girmeyen (ALİ VELİ, AYŞE FATMA): `SINAVNOTU` **boş** (mevcut davranış; boş mu, 0 mı, "G" mi — BELİRSİZ, hocaya sorulacak).
 
 Testler: `Sds.Tests/FacultyFormTests.cs` (yukarıdaki tüm sayılar).
+
+## Görev 32: Örnek kâğıtlar (N), optik form görseli, tekrarlanan sorularda başarı düşüşü
+Yeni örnek dosya yok. Veri: 2025-2026 Bahar Bulut Bilişim **Ara Sınav** (`optik-ornek.txt`, 38 giren, ortalama **62,74**, medyan **62**) + soru bankası metinleri (Görev 30-A). Hesap: `saydogan@`.
+
+### 1. Örnek Kâğıtlar (analiz sayfası → "Örnek Kâğıtlar")
+- **Her gruptan kâğıt sayısı**: 1, 3, 5, 10 (varsayılan **3**). Gruplar: **En yüksek N · Ortalamaya en yakın N · En düşük N** (her öğrenci tek grupta; önce en yüksek, sonra en düşük, sonra kalanlardan ortaya en yakın; eşitlikte küçük numara).
+- "Orta" = sınıf **ortalaması** (62,74). **BELİRSİZ** (hocaya sorulacak): ortalama mı medyan mı — tek yer `SamplePapers.Center`. Görev 29'da medyandı: eski 3 kâğıtlık raporda orta kâğıt **60** puanlı öğrenciydi (medyan 62), şimdi **64** puanlı (ortalama 62,74).
+- Giren < 3N ise gruplar küçülür (ör. 5 giren, N=3 → 2 · 1 · 2) ve ekranda/raporda not çıkar.
+- **Rapor İndir → Örnek Kâğıtlar — her gruptan N**: PDF/Excel/Word aynı içerik; kimlikler "Öğrenci 1…", `233******`. N=5 → 15 kâğıt (Excel'de 16 sayfa).
+
+### 2. Optik form görseli
+- Analiz → **Öğrenci Performans İncelemesi** → öğrenci seç (veya Örnek Kâğıtlar'da **İncele**) → "Optik Form".
+- Her soru bir satır, A–E yuvarlakları: işaretli doğru **yeşil dolu**, işaretli yanlış **kırmızı dolu**, işaretlenmeyen doğru cevap **yeşil çerçeve**, boş soru **gri satır**, çift işaret `*` (mor), geçersiz `?` (turuncu), iptal **İ** (gri). Üstte kitapçık, puan, doğru/yanlış/boş (+çift/geçersiz/iptal).
+- Örnek: Ahmet Yılmaz (233011001) → Kitapçık A · Puan 72 · Doğru 18 · Yanlış 5 · Boş 2 (S6 ve S19 gri).
+- Çift/geçersiz/iptal görmek için: Final'e `optik-cift-isaret-ornek.txt` yükleyin (Görev 25-A) veya Sınavı Düzenle'de bir soruyu iptal edin.
+- Raporda: Öğrenci Performans Raporu ve Örnek Kâğıtlar PDF'inde çizim; Word/Excel'de aynı bilgi sembollerle (● işaretli, ◎ işaretlenmeyen doğru, ○ boş; durum ✓ ✗ – * ? İ).
+- Soru sayısı ve kitapçık sınavdan gelir (Fakülte Formu ve eski formlarla aynı kod); 15'ten fazla soru eşit sütunlara bölünür (en çok 5 sütun).
+
+### 3. Tekrarlanan sorularda başarı düşüşü
+- "Önceki" = aynı banka sorusunun bu sınavdan ÖNCEKİ tamamlanmış sınavlardaki başarı ortalaması (iptal hariç). Eşik: Dekanlık → **Notlandırma Kuralları** → "Tekrarlanan Soru Başarı Düşüşü Eşiği" (varsayılan **10 puan**, dönem bazında).
+- 2025-2026 Bahar Ara Sınav analizinin üstünde: **"2 soru önceki dönemlere göre belirgin düştü"** → **Listeyi Göster** → **Nasıl hesaplandı?**
+
+| Soru | Önceki (Güz) | Bu sınav | ↓ |
+|---|---|---|---|
+| S4 | %81,6 | %65,8 | ↓ (15,8 puan) |
+| S12 (Güz S10) | %65,8 | %50 | ↓ (15,8 puan) |
+| S1 | %73,7 | %73,7 | — |
+| S6 | %65,8 | %68,4 | — (artış) |
+| S19 | %68,4 | %73,7 | — (artış) |
+| S23 | %57,9 | %71,1 | — (artış) |
+
+- "Madde Güçlük ve Ayırt Edicilik" tablosunun **Soru Bankası** sütunu: "Önceki %81,6 → Bu sınav %65,8 ↓" (kırmızı). 2024-2025 Güz Ara Sınav'da "önceki" yoktur (ilk kullanım).
+- Eşik 16 yapılırsa uyarı kaybolur (15,8 < 16).
+- İyileştirme önerileri: yeni kural **"Tekrarlanan soru başarısı düştü"** (S4, S12; gerekçe "S4 başarısı önceki 1 kullanımın ortalamasında %81,6 iken bu sınavda %65,8; düşüş 15,8 puan, eşik 10 puan."). Sayılar sunucuda soru bankasıyla doğrulanır. Bahar Ara Sınav: toplam **10** öneri (önceki 8 + 2). Not: öneri üretmek için sınavın dönemi açık olmalı (geçmiş dönemde salt okunur).
+- Sınav Başarı Analiz Raporu (TF-BM-SBA-01) Soru Analizi tablosunda **Önceki başarı** sütunu (yoksa "-") + düşen sorular paragrafı.
+
+Testler: `Sds.Tests/SamplePaperOptikSheetTests.cs`, `Sds.Tests/RepeatTrendReportTests.cs`.
