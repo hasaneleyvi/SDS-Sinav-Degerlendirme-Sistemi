@@ -33,7 +33,18 @@ public class OptikSettingsForm
     /// <summary>Çift işaret karakteri, örn. "*".</summary>
     public string DoubleMarkChar { get; set; } = OptikMarks.DefaultDoubleChar;
 
-    public int BookletColumn => AnswersStart - 1;
+    /// <summary>
+    /// Görev 34: kitapçık harfi cevaplardan AYRI bir sütundaysa o sütun (1 tabanlı, örn. Fakülte Formu 21); null = cevaplardan hemen önceki sütun.
+    /// </summary>
+    public int? SeparateBookletColumn { get; set; }
+
+    /// <summary>Görev 34: dosyada sabit 'F' alanı var mı? (Fakülte Formu'nda yok.)</summary>
+    public bool HasExamTypeField { get; set; } = true;
+
+    /// <summary>Görev 34: cevap anahtarı satırlarının öğrenci numarası (varsayılan 000000000). Numarası boş satır her zaman anahtardır.</summary>
+    public string KeyLineStudentNo { get; set; } = OptikFormSetting.DefaultKeyLineStudentNo;
+
+    public int BookletColumn => SeparateBookletColumn ?? AnswersStart - 1;
 
     public OptikSettingsForm Copy() => (OptikSettingsForm)MemberwiseClone();
 }

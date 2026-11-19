@@ -564,6 +564,14 @@ namespace Sds.Web.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ClassListHeaders")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClassListSheetName")
+                        .HasMaxLength(31)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("TEXT");
 
@@ -1150,6 +1158,9 @@ namespace Sds.Web.Migrations
                     b.Property<bool>("BookletInFirstChar")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("BookletStart")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -1163,10 +1174,20 @@ namespace Sds.Web.Migrations
                     b.Property<int>("ExamTypeStart")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("KeyLineStudentNo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("000000000");
+
                     b.Property<int>("NameLength")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("NameStart")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("NoExamTypeField")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("OptikTemplateId")

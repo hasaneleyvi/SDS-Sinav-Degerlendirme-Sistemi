@@ -117,6 +117,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.OptikFileName).HasMaxLength(260);
             e.Property(x => x.ClassListFileNames).HasMaxLength(2000);
+            e.Property(x => x.ClassListSheetName).HasMaxLength(31);
+            e.Property(x => x.ClassListHeaders).HasMaxLength(500);
             // Sınavın kullandığı optik şablon sürümü (sürümler silinmez)
             e.HasOne(x => x.OptikFormSetting).WithMany().HasForeignKey(x => x.OptikFormSettingId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Course)
@@ -130,6 +132,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.BlankChars).HasMaxLength(20).HasDefaultValue(" -");
             e.Property(x => x.DoubleMarkChar).HasMaxLength(1).HasDefaultValue("*");
+            // Görev 34: mevcut şablonlara varsayılan anahtar numarası (boş numaralı satırlar zaten anahtar sayılıyordu)
+            e.Property(x => x.KeyLineStudentNo).HasMaxLength(50).HasDefaultValue(OptikFormSetting.DefaultKeyLineStudentNo);
             // Görev 25-C: şablon sürümleri silinmez (Restrict)
             e.Property(x => x.Version).HasDefaultValue(1);
             e.Ignore(x => x.IsCurrent);

@@ -65,7 +65,8 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
             CancelMethod = exam.CancelMethod,
             Keys = keys,
-            OptikLines = lines.Select(ToOption).ToList(),
+            // Görev 34: cevap anahtarı satırları listenin en üstünde ("Cevap anahtarı – Kitapçık A / B"), sonra öğrenciler satır sırasıyla
+            OptikLines = lines.OrderByDescending(r => r.IsKeyLine).ThenBy(r => r.LineNumber).Select(ToOption).ToList(),
             AiBooklets = (await db.BookletQuestions.AsNoTracking().Where(q => q.ExamId == examId).ToListAsync())
                 .GroupBy(q => q.Booklet)
                 .ToDictionary(g => g.Key, g => new AiBookletSummary(
@@ -266,7 +267,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
     {
         var booklet = string.IsNullOrEmpty(r.Booklet) ? "-" : r.Booklet;
         var label = r.IsKeyLine
-            ? $"Satır {r.LineNumber} · Cevap anahtarı ({booklet})"
+            ? $"Cevap anahtarı – Kitapçık {booklet} (satır {r.LineNumber})"
             : $"Satır {r.LineNumber} · {r.StudentNoRaw} {r.Name} ({booklet})";
         return new OptikLineOption(r.LineNumber, r.IsKeyLine, label, r.Booklet, r.Answers);
     }

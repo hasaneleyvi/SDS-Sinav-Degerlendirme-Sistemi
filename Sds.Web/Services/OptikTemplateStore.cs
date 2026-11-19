@@ -55,6 +55,49 @@ public static class OptikTemplateStore
         BlankChars = OptikMarks.DefaultBlankChars, DoubleMarkChar = OptikMarks.DefaultDoubleChar
     };
 
+    public const string FacultyName = "Fakülte Formu (2026)";
+
+    /// <summary>
+    /// "Fakülte Formu (2026)" düzeni = hocanın gerçek optik çıktısı (SampleFiles/Hoca/ornek_optik_cikti.txt; Görev 34). Konumlar 1 tabanlı:
+    /// Öğrenci No 1–9 · Kitapçık 21 (cevaplardan ayrı) · Ad Soyad 22–42 · Cevaplar 43–67 (25 soru). F alanı YOK.
+    /// 19. konumdaki alan (öğrencilerde "1", anahtar satırlarında boş) anlamı belirsiz olduğu için okunmaz.
+    /// Cevap anahtarı satırları öğrenci no "000000000".
+    /// </summary>
+    public static OptikFormSetting FacultyLayout() => new()
+    {
+        StudentNoStart = 0, StudentNoLength = 9,
+        NoExamTypeField = true, ExamTypeStart = 0,
+        BookletStart = 20, BookletInFirstChar = false,
+        NameStart = 21, NameLength = 21,
+        AnswersStart = 42, AnswersLength = 25,
+        KeyLineStudentNo = OptikFormSetting.DefaultKeyLineStudentNo,
+        BlankChars = OptikMarks.DefaultBlankChars, DoubleMarkChar = OptikMarks.DefaultDoubleChar
+    };
+
+    /// <summary>
+    /// Açılış (SeedData, EnsureSeedAsync'ten sonra): "Fakülte Formu (2026)" yoksa oluşturulur ve VARSAYILAN yapılır (Görev 34).
+    /// Aynı adda veya aynı okuma ayarlarında bir şablon zaten varsa hiçbir şey yapılmaz (Dekanlık sonradan varsayılanı değiştirdiyse korunur).
+    /// Standart Form ve Alternatif Form olduğu gibi kalır. Kaydeder.
+    /// </summary>
+    public static async Task EnsureFacultyFormAsync(AppDbContext db)
+    {
+        if (await db.OptikTemplates.AnyAsync(t => t.Name == FacultyName))
+            return;
+        var layout = FacultyLayout();
+        var current = await db.OptikFormSettings.AsNoTracking().Where(s => s.RetiredAt == null && s.OptikTemplateId != null).ToListAsync();
+        if (current.Any(s => SameReading(s, layout)))
+            return;
+
+        var faculty = new OptikTemplate { Name = FacultyName, IsDefault = true };
+        layout.OptikTemplate = faculty;
+        // İzlenen kayıtlar üzerinden (aynı bağlamda bayat varsayılan kalmasın); tek SaveChanges
+        foreach (var previous in await db.OptikTemplates.Where(t => t.IsDefault).ToListAsync())
+            previous.IsDefault = false;
+        db.OptikTemplates.Add(faculty);
+        db.OptikFormSettings.Add(layout);
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>"Standart Form" düzeni = SampleFiles/optik-ornek.txt (ve Görev 25 öncesi varsayılan ayar).</summary>
     public static OptikFormSetting StandardLayout() => OptikSettingsService.ToEntity(OptikSettingsService.Defaults());
 
@@ -143,7 +186,8 @@ public static class OptikTemplateStore
         a.StudentNoStart == b.StudentNoStart && a.StudentNoLength == b.StudentNoLength &&
         a.ExamTypeStart == b.ExamTypeStart && a.NameStart == b.NameStart && a.NameLength == b.NameLength &&
         a.AnswersStart == b.AnswersStart && a.AnswersLength == b.AnswersLength && a.BookletInFirstChar == b.BookletInFirstChar &&
-        a.BlankChars == b.BlankChars && a.DoubleMarkChar == b.DoubleMarkChar;
+        a.BlankChars == b.BlankChars && a.DoubleMarkChar == b.DoubleMarkChar &&
+        a.BookletStart == b.BookletStart && a.NoExamTypeField == b.NoExamTypeField && a.KeyLineStudentNo == b.KeyLineStudentNo;
 
     /// <summary>
     /// Sürüm kuralını uygular (yukarıdaki liste) ve kaydeder. current izlenen (tracked) yürürlükteki sürüm olmalıdır.
@@ -202,5 +246,8 @@ public static class OptikTemplateStore
         to.BookletInFirstChar = from.BookletInFirstChar;
         to.BlankChars = from.BlankChars;
         to.DoubleMarkChar = from.DoubleMarkChar;
+        to.BookletStart = from.BookletStart;
+        to.NoExamTypeField = from.NoExamTypeField;
+        to.KeyLineStudentNo = from.KeyLineStudentNo;
     }
 }

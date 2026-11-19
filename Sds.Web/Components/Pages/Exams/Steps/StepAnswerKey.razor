@@ -373,9 +373,10 @@ else
             }
             else if (i < keyLines.Count)
             {
-                // İlk iki anahtar satırı A ve B anahtarı olarak önerilir
+                // Anahtar satırları kitapçık harfine göre önerilir (Görev 34: satırda harf varsa "Kitapçık A" satırı A'ya); harf yoksa sırayla
                 edit.Mode = "optik";
-                ApplyOptikLine(edit, keyLines[i].LineNumber);
+                var byLetter = keyLines.FirstOrDefault(l => l.Booklet == letter);
+                ApplyOptikLine(edit, (byLetter ?? keyLines[i]).LineNumber);
             }
             _booklets[letter] = edit;
         }

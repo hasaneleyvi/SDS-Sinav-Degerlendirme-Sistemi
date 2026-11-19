@@ -31,6 +31,8 @@ public static class SeedData
         // Görev 25: optik şablonları yoksa "Standart Form" (varsayılan; varsa eski tek ayar kaydı) + "Alternatif Form";
         // optik yüklenmiş eski sınavlar Standart Form'un güncel sürümüne bağlanır. Şablon varsa dokunulmaz.
         await OptikTemplateStore.EnsureSeedAsync(db);
+        // Görev 34: hocanın gerçek optik formu "Fakülte Formu (2026)" (yoksa eklenir ve varsayılan yapılır; Standart/Alternatif kalır)
+        await OptikTemplateStore.EnsureFacultyFormAsync(db);
 
         // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın); sadece eski kayıtların Ad/Soyad alanlarını doldur
         if (await db.Users.AnyAsync())

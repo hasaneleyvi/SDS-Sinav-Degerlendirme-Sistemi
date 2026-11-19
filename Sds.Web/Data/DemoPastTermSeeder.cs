@@ -64,12 +64,14 @@ public static class DemoPastTermSeeder
         Ensure(created.Status == CreateExamStatus.Created, $"Sınav oluşturulamadı: {created.Status}");
         var examId = created.Exam!.Id;
 
-        // Adım 1: dosyalar
+        // Adım 1: dosyalar. Örnek dosyalar Standart Form düzeninde: varsayılan şablon (Görev 34: Fakülte Formu) değil, Standart Form açıkça seçilir
+        var standardId = await db.OptikTemplates.AsNoTracking()
+            .Where(t => t.Name == OptikTemplateStore.StandardName).Select(t => (int?)t.Id).FirstOrDefaultAsync();
         await using (var optik = File.OpenRead(Path.Combine(sampleDir, optikFile)))
         await using (var list = File.OpenRead(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
         {
             var upload = await files.UploadAsync(examId, new ExamUploadFile(optikFile, optik),
-                [new ExamUploadFile("sinif-listesi-ornek.xlsx", list)], instructorId, role);
+                [new ExamUploadFile("sinif-listesi-ornek.xlsx", list)], instructorId, role, standardId);
             Ensure(upload.Status == ExamFileStatus.Ok, string.Join("; ", upload.Errors));
         }
         await exams.SaveCurrentStepAsync(examId, 2, instructorId, role);

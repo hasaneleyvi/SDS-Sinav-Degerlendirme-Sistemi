@@ -29,6 +29,26 @@ public class OptikFormSetting
     /// <summary>true ise cevap alanının ilk karakteri kitapçık harfidir.</summary>
     public bool BookletInFirstChar { get; set; } = true;
 
+    /// <summary>
+    /// Görev 34: kitapçık harfi cevaplardan AYRI bir sütundaysa o sütun (0 tabanlı), örn. Fakülte Formu'nda 20 (21. konum).
+    /// Doluysa <see cref="BookletInFirstChar"/> false olur. Boşsa eski davranış (kitapçık yok veya cevap alanının ilk karakteri).
+    /// </summary>
+    public int? BookletStart { get; set; }
+
+    /// <summary>Görev 34: true ise dosyada sabit 'F' alanı yoktur (ExamTypeStart okunmaz, kontrol edilmez). Eski şablonlarda false.</summary>
+    public bool NoExamTypeField { get; set; }
+
+    /// <summary>
+    /// Görev 34: cevap anahtarı satırının öğrenci numarası (varsayılan "000000000"). Numarası boş olan satır da her zaman anahtar satırıdır.
+    /// Boş metin = sadece numarası boş satırlar anahtardır.
+    /// </summary>
+    public string KeyLineStudentNo { get; set; } = DefaultKeyLineStudentNo;
+
+    public const string DefaultKeyLineStudentNo = "000000000";
+
+    /// <summary>Kitapçık harfi okunuyor mu (ayrı sütunda veya cevapların ilk karakterinde)?</summary>
+    public bool HasBooklet => BookletStart is not null || BookletInFirstChar;
+
     /// <summary>Boş sayılan karakterler (boşluk her zaman boştur), örn. " -". Kural: Services/OptikMarks.</summary>
     public string BlankChars { get; set; } = " -";
     /// <summary>Çift işaret karakteri (tek karakter), örn. "*".</summary>

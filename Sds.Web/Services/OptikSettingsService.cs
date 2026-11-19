@@ -20,7 +20,10 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     public const string SampleFileName = "optik-ornek.txt";
 
     /// <summary>Önizlemede seçilebilen örnek dosyalar (SampleFiles).</summary>
-    public static readonly string[] SampleFileNames = [SampleFileName, "optik-alternatif-ornek.txt", "optik-cift-isaret-ornek.txt"];
+    public static readonly string[] SampleFileNames = [SampleFileName, "optik-alternatif-ornek.txt", "optik-cift-isaret-ornek.txt", FacultySampleFileName];
+
+    /// <summary>Görev 34: hocanın gerçek optik çıktısı (Fakülte Formu).</summary>
+    public const string FacultySampleFileName = "Hoca/ornek_optik_cikti.txt";
 
     private record Field(string Name, int Start, int Length)
     {
@@ -312,7 +315,10 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     /// <summary>İşlem kaydı için okunur özet (başlangıç/uzunluk 0 tabanlı, eski kayıtlarla aynı biçim).</summary>
     private static string Describe(OptikFormSetting s) =>
         $"öğrenci no {s.StudentNoStart}/{s.StudentNoLength}, ad {s.NameStart}/{s.NameLength}, cevaplar {s.AnswersStart}/{s.AnswersLength} (başlangıç/uzunluk), " +
-        $"boş: {OptikMarks.DescribeBlankChars(s.BlankChars)}, çift: '{s.DoubleMarkChar}'";
+        $"boş: {OptikMarks.DescribeBlankChars(s.BlankChars)}, çift: '{s.DoubleMarkChar}'" +
+        (s.BookletStart is int b ? $", kitapçık {b} (ayrı sütun)" : string.Empty) +
+        (s.NoExamTypeField ? ", F alanı yok" : string.Empty) +
+        $", anahtar satırı no: {(string.IsNullOrEmpty(s.KeyLineStudentNo) ? "(boş)" : s.KeyLineStudentNo)}";
 
     /// <summary>
     /// Negatif/0 değer, 1000. sütunu aşan alan, çakışan alanlar ve işaret karakterleri (OptikMarks.Validate) için Türkçe hata listesi.
@@ -321,6 +327,10 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     {
         var errors = OptikMarks.Validate(form.BlankChars, form.DoubleMarkChar);
         errors.AddRange(ValidatePositions(form));
+        // Görev 34: anahtar satırı numarası öğrenci no alanına sığmalı (boş = sadece numarası boş satırlar anahtardır)
+        var keyNo = (form.KeyLineStudentNo ?? string.Empty).Trim();
+        if (keyNo.Length > form.StudentNoLength)
+            errors.Add($"Anahtar satırı öğrenci numarası en fazla {form.StudentNoLength} karakter olabilir (öğrenci no uzunluğu).");
         return errors;
     }
 
@@ -334,7 +344,7 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
             if (field.Start < 1)
             {
                 // Kitapçık sütunu hesaplanır (Cevaplar - 1); kullanıcıya düzeltmesi gereken alan söylenir
-                errors.Add(field.Name == "Kitapçık"
+                errors.Add(field.Name == "Kitapçık" && form.SeparateBookletColumn is null
                     ? "Kitapçık: Kitapçık harfi cevaplardan hemen önceki sütunda olduğu için Cevaplar en az 2. sütundan başlamalıdır."
                     : $"{field.Name}: Başlangıç sütunu 1 veya daha büyük olmalıdır.");
             }
@@ -369,41 +379,57 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         var fields = new List<Field>
         {
             new("Öğrenci No", form.StudentNoStart, form.StudentNoLength),
-            new("Sınav Türü (F)", form.ExamTypeStart, 1),
             new("Ad Soyad", form.NameStart, form.NameLength)
         };
+        // Görev 34: F alanı olmayan şablon (Fakülte Formu)
+        if (form.HasExamTypeField)
+            fields.Insert(1, new Field("Sınav Türü (F)", form.ExamTypeStart, 1));
         if (form.HasBooklet)
             fields.Add(new Field("Kitapçık", form.BookletColumn, 1));
         fields.Add(new Field("Cevaplar", form.AnswersStart, form.QuestionCount));
         return fields;
     }
 
-    /// <summary>1 tabanlı form → 0 tabanlı tablo. Kitapçık varsa cevap alanının ilk karakteridir.</summary>
-    public static OptikFormSetting ToEntity(OptikSettingsForm form) => new()
+    /// <summary>
+    /// 1 tabanlı form → 0 tabanlı tablo. Kitapçık cevaplardan hemen önceki sütundaysa cevap alanının ilk karakteri olarak saklanır
+    /// (eski şablonlarla aynı); ayrı bir sütundaysa BookletStart'a yazılır (Görev 34).
+    /// </summary>
+    public static OptikFormSetting ToEntity(OptikSettingsForm form)
     {
-        StudentNoStart = form.StudentNoStart - 1,
-        StudentNoLength = form.StudentNoLength,
-        ExamTypeStart = form.ExamTypeStart - 1,
-        NameStart = form.NameStart - 1,
-        NameLength = form.NameLength,
-        AnswersStart = (form.HasBooklet ? form.BookletColumn : form.AnswersStart) - 1,
-        AnswersLength = form.QuestionCount + (form.HasBooklet ? 1 : 0),
-        BookletInFirstChar = form.HasBooklet,
-        BlankChars = OptikMarks.NormalizeBlankChars(form.BlankChars),
-        DoubleMarkChar = (form.DoubleMarkChar ?? string.Empty).Trim()
-    };
+        var separate = form.HasBooklet && form.SeparateBookletColumn is int column && column != form.AnswersStart - 1;
+        var firstChar = form.HasBooklet && !separate;
+        return new OptikFormSetting
+        {
+            StudentNoStart = form.StudentNoStart - 1,
+            StudentNoLength = form.StudentNoLength,
+            NoExamTypeField = !form.HasExamTypeField,
+            ExamTypeStart = form.HasExamTypeField ? form.ExamTypeStart - 1 : 0,
+            NameStart = form.NameStart - 1,
+            NameLength = form.NameLength,
+            AnswersStart = (firstChar ? form.BookletColumn : form.AnswersStart) - 1,
+            AnswersLength = form.QuestionCount + (firstChar ? 1 : 0),
+            BookletInFirstChar = firstChar,
+            BookletStart = separate ? form.SeparateBookletColumn!.Value - 1 : null,
+            KeyLineStudentNo = (form.KeyLineStudentNo ?? string.Empty).Trim(),
+            BlankChars = OptikMarks.NormalizeBlankChars(form.BlankChars),
+            DoubleMarkChar = (form.DoubleMarkChar ?? string.Empty).Trim()
+        };
+    }
 
     public static OptikSettingsForm FromEntity(OptikFormSetting setting) => new()
     {
         Name = setting.OptikTemplate?.Name ?? string.Empty,
         StudentNoStart = setting.StudentNoStart + 1,
         StudentNoLength = setting.StudentNoLength,
-        ExamTypeStart = setting.ExamTypeStart + 1,
+        HasExamTypeField = !setting.NoExamTypeField,
+        ExamTypeStart = setting.NoExamTypeField ? 0 : setting.ExamTypeStart + 1,
         NameStart = setting.NameStart + 1,
         NameLength = setting.NameLength,
-        HasBooklet = setting.BookletInFirstChar,
+        HasBooklet = setting.HasBooklet,
+        SeparateBookletColumn = setting.BookletStart is int b ? b + 1 : null,
         AnswersStart = setting.AnswersStart + 1 + (setting.BookletInFirstChar ? 1 : 0),
         QuestionCount = ExamFileService.AnswerLength(setting),
+        KeyLineStudentNo = setting.KeyLineStudentNo ?? string.Empty,
         BlankChars = new string((setting.BlankChars ?? OptikMarks.DefaultBlankChars).Where(c => !char.IsWhiteSpace(c)).ToArray()),
         DoubleMarkChar = string.IsNullOrEmpty(setting.DoubleMarkChar) ? OptikMarks.DefaultDoubleChar : setting.DoubleMarkChar
     };

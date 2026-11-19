@@ -85,4 +85,13 @@ public class Exam
     public string? OptikFileName { get; set; }
     /// <summary>Yüklenen sınıf listesi dosyalarının adları, örn. "liste1.xlsx, liste2.xlsx".</summary>
     public string? ClassListFileNames { get; set; }
+    /// <summary>
+    /// Görev 34: yüklenen (ilk) sınıf listesinin sayfa adı, örn. "Sayfa1". OBİS Excel aynı sayfa adıyla yazılır; boşsa "Notlar".
+    /// </summary>
+    public string? ClassListSheetName { get; set; }
+    /// <summary>
+    /// Görev 34: sınıf listesindeki tanınan başlıklar, dosyadaki sütun sırasıyla ve yazıldığı gibi (";" ile), örn. "OGRENCINO;ADSOYAD;SINAVNOTU".
+    /// OBİS Excel bu sırayla yazılır; boşsa OGRENCINO, ADSOYAD, SINAVNOTU.
+    /// </summary>
+    public string? ClassListHeaders { get; set; }
 }
