@@ -68,7 +68,9 @@ public enum AuditAction
     BackupCreated,
     BackupDownloaded,
     BackupRestored,
-    BackupRestoreFailed
+    BackupRestoreFailed,
+    // Görev 35: çok rollü kullanıcının görünüm (rol) değiştirmesi — yetkiyi değiştirmez
+    RoleViewSwitched
 }
 
 /// <summary>

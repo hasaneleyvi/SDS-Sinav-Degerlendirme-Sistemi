@@ -7,7 +7,7 @@
 <PageTitle>Derslerim - SDS</PageTitle>
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
-    <MudText Typo="Typo.h4" Class="sds-page-title">Derslerim</MudText>
+    <MudText Typo="Typo.h4" Class="sds-page-title">@(_isDepartmentHead ? "Bölüm Dersleri" : "Derslerim")</MudText>
     @* Ders sadece aktif döneme eklenir (sunucuda da kontrol edilir) *@
     @if (CourseService.CanAddCourse(_role) && !SelectedTermClosed)
     {
@@ -18,7 +18,9 @@
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
     @(_isDepartmentHead
         ? "Bölüm başkanı olarak seçilen dönemin tüm derslerini görüyorsunuz. Kendi dersleriniz işaretlidir."
-        : "Seçilen dönemde verdiğiniz dersler.")
+        : _ownOnly
+            ? "Öğretim Elemanı görünümü: seçilen dönemde verdiğiniz ve yardımcı olduğunuz dersler."
+            : "Seçilen dönemde verdiğiniz dersler.")
 </MudText>
 
 @* Dönem seçici: varsayılan aktif dönem; geçmiş dönemler salt okunur *@
@@ -106,6 +108,7 @@ else
 
     private List<CourseSummary>? _courses;
     private bool _isDepartmentHead;
+    private bool _ownOnly;
 
     private int _userId;
     private UserRole _role;
@@ -116,7 +119,9 @@ else
         var user = (await AuthState).User;
         _role = user.GetRole();
         _userId = user.GetUserId();
-        _isDepartmentHead = _role == UserRole.BolumBaskani;
+        // Görev 35: Öğretim Elemanı görünümündeki bölüm başkanı sadece kendi derslerini görür (görünüm; yetki aynı)
+        _ownOnly = RoleViews.OwnCoursesOnly(_role, user.GetActiveRole());
+        _isDepartmentHead = _role == UserRole.BolumBaskani && !_ownOnly;
         _terms = await CourseService.GetTermOptionsAsync();
         _termId = _terms.Any(t => t.Id == RequestedTermId) ? RequestedTermId : _terms.FirstOrDefault(t => t.IsActive)?.Id;
         await LoadCoursesAsync();
@@ -128,7 +133,7 @@ else
     private bool SelectedTermClosed => _terms.FirstOrDefault(t => t.Id == _termId) is { IsActive: false };
 
     private async Task LoadCoursesAsync() =>
-        _courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role);
+        _courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role, _ownOnly);
 
     private async Task OnTermChangedAsync(int? termId)
     {

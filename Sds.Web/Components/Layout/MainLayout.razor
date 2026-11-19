@@ -24,11 +24,47 @@
         <AuthorizeView>
             <Authorized>
                 @* Dar ekranda chip gizlenir, sadece Çıkış kalır *@
+                @{
+                    var role = context.User.GetRole();
+                    var activeView = context.User.GetActiveRole();
+                    var multiRole = RoleViews.HasMultiple(role);
+                }
                 <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Person" IconColor="Color.Secondary"
                          Class="sds-user-chip mr-3 d-none d-md-flex">
                     @context.User.Identity?.Name
-                    <span class="sds-user-role">· @context.User.GetRole().ToDisplayName()</span>
+                    @if (!multiRole)
+                    {
+                        <span class="sds-user-role">· @role.ToDisplayName()</span>
+                    }
                 </MudChip>
+                @* Görev 35: rol değiştirme — sadece birden fazla rolü olan kullanıcıda (Bölüm Başkanı + Öğretim Elemanı).
+                   Seçim sadece menüyü ve ana sayfayı değiştirir; yetki sunucuda aynı kalır. Cookie'yi /rol-degistir yazar (form post). *@
+                @if (multiRole)
+                {
+                    <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Class="mr-3" Dense="true">
+                        <ActivatorContent Context="menuContext">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.SwapHoriz" EndIcon="@Icons.Material.Filled.ArrowDropDown"
+                                       aria-label="Rol değiştir">Rol: @RoleViews.DisplayName(activeView)</MudButton>
+                        </ActivatorContent>
+                        <ChildContent>
+                            @foreach (var view in RoleViews.Available(role))
+                            {
+                                var current = view == activeView;
+                                <form method="post" action="/rol-degistir" style="margin: 0;">
+                                    <AntiforgeryToken />
+                                    <input type="hidden" name="rol" value="@view" />
+                                    <button type="submit" disabled="@current"
+                                            style="display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: @(current ? "default" : "pointer");">
+                                        <MudIcon Icon="@(current ? Icons.Material.Filled.Check : Icons.Material.Filled.SwapHoriz)" Size="Size.Small"
+                                                 Color="@(current ? Color.Primary : Color.Default)" />
+                                        <span style="@(current ? "font-weight: 600;" : "")">@RoleViews.DisplayName(view)</span>
+                                    </button>
+                                </form>
+                            }
+                        </ChildContent>
+                    </MudMenu>
+                }
                 @* Çıkış normal form post ile yapılır; cookie'yi /cikis endpoint'i siler *@
                 <form method="post" action="/cikis">
                     <AntiforgeryToken />
@@ -41,39 +77,59 @@
 
     <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1" Class="sds-drawer">
         <MudNavMenu Class="pt-2">
-            @* Menü sadece kolaylıktır; her sayfa ve servis yetkiyi sunucuda ayrıca kontrol eder *@
-            <AuthorizeView Roles="@RoleNames.Managers">
-                <MudNavLink Href="/yonetim" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
-            </AuthorizeView>
-            @* Bölümler: sadece Dekanlık *@
-            <AuthorizeView Roles="@RoleNames.Admin">
-                <MudNavLink Href="/yonetim/bolumler" Icon="@Icons.Material.Outlined.AccountTree">Bölümler</MudNavLink>
-            </AuthorizeView>
-            @* Dekanlık tüm bölümleri, bölüm başkanı kendi bölümünü yönetir; optik ve notlandırma başkan için sadece görüntüleme *@
-            <AuthorizeView Roles="@RoleNames.Managers">
-                <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Kullanıcılar</MudNavLink>
-                <MudNavLink Href="/yonetim/donemler" Icon="@Icons.Material.Outlined.CalendarMonth">Dönemler</MudNavLink>
-                <MudNavLink Href="/yonetim/bologna" Icon="@Icons.Material.Outlined.CloudDownload">Bologna Aktarımı</MudNavLink>
-                <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
-                <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
-                <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
-                @* Görev 29: bölüm raporu (başkan kendi bölümü, Dekanlık tüm bölümler; yetki sunucuda) *@
-                <MudNavLink Href="/raporlar/bolum" Icon="@Icons.Material.Outlined.Summarize">Bölüm Raporu</MudNavLink>
-            </AuthorizeView>
-            <AuthorizeView Roles="@RoleNames.Admin">
-                <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Domain">Fakülte Raporu</MudNavLink>
-            </AuthorizeView>
-            @* İşlem, hata ve yapay zekâ kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
-            <AuthorizeView Roles="@RoleNames.Admin">
-                <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
-                <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
-                <MudNavLink Href="/yonetim/yapay-zeka-kayitlari" Icon="@Icons.Material.Outlined.SmartToy">Yapay Zekâ Kayıtları</MudNavLink>
-                <MudNavLink Href="/yonetim/surekli-iyilestirme" Icon="@Icons.Material.Outlined.TrendingUp">Sürekli İyileştirme</MudNavLink>
-                <MudNavLink Href="/yonetim/yedekleme" Icon="@Icons.Material.Outlined.Backup">Yedekleme</MudNavLink>
-            </AuthorizeView>
-            <AuthorizeView Roles="@RoleNames.Instructors">
-                <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
-                            Class="@(IsCoursePage ? "sds-nav-active" : null)">Derslerim</MudNavLink>
+            @* Menü sadece kolaylıktır; her sayfa ve servis yetkiyi sunucuda ayrıca kontrol eder.
+               Görev 35: menü seçili GÖRÜNÜME göre (GetActiveRole); yetki asıl rolle (GetRole) aynı kalır. *@
+            <AuthorizeView>
+                @{
+                    var navView = context.User.GetActiveRole();
+                    var isAdmin = navView == UserRole.Admin;
+                    var isManager = navView is UserRole.Admin or UserRole.BolumBaskani;
+                }
+                @if (isManager)
+                {
+                    <MudNavLink Href="/yonetim" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
+                }
+                @* Bölümler: sadece Dekanlık *@
+                @if (isAdmin)
+                {
+                    <MudNavLink Href="/yonetim/bolumler" Icon="@Icons.Material.Outlined.AccountTree">Bölümler</MudNavLink>
+                }
+                @* Dekanlık tüm bölümleri, bölüm başkanı kendi bölümünü yönetir; optik ve notlandırma başkan için sadece görüntüleme *@
+                @if (isManager)
+                {
+                    <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Kullanıcılar</MudNavLink>
+                    <MudNavLink Href="/yonetim/donemler" Icon="@Icons.Material.Outlined.CalendarMonth">Dönemler</MudNavLink>
+                    <MudNavLink Href="/yonetim/bologna" Icon="@Icons.Material.Outlined.CloudDownload">Bologna Aktarımı</MudNavLink>
+                    <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
+                    <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
+                    <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
+                    @* Görev 35: değerlendirmelerin tamamlanmasını izleme (sadece görüntüleme) *@
+                    <MudNavLink Href="/yonetim/degerlendirme-durumu" Icon="@Icons.Material.Outlined.FactCheck">Değerlendirme Durumu</MudNavLink>
+                    @* Görev 29: bölüm raporu (başkan kendi bölümü, Dekanlık tüm bölümler; yetki sunucuda) *@
+                    <MudNavLink Href="/raporlar/bolum" Icon="@Icons.Material.Outlined.Summarize">Bölüm Raporu</MudNavLink>
+                }
+                @if (isAdmin)
+                {
+                    <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Domain">Fakülte Raporu</MudNavLink>
+                    @* İşlem, hata ve yapay zekâ kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
+                    <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
+                    <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
+                    <MudNavLink Href="/yonetim/yapay-zeka-kayitlari" Icon="@Icons.Material.Outlined.SmartToy">Yapay Zekâ Kayıtları</MudNavLink>
+                    <MudNavLink Href="/yonetim/surekli-iyilestirme" Icon="@Icons.Material.Outlined.TrendingUp">Sürekli İyileştirme</MudNavLink>
+                    <MudNavLink Href="/yonetim/yedekleme" Icon="@Icons.Material.Outlined.Backup">Yedekleme</MudNavLink>
+                }
+                @* Bölüm Başkanı görünümünde aynı sayfa bölümün tüm derslerini (eğitmeni olmadıkları salt okunur) gösterir;
+                   Öğretim Elemanı görünümünde sadece kendi dersleri + yardımcı olduğu dersler *@
+                @if (navView == UserRole.BolumBaskani)
+                {
+                    <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
+                                Class="@(IsCoursePage ? "sds-nav-active" : null)">Bölüm Dersleri</MudNavLink>
+                }
+                else if (navView == UserRole.OgretimUyesi)
+                {
+                    <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
+                                Class="@(IsCoursePage ? "sds-nav-active" : null)">Derslerim</MudNavLink>
+                }
             </AuthorizeView>
         </MudNavMenu>
     </MudDrawer>

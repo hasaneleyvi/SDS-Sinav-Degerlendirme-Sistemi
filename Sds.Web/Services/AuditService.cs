@@ -90,6 +90,7 @@ public static class AuditLabels
         AuditAction.BackupDownloaded => "Yedek indirme",
         AuditAction.BackupRestored => "Yedekten geri yükleme",
         AuditAction.BackupRestoreFailed => "Geri yükleme reddi",
+        AuditAction.RoleViewSwitched => "Rol değiştirme",
         _ => action.ToString()
     };
 

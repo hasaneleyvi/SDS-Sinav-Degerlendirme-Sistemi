@@ -66,6 +66,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<RoleSwitchService>();
 builder.Services.AddScoped<EvaluationStatusService>();
 builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IExamService, ExamService>();
@@ -221,6 +222,21 @@ app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery, IAud
     await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     return Results.LocalRedirect("/giris");
 });
+
+// Rol değiştirme (Görev 35): üst çubuktaki "Rol: … ▾" menüsü normal form post ile bu endpoint'i çağırır (Çıkış ile aynı yöntem).
+// Sadece cookie'deki görünüm değişir (tekrar giriş yok); yetki rolü aynı kalır. Geçersiz rol → 400. Sonra görünümün ana sayfası.
+app.MapPost("/rol-degistir", async (HttpContext context, IAntiforgery antiforgery, RoleSwitchService roleSwitch) =>
+{
+    if (!await antiforgery.IsRequestValidAsync(context))
+        return Results.BadRequest();
+    var form = await context.Request.ReadFormAsync();
+    var principal = await roleSwitch.SwitchAsync(context.User, form["rol"]);
+    if (principal is null)
+        return Results.BadRequest();
+    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
+        new AuthenticationProperties { IsPersistent = false });
+    return Results.LocalRedirect(principal.GetStartUrl());
+}).RequireAuthorization();
 
 // OBİS Excel indirme: interaktif bileşen dosya indiremediği için (JavaScript yerine) normal GET isteği.
 // Giriş zorunlu; derse yetki kontrolünü servis yapar (sayfalarla aynı kontrol).

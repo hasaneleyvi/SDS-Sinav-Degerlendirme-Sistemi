@@ -203,8 +203,10 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     /// <summary>
     /// Seçilen dönemin dersleri (termId null = aktif dönem): öğretim üyesi sadece kendi derslerini,
     /// bölüm başkanı kendi bölümünün derslerini (ve kendi derslerini) görür. Admin (dekan) ders sayfalarını kullanmaz.
+    /// ownOnly (Görev 35, Öğretim Elemanı görünümündeki bölüm başkanı): sadece sorumlu veya yardımcı olduğu dersler.
+    /// Bu bir GÖRÜNÜM süzmesidir; ders sayfalarının yetkisi değişmez (GetCourseForUserAsync).
     /// </summary>
-    public async Task<List<CourseSummary>> GetTermCoursesAsync(int? termId, int userId, UserRole role)
+    public async Task<List<CourseSummary>> GetTermCoursesAsync(int? termId, int userId, UserRole role, bool ownOnly = false)
     {
         if (role == UserRole.Admin)
             return [];
@@ -213,7 +215,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         query = termId is null
             ? query.Where(c => c.AcademicTerm.IsActive)
             : query.Where(c => c.AcademicTermId == termId);
-        var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
+        var headDepartment = ownOnly ? null : await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
         query = headDepartment is null
             ? query.Where(c => c.CourseInstructors.Any(ci => ci.UserId == userId))
             : query.Where(c => c.DepartmentId == headDepartment || c.CourseInstructors.Any(ci => ci.UserId == userId));

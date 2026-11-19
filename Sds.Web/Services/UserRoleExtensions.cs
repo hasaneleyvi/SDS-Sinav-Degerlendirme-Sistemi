@@ -12,7 +12,10 @@ public static class UserRoleExtensions
         _ => role.ToString()
     };
 
-    // Girişten sonra açılacak ana sayfa
-    public static string GetHomeUrl(this UserRole role) =>
-        role == UserRole.Admin ? "/yonetim" : "/derslerim";
+    /// <summary>
+    /// Girişten / rol değiştirmeden sonra açılacak ana sayfa (görünüme göre). Görev 35: Bölüm Başkanı görünümü
+    /// bölüm yönetimi sayfalarıyla (/yonetim) açılır; Öğretim Elemanı görünümü Derslerim ile.
+    /// </summary>
+    public static string GetHomeUrl(this UserRole view) =>
+        view is UserRole.Admin or UserRole.BolumBaskani ? "/yonetim" : "/derslerim";
 }
