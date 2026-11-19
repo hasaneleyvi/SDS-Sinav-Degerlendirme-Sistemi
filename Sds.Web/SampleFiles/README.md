@@ -3,9 +3,9 @@
 Bu klasördeki dosyalar `tools/GenerateSamples.cs` ile üretilir (`dotnet run tools/GenerateSamples.cs`).
 Gerçek kişisel veri yoktur. Öğrenci adları `SeedData` içindeki 40 sahte öğrenciyle aynıdır.
 
-> **VARSAYIM:** Optik dosyanın düzeni gerçek bir dosyayla DOĞRULANMAMIŞTIR.
-> Gerçek dosya gelince Dekanlık **Optik Şablonlar** sayfasından yeni şablon tanımlar (veya mevcut şablonu düzenler; kullanılmış
-> şablon yeni sürüme geçer); kod değişmeyecek.
+> **Not (Görev 34):** Aşağıdaki `optik-*.txt` dosyaları uydurma **Standart Form** düzenindedir. Hocanın gerçek optik çıktısı
+> `Hoca/` klasöründedir ve **"Fakülte Formu (2026)"** şablonuyla (varsayılan) okunur — bkz. en alttaki "Görev 34" bölümü.
+> Eski örnek dosyaları denerken sihirbaz Adım 1'de **Optik şablon** = **Standart Form** seçin.
 
 ## optik-ornek.txt
 - Kodlama: Windows-1254, satır sonu: CRLF. Satır uzunluğu 66 karakter.
@@ -284,3 +284,35 @@ Yetki: `myildirim@` (BM başkanı) görür, bağ düzenleyemez; `ekaratas@` ve `
 | **İşlem geri alma** | Not değişikliği: ders sayfası → sınav kartı ⋮ → **Not Değişiklik Geçmişi** → **Geri Al** (Görev 22-B, gerekçe zorunlu). |
 
 Tarayıcı testi: Yedek Al → bir sınavda bonus ver (Sınavı Düzenle) → Yedekleme → az önceki yedekte **Geri Yükle** + şifre `Sds12345*` (Development) → "Giriş Sayfasına Git" → tekrar giriş → bonus yok, ortalama eski değerinde. Yanlış şifre → "Şifre hatalı." Development'ta `DemoVerisiniSifirla = true` olduğu için uygulama YENİDEN BAŞLATILIRSA veri zaten sıfırlanır; geri yüklemeyi yeniden başlatmadan deneyin.
+
+## Görev 34: Hocanın gerçek dosyaları (`Hoca/`) — "Fakülte Formu (2026)"
+Hoca gerçek örnek gönderdi (**gerçek kişisel veri değil**, hocanın hazırladığı örnek): `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx`.
+
+**Optik dosyası:** UTF-8 (BOM yok), CRLF, 17 satır. Son satırda satır sonu ve sondaki boşluklar yok (67 karakter); 2. satır 141, diğerleri 142 karakter. Konumlar **1'den** başlar:
+
+| Alan | Konum | Not |
+|---|---|---|
+| Öğrenci No | 1–9 | Anahtar satırlarında `000000000` |
+| (bilinmeyen alan) | 19 | Öğrencilerde hep `1`, anahtar satırlarında boş → **okunmaz** (BELİRSİZ, hocaya sorulacak) |
+| Kitapçık | 21 | Cevaplardan **ayrı** sütun (A/B) |
+| Ad Soyad | 22–42 | |
+| Cevaplar | 43–67 | 25 soru, A–E |
+
+Sabit `F` alanı **yok**. İlk iki satır cevap anahtarı (A, B). Bilerek konmuş hatalı numaralar: `2133110 2` (8. hane boş; listede 213311042 AHMET MEHMET) ve `223301027` (2. hane farklı; listede 203301027 İSMAİL HAYTA).
+
+**Sınıf listesi:** tek sayfa `Sayfa1`, sütunlar `OGRENCINO` (sayı) · `ADSOYAD` · `SINAVNOTU` (boş), 17 öğrenci. Hocanın istediği çıktı = aynı dosya, `SINAVNOTU` dolu.
+
+**Şablon:** "Fakülte Formu (2026)" açılışta eklenir ve **varsayılan** yapılır (Standart Form ve Alternatif Form kalır). Optik Şablonlar'da: F alanı yok, Kitapçık 21 (ayrı sütunda), Ad 22–42, Cevaplar 43–67, **Anahtar satırı öğrenci numarası** `000000000`.
+
+### Beklenen değerler (soru başı 4 puan: Maksimum Puan 100, 25 soru, Puanları Dinamik Dağıt)
+- Adım 1: **15 öğrenci satırı + 2 cevap anahtarı satırı**, sınıf listesinde 17 öğrenci. Uyarı: "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2") …" (satır reddedilmez).
+- Adım 2: "Optik satırı" listesinin en üstünde **Cevap anahtarı – Kitapçık A (satır 1)** ve **Cevap anahtarı – Kitapçık B (satır 2)**; A ve B otomatik seçili gelir.
+- Adım 3: 13 birebir eşleşme + **Öneriler (2)**, Gerekçe sütunu:
+  - `2133110 2` AHMET MEHMET → 213311042 · **8. hane okunamadı · ad soyad aynı**
+  - `223301027` İSMAİL HAYTA → 203301027 · **2. hane farklı · ad soyad aynı**
+  - Onaylanmadan birleşmez ("İleri" kapalı). **Önerileri Kabul Et** sonrası: **15 giren / 17 kişi**; girmeyen **ALİ VELİ 223301016**, **AYŞE FATMA 233311045**. Anahtar satırları öğrenci sayılmaz.
+- Adım 4 kartları: **Toplam / Giren 17 / 15** · **Ortalama 30,13** · **Medyan 24** · **Std. Sapma 24,47** (n−1) · **En Yüksek 84** (BERKAY TEMA, 21 doğru) · **En Düşük 0** (ZEYNEP CANERİ). 50 ve üstü: **2/15** (testte doğrulanır).
+  Örnekler: MEHMET AK (A) **24**, DENİZ CANDENİZCİ (B) **80**, AHMET MEHMET (B) **36**, İSMAİL HAYTA (A) **24**.
+- **Excel'e Aktar** (OBİS): sayfa adı **Sayfa1**, sütunlar `OGRENCINO | ADSOYAD | SINAVNOTU`, öğrenci sırası yüklenen listeyle aynı (193301061 … 233311060), `OGRENCINO` **sayı** hücresi, `SINAVNOTU` dolu. Girmeyen (ALİ VELİ, AYŞE FATMA): `SINAVNOTU` **boş** (mevcut davranış; boş mu, 0 mı, "G" mi — BELİRSİZ, hocaya sorulacak).
+
+Testler: `Sds.Tests/FacultyFormTests.cs` (yukarıdaki tüm sayılar).
