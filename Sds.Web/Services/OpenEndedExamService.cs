@@ -194,6 +194,7 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var tracked = await db.Exams.FirstAsync(e => e.Id == examId);
         tracked.CurrentStep = Math.Min(tracked.CurrentStep, 3);
         tracked.ClassListFileNames = ExamFileService.JoinFileNames(classLists);
+        ExamFileService.SetClassListLayout(tracked, list);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 

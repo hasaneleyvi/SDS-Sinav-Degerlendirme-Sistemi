@@ -3,7 +3,8 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 /// <summary>Saf eşleştirme girdisi: bir optik satırı (satır sırasıyla verilir).</summary>
-public record MatchInputRow(int OptikRecordId, string StudentNo, bool IsIgnored = false);
+/// <summary>Name: optikteki ad soyad (Görev 34: tek hane farkı / okunamayan hane önerisinde karşılaştırılır).</summary>
+public record MatchInputRow(int OptikRecordId, string StudentNo, bool IsIgnored = false, string Name = "");
 
 /// <summary>Saf eşleştirme çıktısı: bir optik satırı → liste numarası.</summary>
 public record AutoMatch(int OptikRecordId, string StudentNumber, MatchMethod Method);
@@ -23,7 +24,9 @@ public enum MatchRowStatus
 
 public record MatchRow(
     int OptikRecordId, int LineNumber, string OptikNo, string OptikName,
-    string? ListNo, string? ListName, MatchRowStatus Status, bool IsDuplicate, MatchMethod? Method = null);
+    string? ListNo, string? ListName, MatchRowStatus Status, bool IsDuplicate, MatchMethod? Method = null,
+    string? Reason = null);
+// Reason: önerinin gerekçesi, örn. "8. hane okunamadı · ad soyad aynı" (Görev 34; sadece öneri satırında dolu)
 
 public record AbsentStudent(string StudentNumber, string FullName);
 

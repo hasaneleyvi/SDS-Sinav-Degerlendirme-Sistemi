@@ -142,6 +142,7 @@ public class ExamFileService(
         exam.OptikFileName = optik.FileName;
         exam.OptikFormSettingId = setting.Id;
         exam.ClassListFileNames = JoinFileNames(classLists);
+        SetClassListLayout(exam, listResult);
         if (exam.CurrentStep > 1) exam.CurrentStep = 1;
 
         await db.SaveChangesAsync();
@@ -176,6 +177,14 @@ public class ExamFileService(
             OptikTemplateLabel = exam.OptikFormSetting is { } s ? OptikTemplateStore.Label(s.OptikTemplate?.Name, s.Version) : null,
             OptikTemplateId = exam.OptikFormSetting?.OptikTemplateId
         };
+    }
+
+    /// <summary>Görev 34: OBİS Excel için yüklenen listenin sayfa adı ve başlık sırası (ilk dosya).</summary>
+    internal static void SetClassListLayout(Exam exam, ClassListResult list)
+    {
+        exam.ClassListSheetName = string.IsNullOrWhiteSpace(list.SheetName) ? null : list.SheetName.Length <= 31 ? list.SheetName : list.SheetName[..31];
+        var headers = string.Join(";", list.Headers);
+        exam.ClassListHeaders = headers.Length is > 0 and <= 500 ? headers : null;
     }
 
     /// <summary>Dosya adlarını virgülle birleştirir (sütun sınırı 2000 karakter).</summary>

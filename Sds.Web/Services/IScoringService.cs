@@ -93,6 +93,10 @@ public class ExamScoresResult
     public ProjectWeights? Project { get; init; }
     /// <summary>Sınıf listesindeki tüm öğrenciler; puanı olmayan "girmedi" sayılır.</summary>
     public List<ScoreRow> Rows { get; init; } = [];
+    /// <summary>Görev 34: yüklenen sınıf listesinin sayfa adı (OBİS Excel aynı adla); eski sınavlarda null.</summary>
+    public string? ClassListSheetName { get; init; }
+    /// <summary>Görev 34: sınıf listesi başlıkları sütun sırasıyla (";" ile); eski sınavlarda null.</summary>
+    public string? ClassListHeaders { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 

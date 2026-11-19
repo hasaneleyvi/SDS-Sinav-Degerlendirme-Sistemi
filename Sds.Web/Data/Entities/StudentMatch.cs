@@ -4,7 +4,7 @@ public enum MatchMethod
 {
     /// <summary>Optik numarası listedeki numarayla birebir aynı.</summary>
     Exact,
-    /// <summary>İlk veya son hanesi farklı; sistem önerdi.</summary>
+    /// <summary>Sistem önerdi (ilk/son hane farklı; Görev 34: ad soyad aynıysa okunamayan hane veya tek hane farkı). Onaylanmadan birleşmez.</summary>
     Suggested,
     /// <summary>Kullanıcı Adım 3'te elle eşleştirdi.</summary>
     Manual

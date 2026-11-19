@@ -81,6 +81,7 @@ else
                     <MudTh>Optik Ad</MudTh>
                     <MudTh>Listedeki No</MudTh>
                     <MudTh>Listedeki Ad</MudTh>
+                    <MudTh>Gerekçe</MudTh>
                     <MudTh>İşlem</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -88,6 +89,7 @@ else
                     <MudTd>@context.OptikName</MudTd>
                     <MudTd>@context.ListNo</MudTd>
                     <MudTd>@context.ListName</MudTd>
+                    <MudTd>@context.Reason</MudTd>
                     <MudTd>
                         <MudButton Size="Size.Small" Color="Color.Success" Disabled="_busy"
                                    OnClick="() => AcceptAsync(context.OptikRecordId)">Kabul Et</MudButton>
@@ -485,7 +487,7 @@ else
     private static string StatusDescription(MatchDisplayStatus status) => status switch
     {
         MatchDisplayStatus.Auto => "Yeşil: Optik numarası listedeki numarayla aynı.",
-        MatchDisplayStatus.Suggested => "Sarı/turuncu: Numaranın sadece ilk veya son hanesi farklı; sistem öneriyor.",
+        MatchDisplayStatus.Suggested => "Sarı/turuncu: Numaranın ilk veya son hanesi farklı ya da (ad soyad aynıysa) bir hanesi okunamadı / tek hanesi farklı; sistem öneriyor, onaylamadan eşleşmez.",
         MatchDisplayStatus.Manual => "Mavi: Öğretim üyesi elle eşleştirdi.",
         MatchDisplayStatus.Ignored => "Kırmızı: Göz ardı edildi; puanlanmaz.",
         MatchDisplayStatus.Absent => "Gri: Listede var ama optikte yok (sınava girmedi); puanı boş kalır, istatistiğe girmez.",

@@ -115,6 +115,17 @@ public class ClassListReader : IClassListReader
             return;
         }
 
+        // Görev 34: OBİS çıktısı yüklenen listeyle aynı yapıda olsun (ilk dosyanın sayfa adı ve başlık sırası)
+        if (result.SheetName is null)
+        {
+            result.SheetName = sheet!.Name;
+            string[] known = [NumberHeader, NameHeader, ScoreHeader];
+            result.Headers.AddRange(sheet.Row(headerRow).CellsUsed()
+                .Where(c => known.Contains(Normalize(c.GetString())))
+                .OrderBy(c => c.Address.ColumnNumber)
+                .Select(c => c.GetString().Trim()));
+        }
+
         for (var r = headerRow + 1; r <= lastRow; r++)
         {
             var (number, name) = ReadNumberAndName(sheet!, r, columns[0], columns[1]);

@@ -5,6 +5,10 @@ public record ClassListStudent(string StudentNumber, string FullName);
 public class ClassListResult
 {
     public List<ClassListStudent> Students { get; } = [];
+    /// <summary>Görev 34: ilk dosyanın sayfa adı (örn. "Sayfa1"); OBİS Excel aynı adla yazılır.</summary>
+    public string? SheetName { get; set; }
+    /// <summary>Görev 34: ilk dosyada tanınan başlıklar (OGRENCINO, ADSOYAD, SINAVNOTU) dosyadaki sütun sırasıyla, yazıldığı gibi.</summary>
+    public List<string> Headers { get; } = [];
     public List<string> Warnings { get; } = [];
     public List<string> Errors { get; } = [];
 }

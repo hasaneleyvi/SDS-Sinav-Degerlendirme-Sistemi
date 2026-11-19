@@ -12,10 +12,15 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
 
     /// <summary>
     /// Optik satırlarını sınıf listesiyle eşleştirir (veritabanı yok).
-    /// 1) Birebir aynı numara → Exact. 2) Aynı uzunlukta, sadece ilk VEYA sadece son hanesi farklı
-    /// tek bir boş öğrenci varsa → Suggested. Aynı numara ikinci kez geçerse eşleştirilmez.
+    /// 1) Birebir aynı numara → Exact.
+    /// 2) Kalan satırlar için tek bir boş öğrenci aday ise → Suggested (öğretim elemanı onaylamadan ASLA birleşmez). Aday kuralları
+    ///    (<see cref="IsSuggestion"/>): (a) aynı uzunlukta, sadece ilk VEYA sadece son hanesi farklı (eski kural, ad bakılmaz);
+    ///    Görev 34: Türkçe karakterleri normalize edilmiş ad soyad AYNIYSA ayrıca (b) okunamayan haneler (boşluk / rakam olmayan
+    ///    karakter) joker sayılır, diğer haneler aynı; (c) herhangi bir konumda tek hane farklı.
+    /// Aynı numara ikinci kez geçerse eşleştirilmez. listNames verilmezse sadece (a) uygulanır.
     /// </summary>
-    public static AutoMatchResult AutoMatch(IReadOnlyList<MatchInputRow> rows, IReadOnlyCollection<string> listNumbers)
+    public static AutoMatchResult AutoMatch(IReadOnlyList<MatchInputRow> rows, IReadOnlyCollection<string> listNumbers,
+        IReadOnlyDictionary<string, string>? listNames = null)
     {
         var duplicates = FindDuplicateIds(rows);
         var free = new HashSet<string>(listNumbers);
@@ -35,13 +40,67 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
         foreach (var row in pending)
         {
             var number = row.StudentNo.Trim();
-            var candidates = free.Where(s => IsOneEndDigitOff(number, s)).Take(2).ToList();
+            var candidates = free
+                .Where(s => IsSuggestion(number, row.Name, s, listNames?.GetValueOrDefault(s)))
+                .Take(2).ToList();
             if (candidates.Count != 1) continue;
             free.Remove(candidates[0]);
             matches.Add(new AutoMatch(row.OptikRecordId, candidates[0], MatchMethod.Suggested));
         }
 
         return new AutoMatchResult(matches, duplicates);
+    }
+
+    /// <summary>Öneri kuralı — TEK yer (yukarıdaki (a), (b), (c)).</summary>
+    public static bool IsSuggestion(string optikNo, string? optikName, string listNo, string? listName)
+    {
+        if (IsOneEndDigitOff(optikNo, listNo))
+            return true;
+        if (!SameName(optikName, listName) || optikNo.Length != listNo.Length || optikNo == listNo)
+            return false;
+        var unreadable = Enumerable.Range(0, optikNo.Length).Count(i => !char.IsAsciiDigit(optikNo[i]));
+        var different = Enumerable.Range(0, optikNo.Length).Count(i => char.IsAsciiDigit(optikNo[i]) && optikNo[i] != listNo[i]);
+        // (b) okunamayan haneler joker, okunan haneler aynı (en az yarısı okunmuş olmalı) · (c) tek hane farkı, okunamayan hane yok
+        return (unreadable > 0 && different == 0 && unreadable * 2 <= optikNo.Length)
+            || (unreadable == 0 && different == 1);
+    }
+
+    /// <summary>Türkçe karakter, büyük/küçük harf ve fazla boşluk duyarsız ad soyad karşılaştırması (boş ad eşleşmez).</summary>
+    public static bool SameName(string? a, string? b)
+    {
+        var x = NormalizeName(a);
+        return x.Length > 0 && x == NormalizeName(b);
+    }
+
+    private static string NormalizeName(string? name) =>
+        string.Join(' ', TextSearch.Normalize(name).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// Önerinin ekranda gösterilen gerekçesi, örn. "8. hane okunamadı", "2. hane farklı", "Son hane farklı" (+ "ad soyad aynı").
+    /// Kayıtlı veriden her açılışta yeniden hesaplanır (veritabanında saklanmaz).
+    /// </summary>
+    public static string SuggestionReason(string optikNo, string? optikName, string listNo, string? listName)
+    {
+        optikNo = optikNo.Trim();
+        if (optikNo.Length != listNo.Length)
+            return "Numara farklı";
+        var unreadable = Enumerable.Range(0, optikNo.Length).Where(i => !char.IsAsciiDigit(optikNo[i])).Select(i => i + 1).ToList();
+        var different = Enumerable.Range(0, optikNo.Length)
+            .Where(i => char.IsAsciiDigit(optikNo[i]) && optikNo[i] != listNo[i]).Select(i => i + 1).ToList();
+        var parts = new List<string>();
+        if (unreadable.Count > 0)
+            parts.Add($"{Positions(unreadable)} hane okunamadı");
+        if (different.Count > 0)
+            parts.Add($"{Positions(different)} hane farklı");
+        var reason = parts.Count == 0 ? "Numara farklı" : string.Join(", ", parts);
+        return SameName(optikName, listName) ? $"{reason} · ad soyad aynı" : reason;
+    }
+
+    // [2] → "2.", [7, 8] → "7. ve 8.", [1, 2, 3] → "1., 2. ve 3."
+    private static string Positions(List<int> positions)
+    {
+        var labels = positions.Select(p => $"{p}.").ToList();
+        return labels.Count == 1 ? labels[0] : $"{string.Join(", ", labels[..^1])} ve {labels[^1]}";
     }
 
     /// <summary>Daha önceki bir satırla aynı numaraya sahip satırlar (ilk geçen hariç).</summary>
@@ -77,13 +136,14 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
             .Where(c => c.ExamId == examId)
             .OrderBy(c => c.StudentNumber)
             .ToListAsync();
-        var inputs = records.Select(r => new MatchInputRow(r.Id, r.StudentNoRaw, r.IsIgnored)).ToList();
+        var inputs = records.Select(r => new MatchInputRow(r.Id, r.StudentNoRaw, r.IsIgnored, r.Name)).ToList();
 
         var matches = await db.StudentMatches.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync();
         if (matches.Count == 0 && records.Count > 0 && !access.Course!.IsReadOnly)
         {
             // İlk açılış: otomatik eşleştirme sonucu kaydedilir, F5'te aynısı yüklenir (kapalı dönemde hiçbir şey yazılmaz)
-            var auto = AutoMatch(inputs, students.Select(s => s.StudentNumber).ToList());
+            var auto = AutoMatch(inputs, students.Select(s => s.StudentNumber).ToList(),
+                students.GroupBy(s => s.StudentNumber).ToDictionary(g => g.Key, g => g.First().FullName));
             matches = auto.Matches.Select(m => new StudentMatch
             {
                 ExamId = examId,
@@ -111,7 +171,8 @@ public class MatchingService(AppDbContext db, IExamService examService, IScoring
             var listNo = status is MatchRowStatus.Matched or MatchRowStatus.Suggested ? match!.StudentNumber : null;
             return new MatchRow(r.Id, r.LineNumber, r.StudentNoRaw, r.Name,
                 listNo, listNo is null ? null : names.GetValueOrDefault(listNo), status, duplicates.Contains(r.Id),
-                listNo is null ? null : match!.Method);
+                listNo is null ? null : match!.Method,
+                status == MatchRowStatus.Suggested ? SuggestionReason(r.StudentNoRaw, r.Name, listNo!, names.GetValueOrDefault(listNo!)) : null);
         }).ToList();
 
         // Eşleşmesi (veya bekleyen önerisi) olmayan liste öğrencisi sınava girmemiştir

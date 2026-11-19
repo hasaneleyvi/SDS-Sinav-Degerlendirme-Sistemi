@@ -242,6 +242,8 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
             MultipleChoiceMaxScore = mixed ? MixedExam.MultipleChoiceMax(exam) : null,
             OpenFrom = mixed ? exam.QuestionCount + 1 : null,
             Project = GetProjectWeights(exam),
+            ClassListSheetName = exam.ClassListSheetName,
+            ClassListHeaders = exam.ClassListHeaders,
             Rows = await LoadRowsAsync(db, examId)
         };
     }
