@@ -423,6 +423,60 @@ public sealed class RepeatTrendReportTests : IDisposable
         _output.WriteLine($"Ortalama {report.Statistics.Mean} → {byMean.DisplayScore}; medyan {report.Statistics.Median} → {byMedian.DisplayScore}");
     }
 
+    /// <summary>
+    /// Görev 35: Örnek Kâğıtlar PDF'inde her öğrenci yeni sayfada başlar; "Cevaplar (optik form)" başlığı çizimle (üst bilgi
+    /// "Optik form: …") aynı sayfadadır. Öğrenci Performans raporunda da başlık + çizim birlikte.
+    /// </summary>
+    [Fact]
+    public async Task Pdf_sample_papers_start_on_new_page_and_optik_heading_stays_with_drawing()
+    {
+        var (_, spring) = await SeedAsync();
+        var document = await BuildAsync(new ReportRequest(ReportKind.OrnekKagitlar, ExamId: spring, SampleCount: 3));
+        Assert.False(document.Sections[0].StartsOnNewPage);   // seçim kuralı ilk sayfada
+        Assert.All(document.Sections.Skip(1), s => Assert.True(s.StartsOnNewPage));
+
+        var pages = PdfPages(ReportWriter.Write(document, ReportFormat.Pdf));
+        var studentPages = Enumerable.Range(1, 9)
+            .Select(k => pages.FindIndex(p => p.Contains($"Öğrenci {k} — ")))
+            .ToList();
+        Assert.DoesNotContain(-1, studentPages);
+        Assert.Equal(9, studentPages.Distinct().Count());       // her öğrenci ayrı sayfada
+        Assert.DoesNotContain(0, studentPages);                  // ilk sayfa: seçim kuralı
+        foreach (var index in studentPages)
+            Assert.StartsWith($"Öğrenci {studentPages.IndexOf(index) + 1} — ", BodyOf(pages[index], document.Header.Title));  // sayfanın ilk içeriği öğrencinin başlığı
+        AssertOptikHeadingWithDrawing(pages, expected: 9);
+
+        // Öğrenci Performans raporu: tek öğrenci, başlık + çizim aynı sayfada
+        var number = (await Get<IExamReportService>().GetReportAsync(spring, _ownerId, Role)).Students.First().StudentNumber;
+        var single = await BuildAsync(new ReportRequest(ReportKind.OgrenciPerformans, ExamId: spring, StudentNumber: number));
+        Assert.All(single.Sections, s => Assert.False(s.StartsOnNewPage));
+        AssertOptikHeadingWithDrawing(PdfPages(ReportWriter.Write(single, ReportFormat.Pdf)), expected: 1);
+    }
+
+    private static void AssertOptikHeadingWithDrawing(List<string> pages, int expected)
+    {
+        var headings = 0;
+        foreach (var page in pages)
+        {
+            var count = CountOf(page, "Cevaplar (optik form)");
+            headings += count;
+            // Başlık sayısı kadar optik form üst bilgisi aynı sayfada (başlık sayfa sonunda tek başına kalmıyor)
+            Assert.Equal(count, CountOf(page, "Optik form: Kitapçık"));
+        }
+        Assert.Equal(expected, headings);
+    }
+
+    private static int CountOf(string text, string value) => (text.Length - text.Replace(value, "").Length) / value.Length;
+
+    /// <summary>Sayfa metni, sayfa üst bilgisi (rapor adı + "Selçuk Üniversitesi · SDS") çıkarılmış hâli.</summary>
+    private static string BodyOf(string page, string title) => page.Replace("Selçuk Üniversitesi · SDS", "").Replace(title, "").TrimStart();
+
+    private static List<string> PdfPages(byte[] pdf)
+    {
+        using var document = PdfDocument.Open(pdf);
+        return document.GetPages().Select(p => string.Join(" ", p.GetWords().Select(w => w.Text))).ToList();
+    }
+
     [Fact]
     public async Task Student_report_optik_form_values_equal_screen_in_pdf_excel_word()
     {

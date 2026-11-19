@@ -357,3 +357,25 @@ Yeni örnek dosya yok. Veri: 2025-2026 Bahar Bulut Bilişim **Ara Sınav** (`opt
 - Sınav Başarı Analiz Raporu (TF-BM-SBA-01) Soru Analizi tablosunda **Önceki başarı** sütunu (yoksa "-") + düşen sorular paragrafı.
 
 Testler: `Sds.Tests/SamplePaperOptikSheetTests.cs`, `Sds.Tests/RepeatTrendReportTests.cs`.
+
+## Görev 35: Rol değiştirme, Değerlendirme Durumu, küçük düzeltmeler
+Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `myildirim@` (Bölüm Başkanı BM + Büyük Veri Analitiği sorumlusu).
+
+### 1. Rol değiştirme
+- Sadece birden fazla rolü olan kullanıcıda üst çubukta **Rol: Bölüm Başkanı ▾** (ör. `myildirim@`, `akurt@`). `saydogan@`, `hkaplan@` gibi tek rollü hesaplarda menü yok.
+- **Bölüm Başkanı** görünümü: giriş sonrası **Yönetim** sayfası; menüde Yönetim Paneli, Kullanıcılar, Dönemler, Bologna Aktarımı, Şifre Talepleri, Optik Şablonlar, Notlandırma Kuralları, **Değerlendirme Durumu**, Bölüm Raporu, **Bölüm Dersleri** (bölümün tüm dersleri; eğitmeni olunmayanlar salt okunur).
+- **Öğretim Elemanı** görünümü: ana sayfa ve tek menü **Derslerim** — sadece kendi dersleri + yardımcı olduğu dersler (`myildirim@` için 2026-2027 Güz: **3301778 Büyük Veri Analitiği**).
+- Tekrar giriş yok; seçim oturum boyunca (cookie) hatırlanır, çıkışta sıfırlanır. Yetki değişmez: Öğretim Elemanı görünümündeyken `/yonetim/kullanicilar` adresle açılabilir (sunucu asıl rolü kullanır). İşlem Kayıtları'nda **Rol değiştirme**: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)."
+
+### 2. Değerlendirme Durumu (`/yonetim/degerlendirme-durumu`, sadece görüntüleme)
+- Her ders: plandaki bileşenler (ağırlık · **Tamamlandı / Taslak / Girilmedi**), Bütünleme girilmişse ayrıca; **Dönem değerlendirmesi: Hazır / Hazır değil (eksik: …)** — ders sayfasındaki Dönem Değerlendirme kartıyla aynı kural.
+- Mevcut sds.db (19-11-2026, aktif dönemde sınav yok) → BM: **Hazır 0 / 3**, Tamamlandı 0, Taslak 0, **Girilmedi 8** (Veri Bilimi 4 bileşen: Ara Sınav %30, Kısa Sınav 1 %10, Proje %20, Final %40; Bulut Bilişim ve Büyük Veri Analitiği: Ara Sınav %40, Final %60). EEM (`akurt@`): Devre Analizi Final %100 → Girilmedi 1.
+- Bir dersin Ara Sınav girişine başlanınca (Yeni Sınav Girişi, Adım 1) o bileşen **Taslak**, sihirbaz bitince **Tamamlandı** olur.
+- Dekanlık (`hkaplan@`) **Bölüm** seçerek tüm bölümleri görür; bölüm başkanı sadece kendi bölümü (başka bölüm sunucuda reddedilir).
+
+### 3. Küçük düzeltmeler
+- PDF: "Cevaplar (optik form)" başlığı optik çizimle birlikte kalır; **Örnek Kâğıtlar** raporunda her öğrenci yeni sayfada başlar (Word'de de). Öğrenci Performans Raporu'nda başlık + çizim birlikte.
+- Dosya adları bileşenin gerçek adıyla: OBİS `SinavSonuclari_3301767_AraSinav.xlsx` (önceden `…_Vize.xlsx`), `NotSablonu_…_AraSinav.xlsx`, `SoruAnalizi_…_AraSinav.xlsx`; diğerleri `Final`, `Butunleme`, `Proje`, `Odev1`, `Uygulama`, `KisaSinav1`, `AraSinav2`.
+- Soru Bankası → **Aynı soru olarak bağla**: "Bağlanacak banka sorusu" bir arama kutusu; yazmak sadece listeyi süzer, seçim satıra tıklayınca olur ("Seçilen: …"), **Bağla** ancak seçimden sonra açılır.
+
+Testler: `Sds.Tests/RoleSwitchAndDepartmentHeadTests.cs`, `Sds.Tests/RoleSwitchHttpTests.cs`, `Sds.Tests/RepeatTrendReportTests.cs` (PDF sayfa düzeni).
