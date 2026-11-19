@@ -66,6 +66,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<EvaluationStatusService>();
 builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IExamService, ExamService>();
 builder.Services.AddScoped<IOptikParser, OptikParser>();

@@ -72,7 +72,11 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
     /// Raporu açılacak bölüm: başkan için başkanı olduğu bölüm (başka bölüm istenirse Forbidden); Dekanlık için istenen bölüm
     /// (verilmezse ilk bölüm). Diğer roller Forbidden.
     /// </summary>
-    public async Task<(ReportStatus Status, int? DepartmentId)> ResolveDepartmentAsync(int? departmentId, int userId, UserRole role)
+    public Task<(ReportStatus Status, int? DepartmentId)> ResolveDepartmentAsync(int? departmentId, int userId, UserRole role) =>
+        ResolveDepartmentAsync(db, departmentId, userId, role);
+
+    /// <summary>Aynı kural, servis örneği olmadan (Görev 35: Değerlendirme Durumu da bu kuralı kullanır).</summary>
+    public static async Task<(ReportStatus Status, int? DepartmentId)> ResolveDepartmentAsync(AppDbContext db, int? departmentId, int userId, UserRole role)
     {
         if (role == UserRole.BolumBaskani)
         {
@@ -90,7 +94,10 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
     }
 
     /// <summary>Sayfadaki bölüm seçenekleri: Dekanlık tüm bölümler, başkan sadece kendi bölümü.</summary>
-    public async Task<List<DepartmentOption>> GetDepartmentOptionsAsync(int userId, UserRole role)
+    public Task<List<DepartmentOption>> GetDepartmentOptionsAsync(int userId, UserRole role) =>
+        GetDepartmentOptionsAsync(db, userId, role);
+
+    public static async Task<List<DepartmentOption>> GetDepartmentOptionsAsync(AppDbContext db, int userId, UserRole role)
     {
         if (role == UserRole.Admin)
             return await db.Departments.AsNoTracking().OrderBy(d => d.Name).Select(d => new DepartmentOption(d.Id, d.Name, d.Code)).ToListAsync();

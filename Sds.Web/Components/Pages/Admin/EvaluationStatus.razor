@@ -1,0 +1,155 @@
+@page "/yonetim/degerlendirme-durumu"
+@attribute [Authorize(Roles = RoleNames.Managers)]
+@* Görev 35: Değerlendirme Durumu (Yönerge §2: Bölüm Başkanlığı "değerlendirmelerin tamamlanmasını izler"). SADECE GÖRÜNTÜLEME.
+   Yetki ve hesap EvaluationStatusService'te (sunucuda): bölüm başkanı sadece kendi bölümü, Dekanlık tüm bölümler. *@
+@inject EvaluationStatusService StatusService
+
+<PageTitle>Değerlendirme Durumu - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Değerlendirme Durumu</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    Aktif dönemde bölümdeki her ders için değerlendirme planındaki bileşenlerin durumu ve dönem değerlendirmesinin hazır olup olmadığı.
+    Bu ekran sadece görüntüleme içindir.
+</MudText>
+
+@if (_departments.Count > 1)
+{
+    <MudSelect T="int?" Label="Bölüm" Value="_departmentId" ValueChanged="OnDepartmentChangedAsync" Variant="Variant.Outlined"
+               Margin="Margin.Dense" Style="max-width: 20rem;" Class="mb-4">
+        @foreach (var d in _departments)
+        {
+            <MudSelectItem T="int?" Value="@d.Id">@d.Name</MudSelectItem>
+        }
+    </MudSelect>
+}
+
+@if (_report is null)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_report.Status == ReportStatus.Forbidden)
+{
+    <MudAlert Severity="Severity.Error">Değerlendirme durumunu sadece bölüm başkanı (kendi bölümü) ve Dekanlık görebilir.</MudAlert>
+}
+else if (!_report.Ok)
+{
+    <MudAlert Severity="Severity.Warning">Bölüm veya aktif dönem bulunamadı.</MudAlert>
+}
+else
+{
+    var r = _report;
+    <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@r.DepartmentName</b> · @r.TermName (aktif dönem)</MudText>
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
+        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Ders: @r.Courses.Count</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Dönem değerlendirmesi hazır: @r.ReadyCount / @r.Courses.Count</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">Tamamlandı: @r.CompletedCount</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">Taslak: @r.DraftCount</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Text">Girilmedi: @r.NotEnteredCount</MudChip>
+    </MudStack>
+    <MudPaper Outlined="true" Class="mb-4">
+        <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
+            <thead>
+                <tr><th>Ders</th><th>Sorumlu öğretim elemanı</th><th>Bileşenler (ağırlık · durum)</th><th>Dönem değerlendirmesi</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in r.Courses)
+                {
+                    <tr>
+                        <td>
+                            @if (_role == UserRole.BolumBaskani)
+                            {
+                                @* Başkan bölümündeki dersi açabilir (eğitmeni değilse salt okunur, Görev 23-D); Dekanlık ders sayfalarını kullanmaz *@
+                                <MudLink Href="@($"/dersler/{c.CourseId}")">@c.Code @c.Name</MudLink>
+                            }
+                            else
+                            {
+                                @($"{c.Code} {c.Name}")
+                            }
+                        </td>
+                        <td>@(string.IsNullOrEmpty(c.Instructors) ? "—" : c.Instructors)</td>
+                        <td>
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                                @foreach (var component in c.Components)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(component.State)"
+                                             Icon="@IconOf(component.State)">
+                                        @component.Name@(component.WeightPercent is int w ? $" %{w}" : "") · @component.StateText
+                                    </MudChip>
+                                }
+                            </MudStack>
+                        </td>
+                        <td>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="@(c.Ready ? Color.Success : Color.Warning)">
+                                @(c.Ready ? "Hazır" : "Hazır değil")
+                            </MudChip>
+                            @if (!c.Ready)
+                            {
+                                <span class="mud-text-secondary" style="font-size: 0.8rem;">eksik: @string.Join(", ", c.Missing)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (r.Courses.Count == 0)
+                {
+                    <tr><td colspan="4">Aktif dönemde bölümün dersi yok.</td></tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+        Tamamlandı: bileşenin sınavı "Tamamlandı" durumunda · Taslak: sınav girişi başladı ama tamamlanmadı · Girilmedi: sınav yok.
+        Dönem değerlendirmesi, plandaki tüm bileşenler tamamlanınca hazır olur (Final için Bütünleme de sayılır) — ders sayfasındaki
+        Dönem Değerlendirme kartıyla aynı kural.
+    </MudText>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Yönetim", "/yonetim"),
+        new("Değerlendirme Durumu", null, disabled: true)
+    ];
+
+    private int _userId;
+    private UserRole _role;
+    private List<DepartmentOption> _departments = [];
+    private int? _departmentId;
+    private EvaluationStatusReport? _report;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _departments = await StatusService.GetDepartmentOptionsAsync(_userId, _role);
+        _departmentId = _departments.FirstOrDefault()?.Id;
+        await LoadAsync();
+    }
+
+    private async Task OnDepartmentChangedAsync(int? departmentId)
+    {
+        _departmentId = departmentId;
+        await LoadAsync();
+    }
+
+    // Yetki sunucuda: başkan için bölüm parametresi kendi bölümü olmalı (değilse Forbidden)
+    private async Task LoadAsync() => _report = await StatusService.GetAsync(_departmentId, _userId, _role);
+
+    private static Color ColorOf(ComponentState state) => state switch
+    {
+        ComponentState.Tamamlandi => Color.Success,
+        ComponentState.Taslak => Color.Warning,
+        _ => Color.Default
+    };
+
+    private static string IconOf(ComponentState state) => state switch
+    {
+        ComponentState.Tamamlandi => Icons.Material.Filled.CheckCircle,
+        ComponentState.Taslak => Icons.Material.Filled.EditNote,
+        _ => Icons.Material.Outlined.RadioButtonUnchecked
+    };
+}

@@ -157,6 +157,27 @@
                 </MudCardActions>
             </MudCard>
         </MudItem>
+        @* Görev 35: Değerlendirme Durumu (Yönerge §2: başkan "değerlendirmelerin tamamlanmasını izler"; sadece görüntüleme) *@
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Elevation="0" Class="sds-full-height">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@Icons.Material.Outlined.FactCheck" Size="Size.Small" /></MudAvatar>
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Değerlendirme Durumu</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                        Aktif dönemde bölümdeki derslerin bileşenleri (tamamlandı / taslak / girilmedi) ve dönem değerlendirmesinin hazır olup olmadığı.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions Class="px-4 pb-3">
+                    <MudButton Href="/yonetim/degerlendirme-durumu" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
     </AuthorizeView>
     @* İşlem ve hata kayıtları: sadece Dekanlık *@
     <AuthorizeView Roles="@RoleNames.Admin" Context="logContext">
