@@ -7,6 +7,7 @@
 @inject NavigationManager Navigation
 @inject QuestionBankService QuestionBank
 @inject IDialogService DialogService
+@inject SamplePaperService SamplePaperService
 
 <PageTitle>Sınav Analizi - SDS</PageTitle>
 
@@ -58,6 +59,55 @@ else
             @string.Join(" · ", r.MapKeyConflicts.Take(5))@(r.MapKeyConflicts.Count > 5 ? " …" : "").
             Soru ve çıktı sonuçları yanlış olabilir; sihirbaz Adım 5'te eşleştirmeyi kontrol edin.
         </MudAlert>
+    }
+
+    @* Görev 32: tekrarlanan sorularda belirgin başarı düşüşü (soru bankası; eşik Notlandırma Kuralları) *@
+    @if (_trends.Drops.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2" Icon="@Icons.Material.Filled.TrendingDown">
+            <b>@_trends.Drops.Count soru önceki dönemlere göre belirgin düştü</b>
+            (eşik @_trends.ThresholdPoints puan): @string.Join("; ", _trends.Drops.Select(t => $"{t.QuestionLabel} {t.Text}")).
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" Class="no-print ml-1"
+                       EndIcon="@(_showDrops ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                       OnClick="() => _showDrops = !_showDrops">@(_showDrops ? "Listeyi Gizle" : "Listeyi Göster")</MudButton>
+        </MudAlert>
+        @if (_showDrops)
+        {
+            <MudPaper Outlined="true" Class="mb-4 report-block">
+                <MudSimpleTable Dense="true" Elevation="0" Class="sds-fit-table">
+                    <thead>
+                        <tr><th>Soru</th><th>Önceki başarı</th><th>Bu sınav</th><th>Fark</th><th>Önceki kullanımlar</th><th class="no-print"></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in _trends.Drops)
+                        {
+                            var trend = t;
+                            <tr>
+                                <td><b>@t.QuestionLabel</b> ↓</td>
+                                <td>@RepeatTrend.Pct(t.PreviousRate)</td>
+                                <td><MudChip T="string" Size="Size.Small" Color="Color.Error">@RepeatTrend.Pct(t.CurrentRate)</MudChip></td>
+                                <td>−@RepeatTrend.Points(t.Drop) puan</td>
+                                <td>@string.Join(" · ", t.Previous.Select(p => $"{p.TermName} {p.ExamName} {p.QuestionLabel}: {RepeatTrend.Pct(p.Rate!.Value)}"))</td>
+                                <td class="no-print">
+                                    <MudButton Size="Size.Small" Variant="Variant.Text"
+                                               EndIcon="@(_expandedTrends.Contains(t.QuestionNo) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                               OnClick="() => ToggleTrend(trend.QuestionNo)">Nasıl hesaplandı?</MudButton>
+                                </td>
+                            </tr>
+                            @if (_expandedTrends.Contains(t.QuestionNo))
+                            {
+                                <tr>
+                                    <td colspan="6" style="background: var(--mud-palette-background-gray);">
+                                        <div><b>@t.Formula</b></div>
+                                        <div class="mud-text-secondary" style="font-size: 0.8rem;">@RepeatTrends.Method</div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        }
     }
 
     @* 1. Özet kartları *@
@@ -326,6 +376,69 @@ else
         </MudPaper>
     }
 
+    @* Görev 32: örnek kâğıtlar — her gruptan N (hoca seçer); seçim SamplePaperService (rapor ile aynı), kimlikler gizli *@
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap" Class="mb-1">
+        <MudText Typo="Typo.h6">Örnek Kâğıtlar</MudText>
+        <MudSelect T="int" Value="_perGroup" ValueChanged="OnPerGroupChangedAsync" Label="Her gruptan kâğıt sayısı"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width: 13rem;" Class="no-print">
+            @foreach (var option in SamplePapers.PerGroupOptions)
+            {
+                <MudSelectItem T="int" Value="option">@option</MudSelectItem>
+            }
+        </MudSelect>
+    </MudStack>
+    @if (_samples?.Selection is { } selection)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+            @selection.Rule Sınıf @SamplePapers.CenterName(selection.Center)sı: @ExamLabels.Points(selection.CenterValue).
+            "İncele" kâğıdı aşağıdaki Öğrenci Performans İncelemesi'nde optik formuyla açar.
+        </MudText>
+        @if (selection.Note is { } note)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">@note</MudAlert>
+        }
+        <MudGrid Spacing="2" Class="mb-6 report-block">
+            @foreach (var group in new[] { SampleGroup.High, SampleGroup.Middle, SampleGroup.Low })
+            {
+                var picks = selection.Group(group);
+                <MudItem xs="12" md="4">
+                    <MudPaper Outlined="true" Class="pa-3" Style="height: 100%;">
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">
+                            @SamplePapers.GroupHeading(group, picks.Count, selection.Center)
+                            <span class="mud-text-secondary">· @SamplePapers.LevelName(group)</span>
+                        </MudText>
+                        @if (picks.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">Bu grupta kâğıt yok (giren öğrenci az).</MudText>
+                        }
+                        else
+                        {
+                            <MudSimpleTable Dense="true" Elevation="0">
+                                <thead><tr><th>Kâğıt</th><th>No</th><th>Puan</th><th>D/Y/B</th><th class="no-print"></th></tr></thead>
+                                <tbody>
+                                    @foreach (var p in picks)
+                                    {
+                                        var pick = p;
+                                        <tr>
+                                            <td>@p.Title</td>
+                                            <td>@p.MaskedNumber</td>
+                                            <td><b>@ExamLabels.Points(p.Row.DisplayScore ?? 0)</b></td>
+                                            <td>@p.Row.CorrectCount / @p.Row.WrongCount / @p.Row.BlankCount</td>
+                                            <td class="no-print">
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                                           OnClick="() => OpenSampleAsync(pick)">İncele</MudButton>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        }
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+
     @* 7. Öğrenci performansı *@
     <MudText Typo="Typo.h6" Class="mb-2">Öğrenci Performans İncelemesi</MudText>
     <div class="no-print mb-3">
@@ -380,6 +493,13 @@ else
             }
             else if (r.IsMultipleChoice)
             {
+                @* Görev 32: cevaplar optik form üzerinde (rapor PDF'iyle aynı OptikSheet) *@
+                @if (OptikSheets.Build(r, _student) is { } sheet)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">Optik Form</MudText>
+                    <div class="mb-4"><OptikSheetView Sheet="sheet" /></div>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">Soru Soru Cevaplar</MudText>
+                }
                 <MudSimpleTable Dense="true" Elevation="0" Striped="true">
                     <thead>
                         <tr><th>Soru (@score.Booklet)</th><th>A Karşılığı</th><th>Öğrenci Cevabı</th><th>Doğru Cevap</th><th>Durum</th></tr>
@@ -606,23 +726,59 @@ else
         _report = await ExamReports.GetReportAsync(ExamId, _userId, _role);
         _threshold = _report.OutcomeThresholdPercent;
         if (_report.Ok)
+        {
             _bank = await QuestionBank.GetExamBadgesAsync(ExamId, _userId, _role);
+            _trends = await QuestionBank.GetExamTrendsAsync(ExamId, _userId, _role);
+            _samples = await SamplePaperService.GetAsync(ExamId, _perGroup, _userId, _role);
+        }
+    }
+
+    // Görev 32: tekrarlanan sorularda önceki başarı → bu sınav (soru bankası; Soru Bankası sütunu + üstteki uyarı)
+    private ExamRepeatTrends _trends = ExamRepeatTrends.Empty;
+    private bool _showDrops;
+    private readonly HashSet<int> _expandedTrends = [];
+
+    private void ToggleTrend(int questionNo)
+    {
+        if (!_expandedTrends.Remove(questionNo))
+            _expandedTrends.Add(questionNo);
+    }
+
+    // Görev 32: örnek kâğıtlar (her gruptan N; varsayılan 3)
+    private int _perGroup = SamplePapers.DefaultPerGroup;
+    private SamplePaperResult? _samples;
+
+    private async Task OnPerGroupChangedAsync(int perGroup)
+    {
+        _perGroup = perGroup;
+        _samples = await SamplePaperService.GetAsync(ExamId, _perGroup, _userId, _role);
+    }
+
+    // "İncele": kâğıdı öğrenci performans incelemesinde (optik formuyla) açar
+    private async Task OpenSampleAsync(SamplePaperPick pick)
+    {
+        if (_report!.Students.FirstOrDefault(s => s.StudentNumber == pick.Row.StudentNumber) is { } student)
+            await OnStudentChangedAsync(student);
     }
 
     // Görev 30-A: soru no → banka kimliği ve kullanım sayısı ("Bankada: 2 kullanım"; tıklayınca geçmiş)
     private Dictionary<int, BankBadge> _bank = [];
 
+    // Görev 32: önceki kullanımı olan soruda "Önceki %X → Bu sınav %Y" (belirgin düşüşte kırmızı + ↓); yoksa kullanım sayısı
     private RenderFragment BankChip(int questionNo) => builder =>
     {
         if (!_bank.TryGetValue(questionNo, out var badge) || badge.UsageCount < 2)
             return;
+        var trend = _trends.For(questionNo);
+        var drop = trend?.IsSignificantDrop == true;
         builder.OpenComponent<MudChip<string>>(0);
         builder.AddAttribute(1, "Size", Size.Small);
-        builder.AddAttribute(2, "Variant", Variant.Outlined);
-        builder.AddAttribute(3, "Color", Color.Primary);
-        builder.AddAttribute(4, "Icon", Icons.Material.Outlined.Quiz);
+        builder.AddAttribute(2, "Variant", drop ? Variant.Filled : Variant.Outlined);
+        builder.AddAttribute(3, "Color", drop ? Color.Error : Color.Primary);
+        builder.AddAttribute(4, "Icon", drop ? Icons.Material.Filled.TrendingDown : Icons.Material.Outlined.Quiz);
         builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowBankHistoryAsync(badge.Key)));
-        builder.AddAttribute(6, "ChildContent", (RenderFragment)(b => b.AddContent(7, $"Bankada: {badge.UsageCount} kullanım")));
+        var text = trend is null ? $"Bankada: {badge.UsageCount} kullanım" : trend.Text + (drop ? " ↓" : string.Empty);
+        builder.AddAttribute(6, "ChildContent", (RenderFragment)(b => b.AddContent(7, text)));
         builder.CloseComponent();
     };
 
@@ -677,8 +833,8 @@ else
             {
                 new("Sınav Başarı Analiz Raporu (TF-BM-SBA-01)",
                     f => ReportKinds.Url(ReportKind.Sinav, f, examId: ExamId, threshold: TemporaryThreshold)),
-                new("Örnek Kâğıtlar — yüksek / orta / düşük (kimlikler gizli)",
-                    f => ReportKinds.Url(ReportKind.OrnekKagitlar, f, examId: ExamId, threshold: TemporaryThreshold)),
+                new($"Örnek Kâğıtlar — her gruptan {_perGroup} (yüksek / orta / düşük, kimlikler gizli)",
+                    f => ReportKinds.Url(ReportKind.OrnekKagitlar, f, examId: ExamId, threshold: TemporaryThreshold, sampleCount: _perGroup)),
                 new("İyileştirme Raporu (öneriler, değerlendirme, eylemler)",
                     f => ReportKinds.Url(ReportKind.Iyilestirme, f, examId: ExamId))
             };

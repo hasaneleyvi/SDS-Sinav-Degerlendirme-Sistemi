@@ -157,6 +157,32 @@ public record ReportTable(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnly
     public IReadOnlyList<float>? Widths { get; init; }
 }
 
+/// <summary>
+/// Öğrencinin optik formu (Görev 32). PDF'te form gibi çizilir (yuvarlaklar, renkler); Word ve Excel'de aynı bilgi
+/// <see cref="OptikSheets.Table"/> tablosu ve sembollerle yazılır. Üst bilgi (<see cref="OptikSheet.Summary"/>) üç biçimde de metin.
+/// </summary>
+public record ReportOptikSheet(OptikSheet Sheet) : ReportBlock
+{
+    /// <summary>Üst bilgi satırı (üç biçimde aynı metin).</summary>
+    public string SummaryText => "Optik form: " + Sheet.Summary;
+
+    /// <summary>Word / Excel karşılığı: üst bilgi + soru tablosu (semboller) + açıklama.</summary>
+    public IEnumerable<ReportBlock> AsTableBlocks()
+    {
+        var (columns, rows) = OptikSheets.Table(Sheet);
+        yield return new ReportParagraph(SummaryText);
+        yield return new ReportTable(columns, rows.Select(r => (IReadOnlyList<ReportCell>)r.Select(c => new ReportCell(c)).ToList()).ToList())
+        {
+            Widths = [0.8f, 0.8f, .. OptikSheets.Options.Select(_ => 0.4f), 0.6f, 0.8f, 1.2f]
+        };
+        yield return new ReportParagraph(OptikSheets.Legend);
+    }
+
+    /// <summary>Optik bloğu Word/Excel'de tabloya açılır; diğer bloklar aynen.</summary>
+    public static IEnumerable<ReportBlock> Expand(IEnumerable<ReportBlock> blocks) =>
+        blocks.SelectMany(b => b is ReportOptikSheet optik ? optik.AsTableBlocks() : [b]);
+}
+
 /// <summary>Raporun bir bölümü: PDF/Word'de başlık, Excel'de ayrı sayfa (her sayfada aynı üst bilgi).</summary>
 public record ReportSection(string Title, IReadOnlyList<ReportBlock> Blocks);
 
@@ -214,6 +240,7 @@ public class SectionBuilder(string title)
 
     public SectionBuilder Heading(string text) { _blocks.Add(new ReportHeading(text)); return this; }
     public SectionBuilder Paragraph(string text) { _blocks.Add(new ReportParagraph(text)); return this; }
+    public SectionBuilder Block(ReportBlock block) { _blocks.Add(block); return this; }
     public SectionBuilder Pairs(params (string Label, ReportCell Value)[] items) { _blocks.Add(new ReportKeyValues(items)); return this; }
     public SectionBuilder Pairs(IEnumerable<(string Label, ReportCell Value)> items) { _blocks.Add(new ReportKeyValues(items.ToList())); return this; }
 

@@ -12,7 +12,7 @@ public enum ReportKind
     Sinav,
     /// <summary>Tek öğrencinin performansı (kimlik görünür).</summary>
     OgrenciPerformans,
-    /// <summary>Yüksek / orta / düşük başarıyı temsil eden 3 örnek kâğıt (toplu, kimlik gizli).</summary>
+    /// <summary>Yüksek / orta / düşük başarıyı temsil eden örnek kâğıtlar, her gruptan N (Görev 32; toplu, kimlik gizli).</summary>
     OrnekKagitlar,
     /// <summary>Ders öğrenme çıktısı raporu (dönem).</summary>
     OgrenmeCiktilari,
@@ -74,9 +74,9 @@ public static class ReportKinds
         _ => "FAKULTE"
     };
 
-    /// <summary>İndirme adresi: /rapor/{tür}/{biçim}?sinav=…&amp;ders=…</summary>
+    /// <summary>İndirme adresi: /rapor/{tür}/{biçim}?sinav=…&amp;ders=…&amp;adet=… (adet: örnek kâğıtlarda her gruptan kâğıt sayısı)</summary>
     public static string Url(ReportKind kind, ReportFormat format, int? examId = null, int? courseId = null, int? departmentId = null,
-        int? termId = null, string? studentNumber = null, int? threshold = null)
+        int? termId = null, string? studentNumber = null, int? threshold = null, int? sampleCount = null)
     {
         var query = new List<string>();
         if (examId is int e) query.Add($"sinav={e}");
@@ -85,6 +85,7 @@ public static class ReportKinds
         if (termId is int t) query.Add($"donem={t}");
         if (!string.IsNullOrWhiteSpace(studentNumber)) query.Add($"ogrenci={Uri.EscapeDataString(studentNumber)}");
         if (threshold is int th) query.Add($"esik={th}");
+        if (sampleCount is int n) query.Add($"adet={n}");
         return $"/rapor/{Slug(kind)}/{ReportFormats.Slug(format)}" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
     }
 }
@@ -94,7 +95,7 @@ public record ReportMenuItem(string Title, Func<ReportFormat, string> Url);
 
 /// <summary>Rapor isteği (adresteki tür + sorgu parametreleri).</summary>
 public record ReportRequest(ReportKind Kind, int? ExamId = null, int? CourseId = null, int? DepartmentId = null, int? TermId = null,
-    string? StudentNumber = null, int? Threshold = null);
+    string? StudentNumber = null, int? Threshold = null, int? SampleCount = null);
 
 public class ReportResult
 {
@@ -105,41 +106,6 @@ public class ReportResult
     /// <summary>İşlem kaydı hedefi (AuditTargets) ve kimliği.</summary>
     public string? AuditTarget { get; init; }
     public int? AuditTargetId { get; init; }
-}
-
-/// <summary>Örnek kâğıt seçimi (Yönerge §5 öğrenci bazlı: yüksek / orta / düşük başarıyı temsil eden kâğıtlar).</summary>
-public static class SamplePapers
-{
-    public const string Rule =
-        "Seçim kuralı: sınava giren öğrenciler son puana (Adım 4) göre sıralanır. Yüksek = en yüksek puan, Düşük = en düşük puan, " +
-        "Orta = puanı sınıf medyanına en yakın öğrenci (bu ikisi dışında). Eşitlikte öğrenci numarası küçük olan seçilir. " +
-        "Toplu raporda öğrenci kimlikleri gizlenir (Öğrenci 1–3, numara maskeli).";
-
-    public static IReadOnlyList<string> Levels { get; } = ["Yüksek başarı", "Orta başarı", "Düşük başarı"];
-
-    /// <summary>Yüksek, orta, düşük (en fazla 3; giren azsa daha az). Sadece puanı olan girenler.</summary>
-    public static List<(string Level, ScoreRow Row)> Pick(IEnumerable<ScoreRow> rows, decimal median)
-    {
-        var attended = rows.Where(r => r.Attended && r.DisplayScore is not null).ToList();
-        var result = new List<(string, ScoreRow)>();
-        if (attended.Count == 0)
-            return result;
-        var high = attended.OrderByDescending(r => r.DisplayScore).ThenBy(r => r.StudentNumber, StringComparer.Ordinal).First();
-        var low = attended.OrderBy(r => r.DisplayScore).ThenBy(r => r.StudentNumber, StringComparer.Ordinal).First();
-        result.Add((Levels[0], high));
-        var middle = attended.Where(r => r != high && r != low)
-            .OrderBy(r => Math.Abs(r.DisplayScore!.Value - median)).ThenBy(r => r.StudentNumber, StringComparer.Ordinal)
-            .FirstOrDefault();
-        if (middle is not null)
-            result.Add((Levels[1], middle));
-        if (low != high)
-            result.Add((Levels[2], low));
-        return result;
-    }
-
-    /// <summary>"233011001" → "233******" (ilk 3 hane görünür).</summary>
-    public static string Mask(string studentNumber) =>
-        studentNumber.Length <= 3 ? new string('*', studentNumber.Length) : studentNumber[..3] + new string('*', studentNumber.Length - 3);
 }
 
 /// <summary>
@@ -157,9 +123,13 @@ public class ReportService(
     IImprovementService improvements,
     ExamEvaluationService evaluations,
     ContinuousImprovementService continuous,
-    DepartmentReportService departments)
+    DepartmentReportService departments,
+    QuestionBankService? bank = null)
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    // Görev 32: SBA-01 "Önceki başarı" sütunu — analiz sayfasıyla aynı servis (DI'da yoksa aynı bağımlılıklarla kurulur)
+    private QuestionBankService Bank => bank ?? new QuestionBankService(db, courses, examReports, new AuditService(db));
 
     public async Task<ReportResult> BuildAsync(ReportRequest request, int userId, UserRole role)
     {
@@ -242,14 +212,18 @@ public class ReportService(
             Header = await CourseHeaderAsync(report.CourseId, ReportKind.Sinav, ExamText(report)),
             Code = ReportKinds.FileCode(ReportKind.Sinav),
             Subject = report.CourseCode,
-            Sections = ExamSections(report)
+            Sections = ExamSections(report, await Bank.GetExamTrendsAsync(examId, userId, role))
         };
         return new ReportResult { Status = ReportStatus.Ok, Document = document, AuditTarget = AuditTargets.Exam, AuditTargetId = examId };
     }
 
-    /// <summary>Sınav raporunun bölümleri (veritabanı yok; ekrandaki <see cref="ExamReport"/> nesnesinden).</summary>
-    public static List<ReportSection> ExamSections(ExamReport r)
+    /// <summary>
+    /// Sınav raporunun bölümleri (veritabanı yok; ekrandaki <see cref="ExamReport"/> nesnesinden). trends (Görev 32): analiz sayfasının
+    /// "Soru Bankası" sütunuyla aynı önceki başarı; yoksa "Önceki başarı" sütunu "-".
+    /// </summary>
+    public static List<ReportSection> ExamSections(ExamReport r, ExamRepeatTrends? trends = null)
     {
+        trends ??= ExamRepeatTrends.Empty;
         string Q(int no) => ExamLabels.QuestionLabel(no, r.OpenFrom);
         var s = r.Statistics;
 
@@ -311,7 +285,9 @@ public class ReportService(
         var columns = new List<string> { "Soru", "Doğru", "Yanlış", "Boş", "Çift" };
         if (hasInvalid)
             columns.Add("Geçersiz");
-        columns.AddRange(["Başarı", "En çok seçilen yanlış şık", "Güçlük", "Ayırt edicilik (D)", "Yorum"]);
+        columns.AddRange(["Başarı", "Önceki başarı", "En çok seçilen yanlış şık", "Güçlük", "Ayırt edicilik (D)", "Yorum"]);
+        // Görev 32: "Önceki başarı" = soru bankasındaki önceki sınavların ortalaması (yoksa "-")
+        ReportCell Previous(int questionNo) => trends.For(questionNo) is { } t ? ReportCell.Percent(t.PreviousRate) : "-";
         questions.Table(columns, r.Questions.Select(q =>
         {
             var stat = q.IsOpen ? null : r.MergedQuestions.FirstOrDefault(m => m.QuestionNo == q.QuestionNo);
@@ -322,6 +298,7 @@ public class ReportService(
                 // Sayımlar boş, Başarı = "İptal", kalan 4 sütun boş
                 cells.AddRange(Enumerable.Repeat(ReportCell.Empty, countColumns));
                 cells.Add("İptal");
+                cells.Add(Previous(q.QuestionNo));
                 cells.AddRange(Enumerable.Repeat(ReportCell.Empty, 4));
                 return (IReadOnlyList<ReportCell>)cells;
             }
@@ -334,12 +311,24 @@ public class ReportService(
                     cells.Add(ReportCell.Int(stat.InvalidCount));
             }
             cells.Add(ReportCell.Percent(q.Rate));
+            cells.Add(Previous(q.QuestionNo));
             cells.Add(q.MostChosenWrong?.ToString() ?? "—");
             cells.Add(q.Difficulty is int d ? QuestionAnalysisService.DifficultyLabel(d) : "—");
             cells.Add(q.Discrimination is decimal disc ? ReportCell.Two(disc) : ReportCell.Empty);
             cells.Add(q.Discrimination is decimal di ? ItemDiscrimination.Interpretation(di) : "—");
             return cells;
-        }), [0.7f, 0.7f, 0.7f, 0.6f, 0.6f, .. hasInvalid ? new[] { 0.7f } : [], 0.8f, 1f, 1f, 1f, 1.4f]);
+        }), [0.7f, 0.7f, 0.7f, 0.6f, 0.6f, .. hasInvalid ? new[] { 0.7f } : [], 0.8f, 0.8f, 1f, 1f, 1f, 1.4f]);
+        // Görev 32: tekrarlanan sorularda belirgin düşüş (ekrandaki uyarıyla aynı liste)
+        if (trends.ByQuestion.Count > 0)
+        {
+            var drops = trends.Drops;
+            questions.Paragraph($"{RepeatTrends.Method} Eşik: {trends.ThresholdPoints} puan (Notlandırma Kuralları). " +
+                (drops.Count == 0
+                    ? "Önceki dönemlere göre belirgin düşen soru yok."
+                    : $"Önceki dönemlere göre belirgin düşen {drops.Count} soru: " +
+                      string.Join("; ", drops.Select(t => $"{t.QuestionLabel} {RepeatTrend.Pct(t.PreviousRate)} → {RepeatTrend.Pct(t.CurrentRate)} " +
+                                                          $"({RepeatTrend.Points(t.Drop)} puan düşüş)")) + "."));
+        }
 
         if (r.IsMultipleChoice)
         {
@@ -438,24 +427,19 @@ public class ReportService(
     private async Task<ReportResult> SamplePapersAsync(ReportRequest request, int userId, UserRole role)
     {
         var examId = Required(request.ExamId);
-        var report = await examReports.GetReportAsync(examId, userId, role, request.Threshold);
-        if (!report.Ok)
-            return FromExamStatus(report.Status);
-        var scores = await scoring.GetScoresAsync(examId, userId, role);
-        var picks = SamplePapers.Pick(scores.Rows, report.Statistics.Median);
-        var sections = new List<ReportSection>
+        // Görev 32: her gruptan N kâğıt (analiz sayfasındaki seçim; adreste yoksa Görev 29'daki gibi 1) — ekranla aynı servis
+        var result = await new SamplePaperService(examReports, scoring)
+            .GetAsync(examId, SamplePapers.Normalize(request.SampleCount), userId, role, request.Threshold);
+        if (!result.Ok)
+            return FromExamStatus(result.Status);
+        var report = result.Report!;
+        var selection = result.Selection!;
+        var sections = new List<ReportSection> { SampleSummarySection(selection) };
+        foreach (var pick in selection.Picks)
         {
-            new SectionBuilder("Seçim Kuralı").Paragraph(SamplePapers.Rule)
-                .Pairs(("Giren öğrenci", ReportCell.Int(report.Statistics.Count)), ("Sınıf medyanı", ReportCell.Points(report.Statistics.Median)))
-                .Build()
-        };
-        var index = 0;
-        foreach (var (level, row) in picks)
-        {
-            index++;
-            var student = await examReports.GetStudentReportAsync(examId, row.StudentNumber, userId, role, request.Threshold);
+            var student = await examReports.GetStudentReportAsync(examId, pick.Row.StudentNumber, userId, role, request.Threshold);
             if (student.Ok)
-                sections.Add(StudentSection($"Öğrenci {index} — {level}", report, student, SamplePapers.Mask(row.StudentNumber), $"Öğrenci {index}"));
+                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title));
         }
         var document = new ReportDocument
         {
@@ -465,6 +449,29 @@ public class ReportService(
             Sections = sections
         };
         return new ReportResult { Status = ReportStatus.Ok, Document = document, AuditTarget = AuditTargets.Exam, AuditTargetId = examId };
+    }
+
+    /// <summary>
+    /// Örnek kâğıtların ilk bölümü: seçim kuralı, kâğıt sayısı, orta değeri, (varsa) küçültme notu ve gruplar tablosu —
+    /// analiz sayfasındaki "Örnek Kâğıtlar" bölümüyle aynı <see cref="SamplePaperSelection"/>.
+    /// </summary>
+    public static ReportSection SampleSummarySection(SamplePaperSelection selection)
+    {
+        var section = new SectionBuilder("Seçim Kuralı").Paragraph(selection.Rule)
+            .Pairs(
+                ("Her gruptan kâğıt sayısı", ReportCell.Int(selection.PerGroup)),
+                ("Giren öğrenci", ReportCell.Int(selection.Attended)),
+                ($"Sınıf {SamplePapers.CenterName(selection.Center)}sı", ReportCell.Points(selection.CenterValue)));
+        if (selection.Note is { } note)
+            section.Paragraph(note);
+        section.Heading("Seçilen Kâğıtlar").Table(
+            ["Grup", "Öğrenci", "Öğrenci No", "Puan", "D/Y/B"],
+            selection.Picks.Select(p => (IReadOnlyList<ReportCell>)
+            [
+                $"{p.Level} ({SamplePapers.GroupHeading(p.Group, selection.Group(p.Group).Count, selection.Center)})", p.Title, p.MaskedNumber,
+                ReportCell.Points(p.Row.DisplayScore ?? 0), $"{p.Row.CorrectCount} / {p.Row.WrongCount} / {p.Row.BlankCount}"
+            ]), [2f, 1f, 1f, 0.7f, 0.9f]);
+        return section.Build();
     }
 
     /// <summary>
@@ -501,6 +508,11 @@ public class ReportService(
 
         if (s.Warning is not null)
             section.Paragraph(s.Warning);
+        else if (OptikSheets.Build(r, s) is { } sheet)
+        {
+            // Görev 32: cevaplar optik form gibi (PDF'te çizim; Word/Excel'de aynı bilgi sembollü tablo)
+            section.Heading("Cevaplar (optik form)").Block(new ReportOptikSheet(sheet));
+        }
         else if (r.IsMultipleChoice)
         {
             section.Heading("Cevaplar").Table(

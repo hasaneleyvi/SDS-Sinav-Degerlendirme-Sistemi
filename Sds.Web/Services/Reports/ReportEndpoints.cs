@@ -3,7 +3,7 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services.Reports;
 
 /// <summary>
-/// Rapor indirme adresi (Görev 29): GET /rapor/{tür}/{biçim}?sinav=…&amp;ders=…&amp;bolum=…&amp;donem=…&amp;ogrenci=…&amp;esik=…
+/// Rapor indirme adresi (Görev 29): GET /rapor/{tür}/{biçim}?sinav=…&amp;ders=…&amp;bolum=…&amp;donem=…&amp;ogrenci=…&amp;esik=…&amp;adet=…
 /// Giriş zorunlu; yetki SUNUCUDA, raporu üreten servislerin kendi kontrolleriyle (ekrandaki sayfalarla aynı). Başarılı her indirme
 /// İşlem Kayıtları'na yazılır (rapor türü, biçim, ders/bölüm, dosya adı).
 /// </summary>
@@ -20,7 +20,7 @@ public static class ReportEndpoints
             var query = context.Request.Query;
             static int? Int(string? value) => int.TryParse(value, out var v) ? v : null;
             var request = new ReportRequest(reportKind.Value, Int(query["sinav"]), Int(query["ders"]), Int(query["bolum"]), Int(query["donem"]),
-                query["ogrenci"].ToString() is { Length: > 0 } s ? s : null, Int(query["esik"]));
+                query["ogrenci"].ToString() is { Length: > 0 } s ? s : null, Int(query["esik"]), Int(query["adet"]));
 
             var user = context.User;
             var result = await reports.BuildAsync(request, user.GetUserId(), user.GetRole());

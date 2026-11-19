@@ -1,0 +1,93 @@
+@* Görev 32: öğrencinin optik formu (danışman 18-11). Veri OptikSheets.Build'den (rapor PDF'iyle aynı nesne); burada sadece çizim.
+   Renkler PDF ile aynı: işaretli doğru yeşil dolu, işaretli yanlış kırmızı dolu, işaretlenmeyen doğru cevap yeşil çerçeve,
+   boş soru gri satır, çift (*) mor, geçersiz turuncu, iptal gri. *@
+
+<div class="optik-sheet">
+    <div class="optik-summary">
+        <MudChip T="string" Size="Size.Small" Color="Color.Primary">Kitapçık @Sheet.Booklet</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">Puan @ExamLabels.Points(Sheet.Score)</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">✓ Doğru @Sheet.CorrectCount</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">✗ Yanlış @Sheet.WrongCount</MudChip>
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">– Boş @Sheet.BlankCount</MudChip>
+        @if (Sheet.DoubleCount > 0)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined">* Çift işaret @Sheet.DoubleCount</MudChip>
+        }
+        @if (Sheet.InvalidCount > 0)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">? Geçersiz @Sheet.InvalidCount</MudChip>
+        }
+        @if (Sheet.CancelledCount > 0)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">İ İptal: @string.Join(", ", Sheet.CancelledQuestions.Select(q => $"S{q}"))</MudChip>
+        }
+    </div>
+
+    <div class="optik-columns">
+        @foreach (var column in OptikSheets.Columns(Sheet))
+        {
+            <table class="optik-column" aria-label="Optik form">
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        @foreach (var option in OptikSheets.Options)
+                        {
+                            <th>@option</th>
+                        }
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in column)
+                    {
+                        <tr class="@RowClass(row)" title="@Tooltip(row)">
+                            <td class="optik-no">@row.QuestionNo</td>
+                            @foreach (var bubble in row.Bubbles)
+                            {
+                                <td><span class="optik-bubble @BubbleClass(bubble, row)">@bubble.Option</span></td>
+                            }
+                            <td class="optik-status @StatusClass(row)">@row.Symbol</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+    <div class="optik-legend">@OptikSheets.Legend</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public OptikSheet Sheet { get; set; } = default!;
+
+    private static string RowClass(OptikSheetRow row) => row.Status switch
+    {
+        AnswerStatus.Blank => "optik-row-blank",
+        AnswerStatus.Cancelled => "optik-row-cancelled",
+        _ => string.Empty
+    };
+
+    private static string BubbleClass(OptikBubble bubble, OptikSheetRow row) =>
+        row.IsCancelled
+            ? bubble.Marked ? "optik-cancelled-mark" : string.Empty
+            : bubble.Look switch
+            {
+                OptikBubbleLook.MarkedCorrect => "optik-marked-correct",
+                OptikBubbleLook.MarkedWrong => "optik-marked-wrong",
+                OptikBubbleLook.CorrectAnswer => "optik-correct-answer",
+                _ => string.Empty
+            };
+
+    private static string StatusClass(OptikSheetRow row) => row.Status switch
+    {
+        AnswerStatus.Correct => "optik-s-correct",
+        AnswerStatus.Wrong => "optik-s-wrong",
+        AnswerStatus.Double => "optik-s-double",
+        AnswerStatus.Invalid => "optik-s-invalid",
+        _ => "optik-s-muted"
+    };
+
+    private static string Tooltip(OptikSheetRow row) =>
+        $"Soru {row.QuestionNo}" + (row.AQuestionNo is int a ? $" (A kitapçığı {a})" : string.Empty) +
+        $" · İşaret: {row.MarkText} · Doğru: {row.CorrectAnswers} · {row.StatusName}";
+}

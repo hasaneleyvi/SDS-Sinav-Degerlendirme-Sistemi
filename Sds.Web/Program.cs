@@ -136,6 +136,8 @@ builder.Services.AddScoped<Sds.Web.Services.Reports.DepartmentReportService>();
 builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
 // Soru bankası (Görev 30-A): değerler sınav analiz raporundan; yetki serviste
 builder.Services.AddScoped<QuestionBankService>();
+// Görev 32: örnek kâğıtlar (analiz sayfası ve rapor aynı seçim)
+builder.Services.AddScoped<SamplePaperService>();
 // Yedekleme / geri yükleme (Görev 30-B, Yönerge §6): klasör appsettings "Yedekleme:Klasor" (varsayılan Sds.Web/Backups)
 builder.Services.AddSingleton(BackupSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath));
 builder.Services.AddScoped<BackupService>();

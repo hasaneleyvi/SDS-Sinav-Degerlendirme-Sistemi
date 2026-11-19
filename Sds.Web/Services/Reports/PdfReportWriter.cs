@@ -55,6 +55,16 @@ public static class PdfReportWriter
                             case ReportTable table:
                                 column.Item().Element(c => DataTable(c, table));
                                 break;
+                            case ReportOptikSheet optik:
+                                // Üst bilgi + form + açıklama birlikte (sığmazsa birlikte sonraki sayfaya geçer)
+                                column.Item().PreventPageBreak().Column(optikColumn =>
+                                {
+                                    optikColumn.Spacing(4);
+                                    optikColumn.Item().Text(optik.SummaryText).SemiBold().FontSize(9);
+                                    optikColumn.Item().Element(c => OptikForm(c, optik.Sheet));
+                                    optikColumn.Item().Text(PdfLegend).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                                });
+                                break;
                         }
                     }
                 }
@@ -105,6 +115,87 @@ public static class PdfReportWriter
                 for (var c = 0; c < source.Columns.Count; c++)
                     table.Cell().Element(CellBox).Text(c < values.Count ? values[c].Text : string.Empty);
         });
+    }
+
+    // ---------- Optik form çizimi (Görev 32): ekrandaki OptikSheetView ile aynı renkler ve aynı OptikSheet nesnesi ----------
+
+    private const string White = "#FFFFFF";
+    private const string Green = "#2E7D32";
+    private const string Red = "#C62828";
+    private const string Grey = "#9E9E9E";
+    private const string LightGrey = "#EEEEEE";
+    private const string Purple = "#6A1B9A";
+    private const string Orange = "#E65100";
+
+    /// <summary>PDF açıklaması (yazı tipinde ✓/✗ simgeleri olmadığı için durum adıyla).</summary>
+    private const string PdfLegend =
+        "Yeşil dolu: işaretlenen doğru şık · Kırmızı dolu: işaretlenen yanlış şık · Yeşil çerçeve: işaretlenmeyen doğru cevap · " +
+        "Gri satır: boş soru · Çift (*): birden fazla işaret · Geçersiz: okunamayan karakter · İptal: iptal edilen soru (puanlanmaz).";
+
+    private static void OptikForm(IContainer container, OptikSheet sheet)
+    {
+        var columns = OptikSheets.Columns(sheet);
+        container.Border(0.8f).BorderColor(Grey).Padding(6).Row(row =>
+        {
+            row.Spacing(10);
+            foreach (var rows in columns)
+                row.RelativeItem().Element(c => OptikColumn(c, sheet, rows));
+            // Az sütunlu formda yuvarlaklar çok genişlemesin
+            for (var i = columns.Count; i < OptikSheets.MaxColumns; i++)
+                row.RelativeItem();
+        });
+    }
+
+    private static void OptikColumn(IContainer container, OptikSheet sheet, IReadOnlyList<OptikSheetRow> rows) =>
+        container.DefaultTextStyle(x => x.FontSize(7)).Table(table =>
+        {
+            table.ColumnsDefinition(c =>
+            {
+                c.ConstantColumn(22);
+                foreach (var _ in OptikSheets.Options)
+                    c.ConstantColumn(15);
+                c.RelativeColumn();
+            });
+            table.Header(head =>
+            {
+                head.Cell().AlignCenter().Text("No").SemiBold();
+                foreach (var option in OptikSheets.Options)
+                    head.Cell().AlignCenter().Text(option.ToString()).SemiBold();
+                head.Cell().PaddingLeft(3).Text("Durum").SemiBold();
+            });
+            foreach (var r in rows)
+            {
+                var rowFill = r.Status is AnswerStatus.Blank or AnswerStatus.Cancelled ? LightGrey : White;
+                table.Cell().Background(rowFill).PaddingVertical(1.5f).AlignCenter().AlignMiddle().Text(r.QuestionNo.ToString()).SemiBold();
+                foreach (var bubble in r.Bubbles)
+                    table.Cell().Background(rowFill).PaddingVertical(1.5f).AlignCenter().AlignMiddle().Element(c => Bubble(c, bubble, r.IsCancelled));
+                var (status, color) = r.Status switch
+                {
+                    AnswerStatus.Correct => ("Doğru", Green),
+                    AnswerStatus.Wrong => ("Yanlış", Red),
+                    AnswerStatus.Blank => ("Boş", Grey),
+                    AnswerStatus.Double => ($"Çift ({r.MarkText})", Purple),
+                    AnswerStatus.Invalid => ($"Geçersiz ({r.MarkText})", Orange),
+                    _ => ("İptal", Grey)
+                };
+                table.Cell().Background(rowFill).PaddingVertical(1.5f).PaddingLeft(3).AlignMiddle().Text(status).FontColor(color).SemiBold();
+            }
+        });
+
+    private static void Bubble(IContainer container, OptikBubble bubble, bool cancelled)
+    {
+        var (border, fill, text) = cancelled
+            ? (Grey, bubble.Marked ? Grey : White, bubble.Marked ? White : Grey)
+            : bubble.Look switch
+            {
+                OptikBubbleLook.MarkedCorrect => (Green, Green, White),
+                OptikBubbleLook.MarkedWrong => (Red, Red, White),
+                OptikBubbleLook.CorrectAnswer => (Green, White, Green),
+                _ => (Grey, White, Grey)
+            };
+        var width = bubble.Look == OptikBubbleLook.CorrectAnswer && !cancelled ? 1.4f : 0.7f;
+        container.Width(11).Height(11).Border(width).BorderColor(border).Background(fill).CornerRadius(5.5f)
+            .AlignCenter().AlignMiddle().Text(bubble.Option.ToString()).FontSize(6).FontColor(text);
     }
 
     private static IContainer CellBox(IContainer container) =>

@@ -22,7 +22,7 @@ public static class ExcelReportWriter
             sheet.Cell(row, 1).Style.Font.Bold = true;
             sheet.Cell(row, 1).Style.Font.FontSize = 12;
             row += 2;
-            foreach (var block in section.Blocks)
+            foreach (var block in ReportOptikSheet.Expand(section.Blocks))
             {
                 switch (block)
                 {

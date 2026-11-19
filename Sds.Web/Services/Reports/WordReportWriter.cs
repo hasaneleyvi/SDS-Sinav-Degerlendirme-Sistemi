@@ -28,7 +28,7 @@ public static class WordReportWriter
             foreach (var section in document.Sections)
             {
                 body.Append(TextParagraph(section.Title, bold: true, size: 28, spaceBefore: 360));
-                foreach (var block in section.Blocks)
+                foreach (var block in ReportOptikSheet.Expand(section.Blocks))
                 {
                     switch (block)
                     {

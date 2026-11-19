@@ -207,6 +207,123 @@ h1:focus {
     background-color: var(--mud-palette-action-disabled-background);
 }
 
+/* ---------- Görev 32: optik form görseli (OptikSheetView; renkler PDF ile aynı) ---------- */
+.optik-sheet {
+    --optik-green: #2E7D32;
+    --optik-red: #C62828;
+    --optik-grey: #9E9E9E;
+    --optik-purple: #6A1B9A;
+    --optik-orange: #E65100;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.optik-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.optik-columns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: flex-start;
+    padding: 10px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 6px;
+    background: #FFFDF5;
+    overflow-x: auto;
+}
+
+.optik-column {
+    border-collapse: collapse;
+    font-size: 0.75rem;
+}
+
+    .optik-column th {
+        font-weight: 600;
+        text-align: center;
+        padding: 0 3px 4px;
+        color: #444;
+    }
+
+    .optik-column td {
+        padding: 1px 3px;
+        text-align: center;
+    }
+
+.optik-no {
+    font-weight: 600;
+    min-width: 1.8rem;
+    color: #333;
+}
+
+.optik-bubble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 50%;
+    border: 1px solid var(--optik-grey);
+    color: var(--optik-grey);
+    background: #fff;
+    font-size: 0.62rem;
+    line-height: 1;
+}
+
+    .optik-bubble.optik-marked-correct {
+        background: var(--optik-green);
+        border-color: var(--optik-green);
+        color: #fff;
+    }
+
+    .optik-bubble.optik-marked-wrong {
+        background: var(--optik-red);
+        border-color: var(--optik-red);
+        color: #fff;
+    }
+
+    .optik-bubble.optik-correct-answer {
+        border: 2px solid var(--optik-green);
+        color: var(--optik-green);
+        font-weight: 700;
+    }
+
+    .optik-bubble.optik-cancelled-mark {
+        background: var(--optik-grey);
+        color: #fff;
+    }
+
+.optik-row-blank td,
+.optik-row-cancelled td {
+    background: #EEEEEE;
+}
+
+.optik-row-cancelled .optik-no {
+    text-decoration: line-through;
+    color: var(--optik-grey);
+}
+
+.optik-status {
+    font-weight: 700;
+    min-width: 1.2rem;
+}
+
+.optik-s-correct { color: var(--optik-green); }
+.optik-s-wrong { color: var(--optik-red); }
+.optik-s-double { color: var(--optik-purple); }
+.optik-s-invalid { color: var(--optik-orange); }
+.optik-s-muted { color: var(--optik-grey); }
+
+.optik-legend {
+    font-size: 0.72rem;
+    color: var(--mud-palette-text-secondary);
+    margin-top: 6px;
+}
+
 /* Yazdırırken menü, butonlar ve öğrenci seçme kutusu gizlenir; sadece rapor basılır */
 @media print {
     .mud-appbar,
