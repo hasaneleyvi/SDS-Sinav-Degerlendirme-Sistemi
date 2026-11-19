@@ -240,7 +240,7 @@ public sealed class OpenEndedExamTests : IDisposable
         var file = await _service.CreateTemplateAsync(_examId, _ownerId, Role);
 
         Assert.True(file.Ok);
-        Assert.Equal("NotSablonu_3301767_Vize.xlsx", file.FileName);
+        Assert.Equal("NotSablonu_3301767_AraSinav.xlsx", file.FileName);
         using var wb = new XLWorkbook(new MemoryStream(file.Content));
         var ws = wb.Worksheet(1);
         Assert.Equal(["OGRENCINO", "ADSOYAD", "S1", "S2", "S3", "S4", "S5"], Enumerable.Range(1, 7).Select(c => ws.Cell(1, c).GetString()));

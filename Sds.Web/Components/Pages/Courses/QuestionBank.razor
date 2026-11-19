@@ -135,14 +135,36 @@ else
             <MudText Typo="Typo.body2" Class="mb-2">
                 <b>@source.TermName · @source.ExamName · @source.QuestionLabel:</b> @source.Text
             </MudText>
-            <MudSelect T="string" @bind-Value="_linkTarget" Label="Bağlanacak banka sorusu" Variant="Variant.Outlined">
-                @foreach (var target in LinkTargets)
+            @* Görev 35: yazmak sadece listeyi süzer; seçim kullanıcı bir satıra tıklayınca olur (LinkTargetPicker).
+               Önceki açılır liste (MudSelect) yazınca eşleşen ilk soruyu kendiliğinden seçiyordu. *@
+            <MudTextField T="string" Value="@_picker?.Filter" ValueChanged="@(v => _picker?.SetFilter(v))" Immediate="true"
+                          Label="Bağlanacak banka sorusu" Placeholder="Listede ara (soru metni)" Variant="Variant.Outlined"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+            <MudPaper Outlined="true" Class="mt-2" Style="max-height: 320px; overflow-y: auto;">
+                @if (_picker is { } picker)
                 {
-                    <MudSelectItem T="string" Value="@target.Key">
-                        @Shorten(target.Text) (@target.UsageCount kullanım; son: @target.Latest.TermName @target.Latest.QuestionLabel)
-                    </MudSelectItem>
+                    @if (picker.Visible.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="pa-3 mud-text-secondary">Aramaya uyan banka sorusu yok.</MudText>
+                    }
+                    @foreach (var target in picker.Visible)
+                    {
+                        var selected = target.Key == picker.SelectedKey;
+                        <div class="d-flex align-center gap-2 px-3 py-2 @(selected ? "mud-theme-primary" : "")"
+                             style="cursor: pointer; border-bottom: 1px solid var(--mud-palette-lines-default);"
+                             role="option" aria-selected="@(selected ? "true" : "false")"
+                             @onclick="() => picker.Select(target.Key)">
+                            <MudIcon Icon="@(selected ? Icons.Material.Filled.RadioButtonChecked : Icons.Material.Filled.RadioButtonUnchecked)" Size="Size.Small" />
+                            <MudText Typo="Typo.body2">
+                                @Shorten(target.Text) (@target.UsageCount kullanım; son: @target.Latest.TermName @target.Latest.QuestionLabel)
+                            </MudText>
+                        </div>
+                    }
                 }
-            </MudSelect>
+            </MudPaper>
+            <MudText Typo="Typo.body2" Class="mt-2">
+                Seçilen: <b>@(_picker?.Selected is { } chosen ? Shorten(chosen.Text) : "— (listeden bir soruya tıklayın)")</b>
+            </MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
                 Bağlanan soru seçilen banka sorusunun geçmişine eklenir. "Bağı Kaldır" ile otomatik eşleşmeye döner.
             </MudText>
@@ -150,7 +172,7 @@ else
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => _linkDialogVisible = false">Vazgeç</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_linkTarget is null || _busy)" OnClick="LinkAsync">Bağla</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_picker?.SelectedKey is null || _busy)" OnClick="LinkAsync">Bağla</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -171,7 +193,7 @@ else
 
     private bool _linkDialogVisible;
     private BankUsage? _linkSource;
-    private string? _linkTarget;
+    private LinkTargetPicker? _picker;
 
     private List<BreadcrumbItem> Breadcrumbs =>
         _page is { Ok: true } p
@@ -208,16 +230,16 @@ else
     private void OpenLinkDialog(BankUsage usage)
     {
         _linkSource = usage;
-        _linkTarget = null;
+        _picker = new LinkTargetPicker(LinkTargets);
         _linkDialogVisible = true;
     }
 
     private async Task LinkAsync()
     {
-        if (_linkSource is null || _linkTarget is null)
+        if (_linkSource is null || _picker?.SelectedKey is not { } target)
             return;
         _busy = true;
-        var result = await Bank.LinkAsync(Id, _linkSource.ExamId, _linkSource.QuestionNo, _linkTarget, _userId, _role);
+        var result = await Bank.LinkAsync(Id, _linkSource.ExamId, _linkSource.QuestionNo, target, _userId, _role);
         _busy = false;
         if (!result.Ok)
         {
@@ -225,7 +247,7 @@ else
             return;
         }
         _linkDialogVisible = false;
-        _expanded.Add(_linkTarget);
+        _expanded.Add(target);
         Snackbar.Add("Soru seçilen banka sorusuna bağlandı.", Severity.Success);
         await LoadAsync();
     }

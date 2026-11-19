@@ -271,7 +271,7 @@ public sealed class MatchingScoringIntegrationTests : IDisposable
         var file = await excel.ExportObisAsync(_examId, _ownerId, Role);
 
         Assert.True(file.Ok);
-        Assert.Equal("SinavSonuclari_1_Vize.xlsx", file.FileName);
+        Assert.Equal("SinavSonuclari_1_AraSinav.xlsx", file.FileName);
         var sheet = new ClosedXML.Excel.XLWorkbook(new MemoryStream(file.Content)).Worksheet(1);
         Assert.Equal(41, sheet.LastRowUsed()!.RowNumber());
         var absentRow = sheet.RowsUsed().Single(r => r.Cell(1).GetString() == "233011008");

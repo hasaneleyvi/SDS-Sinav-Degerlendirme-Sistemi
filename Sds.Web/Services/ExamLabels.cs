@@ -29,11 +29,22 @@ public static class ExamLabels
         ShowsSequence(type, sequence) ? $"{ExamTypeName(type)} {sequence}" : ExamTypeName(type);
 
     /// <summary>
-    /// Dosya adında kullanılan bileşen anahtarı (Türkçe karakter yok): "Vize", "Final", "KisaSinav1".
-    /// Eski dosya adları (Vize, Final, Butunleme) aynı kalır.
+    /// Dosya adında kullanılan bileşen anahtarı: ekrandaki bileşen adının Türkçe karaktersiz, boşluksuz hâli
+    /// ("AraSinav", "Final", "Butunleme", "Proje", "Odev1", "KisaSinav1", "AraSinav2"). Görev 35: önceden enum adı
+    /// kullanıldığı için Ara Sınav dosyaları "Vize" adıyla iniyordu.
     /// </summary>
-    public static string FileKey(ExamType type, int sequence) =>
-        ShowsSequence(type, sequence) ? $"{type}{sequence}" : type.ToString();
+    public static string FileKey(ExamType type, int sequence)
+    {
+        var name = type switch
+        {
+            ExamType.Vize => "AraSinav",
+            ExamType.Butunleme => "Butunleme",
+            ExamType.Odev => "Odev",
+            ExamType.KisaSinav => "KisaSinav",
+            _ => type.ToString()   // Final, Proje, Uygulama
+        };
+        return ShowsSequence(type, sequence) ? $"{name}{sequence}" : name;
+    }
 
     public static string FormatName(ExamFormat format) => format switch
     {

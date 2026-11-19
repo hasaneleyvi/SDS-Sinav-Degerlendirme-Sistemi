@@ -439,7 +439,8 @@ public class ReportService(
         {
             var student = await examReports.GetStudentReportAsync(examId, pick.Row.StudentNumber, userId, role, request.Threshold);
             if (student.Ok)
-                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title));
+                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title)
+                    with { StartsOnNewPage = true });
         }
         var document = new ReportDocument
         {

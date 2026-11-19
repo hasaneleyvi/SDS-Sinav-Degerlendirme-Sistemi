@@ -38,9 +38,21 @@ public static class PdfReportWriter
 
                 foreach (var section in document.Sections)
                 {
+                    // Görev 35: Örnek Kâğıtlar'da her öğrenci yeni sayfada başlar
+                    if (section.StartsOnNewPage)
+                        column.Item().PageBreak();
                     column.Item().PaddingTop(10).Text(section.Title).Bold().FontSize(12.5f);
-                    foreach (var block in section.Blocks)
+                    for (var i = 0; i < section.Blocks.Count; i++)
                     {
+                        var block = section.Blocks[i];
+                        // Görev 35: optik çizimden hemen önceki başlık ("Cevaplar (optik form)") çizimle aynı blokta kalır;
+                        // önceden başlık sayfa sonunda tek başına kalıp çizim sonraki sayfaya geçebiliyordu
+                        string? optikHeading = null;
+                        if (block is ReportHeading before && i + 1 < section.Blocks.Count && section.Blocks[i + 1] is ReportOptikSheet)
+                        {
+                            optikHeading = before.Text;
+                            block = section.Blocks[++i];
+                        }
                         switch (block)
                         {
                             case ReportHeading heading:
@@ -56,10 +68,12 @@ public static class PdfReportWriter
                                 column.Item().Element(c => DataTable(c, table));
                                 break;
                             case ReportOptikSheet optik:
-                                // Üst bilgi + form + açıklama birlikte (sığmazsa birlikte sonraki sayfaya geçer)
+                                // Başlık + üst bilgi + form + açıklama birlikte (sığmazsa birlikte sonraki sayfaya geçer)
                                 column.Item().PreventPageBreak().Column(optikColumn =>
                                 {
                                     optikColumn.Spacing(4);
+                                    if (optikHeading is not null)
+                                        optikColumn.Item().PaddingTop(4).Text(optikHeading).SemiBold().FontSize(10.5f);
                                     optikColumn.Item().Text(optik.SummaryText).SemiBold().FontSize(9);
                                     optikColumn.Item().Element(c => OptikForm(c, optik.Sheet));
                                     optikColumn.Item().Text(PdfLegend).FontSize(7.5f).FontColor(Colors.Grey.Darken2);

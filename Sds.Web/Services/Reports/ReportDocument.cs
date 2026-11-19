@@ -184,7 +184,11 @@ public record ReportOptikSheet(OptikSheet Sheet) : ReportBlock
 }
 
 /// <summary>Raporun bir bölümü: PDF/Word'de başlık, Excel'de ayrı sayfa (her sayfada aynı üst bilgi).</summary>
-public record ReportSection(string Title, IReadOnlyList<ReportBlock> Blocks);
+public record ReportSection(string Title, IReadOnlyList<ReportBlock> Blocks)
+{
+    /// <summary>PDF/Word'de bölüm yeni sayfada başlar (Görev 35: Örnek Kâğıtlar'da her öğrenci ayrı sayfada). Excel'de zaten ayrı sayfa.</summary>
+    public bool StartsOnNewPage { get; init; }
+}
 
 /// <summary>
 /// Ortak rapor modeli (Görev 29). Her rapor bu modeli BİR KEZ üretir; PDF, Excel ve Word aynı nesneden yazılır →

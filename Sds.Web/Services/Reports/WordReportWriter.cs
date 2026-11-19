@@ -27,6 +27,9 @@ public static class WordReportWriter
 
             foreach (var section in document.Sections)
             {
+                // Görev 35: Örnek Kâğıtlar'da her öğrenci yeni sayfada (PDF ile aynı)
+                if (section.StartsOnNewPage)
+                    body.Append(new Paragraph(new Run(new Break { Type = BreakValues.Page })));
                 body.Append(TextParagraph(section.Title, bold: true, size: 28, spaceBefore: 360));
                 foreach (var block in ReportOptikSheet.Expand(section.Blocks))
                 {

@@ -73,7 +73,7 @@ public class AssessmentPlanRulesTests
         Assert.Equal("Ara Sınav 2", ExamLabels.ExamName(ExamType.Vize, 2));
         Assert.Equal("Kısa Sınav 1", ExamLabels.ExamName(ExamType.KisaSinav, 1));
         Assert.Equal("Proje", ExamLabels.ExamName(ExamType.Proje, 1));
-        Assert.Equal("Vize", ExamLabels.FileKey(ExamType.Vize, 1));            // eski dosya adları aynı
+        Assert.Equal("AraSinav", ExamLabels.FileKey(ExamType.Vize, 1));        // Görev 35: bileşenin gerçek adı (önceden "Vize")
         Assert.Equal("KisaSinav2", ExamLabels.FileKey(ExamType.KisaSinav, 2));
         Assert.Equal(2, AssessmentPlans.NextSequence([P(ExamType.KisaSinav, 10)], ExamType.KisaSinav));
     }
