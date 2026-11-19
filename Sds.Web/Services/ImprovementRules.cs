@@ -17,18 +17,23 @@ public record AiOptionShare(char Option, decimal Percent, bool IsCorrect);
 /// SuccessRate: Soru Bazlı Başarı; Options/BlankPercent: Şık Dağılımı (açık uçluda boş); Discrimination: ayırt edicilik D.
 /// OutcomeCodes: soruyu ölçen çıktılar ("ÖÇ1").
 /// </summary>
+/// <param name="PreviousRate">Görev 32: soru bankasında aynı sorunun önceki sınavlardaki başarı ortalaması (yoksa null; <see cref="RepeatTrend"/>).</param>
+/// <param name="PreviousCount">Önceki ortalamaya giren kullanım sayısı.</param>
 public record AiImprovementQuestion(
     int QuestionNo, string Label, bool IsOpen, bool IsCancelled, decimal? SuccessRate, string? Difficulty, decimal? Discrimination,
-    string? CorrectAnswers, IReadOnlyList<AiOptionShare> Options, decimal? BlankPercent, IReadOnlyList<string> OutcomeCodes);
+    string? CorrectAnswers, IReadOnlyList<AiOptionShare> Options, decimal? BlankPercent, IReadOnlyList<string> OutcomeCodes,
+    decimal? PreviousRate = null, int PreviousCount = 0);
 
 /// <summary>Bir çıktının sınavdaki sonucu (rapordaki Öğrenme Çıktıları tablosu). SuccessRate: başarılı / ölçülen öğrenci (%).</summary>
 public record AiImprovementOutcome(
     string Code, string Text, string Status, decimal? SuccessRate, int Successful, int Total, IReadOnlyList<int> QuestionNos);
 
-/// <summary>İyileştirme önerisi isteği (Görev 28). OutcomeThresholdPercent: öğrencinin çıktıyı başarmış sayılma eşiği.</summary>
+/// <summary>İyileştirme önerisi isteği (Görev 28). OutcomeThresholdPercent: öğrencinin çıktıyı başarmış sayılma eşiği.
+/// RepeatDropThresholdPoints (Görev 32): tekrarlanan soruda belirgin düşüş eşiği (puan, Notlandırma Kuralları).</summary>
 public record AiImprovementRequest(
     string ExamName, string Format, int Participants, decimal Mean, decimal Median, decimal StdDev, decimal PassRate,
-    int OutcomeThresholdPercent, IReadOnlyList<AiImprovementQuestion> Questions, IReadOnlyList<AiImprovementOutcome> Outcomes);
+    int OutcomeThresholdPercent, IReadOnlyList<AiImprovementQuestion> Questions, IReadOnlyList<AiImprovementOutcome> Outcomes,
+    int RepeatDropThresholdPoints = RepeatTrends.DefaultDropThresholdPoints);
 
 /// <summary>
 /// Önerinin kanıtı: öneri metnindeki her sayı buradan gelmeli ve sunucuda analizle karşılaştırılır (Kabul Kriteri 8).
@@ -49,6 +54,9 @@ public record ImprovementEvidence
     public int? OutcomeSuccessful { get; init; }
     public int? OutcomeTotal { get; init; }
     public decimal? Threshold { get; init; }
+    /// <summary>Görev 32: tekrarlanan sorunun önceki başarı ortalaması (%) ve düşüş (puan = önceki − bu sınav).</summary>
+    public decimal? PreviousRate { get; init; }
+    public decimal? Drop { get; init; }
     public IReadOnlyList<int> RelatedQuestions { get; init; } = [];
     public IReadOnlyList<string> RelatedOutcomes { get; init; } = [];
 }
@@ -89,8 +97,12 @@ public static class ImprovementRules
         ImprovementKind.CiktiDusuk => "Çıktı başarısı düşük",
         ImprovementKind.SoruDusuk => "Soru başarısı düşük",
         ImprovementKind.Celdirici => "Çeldirici / soru ifadesi",
+        ImprovementKind.TekrarDusus => "Tekrarlanan soru başarısı düştü",
         _ => "Ayırt edicilik düşük"
     };
+
+    /// <summary>Düşüş/puan biçimi: "15,8".</summary>
+    public static string PointsText(decimal value) => value.ToString("0.#", Tr);
 
     public static string PriorityName(ImprovementPriority priority) => priority switch
     {
@@ -111,6 +123,18 @@ public static class ImprovementRules
     public static string EvidenceSummary(ImprovementEvidence e)
     {
         var parts = new List<string>();
+        if (e.PreviousRate is decimal prev && e.QuestionLabel is { } label && e.QuestionRate is decimal now)
+        {
+            // Görev 32: "S4 önceki %81,6 → bu sınav %65,8 · düşüş 15,8 puan · eşik 10 puan"
+            parts.Add($"{label} önceki {Percent(prev)} → bu sınav {Percent(now)}");
+            if (e.Drop is decimal drop)
+                parts.Add($"düşüş {PointsText(drop)} puan");
+            if (e.RelatedOutcomes.Count > 0)
+                parts.Add("ilgili çıktı: " + string.Join(", ", e.RelatedOutcomes));
+            if (e.Threshold is decimal th)
+                parts.Add($"eşik {PointsText(th)} puan");
+            return string.Join(" · ", parts);
+        }
         if (e.QuestionLabel is { } q)
             parts.Add(q + (e.QuestionRate is decimal r ? $" başarı {Percent(r)}" : string.Empty));
         if (e.Option is char o && e.OptionPercent is decimal op)
@@ -154,7 +178,11 @@ public static class ImprovementRules
         {
             text.Append(CultureInfo.InvariantCulture, $"Q{q.QuestionNo}|{q.IsCancelled}|{q.SuccessRate}|{q.Discrimination}|{q.CorrectAnswers}|{q.BlankPercent}|");
             text.Append(string.Join(",", q.Options.Select(o => string.Create(CultureInfo.InvariantCulture, $"{o.Option}{o.Percent}{(o.IsCorrect ? "*" : "")}"))));
-            text.Append('|').Append(string.Join(",", q.OutcomeCodes)).Append('\n');
+            text.Append('|').Append(string.Join(",", q.OutcomeCodes));
+            // Görev 32: önceki başarı sadece varsa eklenir → önceki kullanımı olmayan sınavların özeti Görev 28'dekiyle aynı kalır
+            if (q.PreviousRate is decimal previous)
+                text.Append(CultureInfo.InvariantCulture, $"|P{previous}/{q.PreviousCount}/{request.RepeatDropThresholdPoints}");
+            text.Append('\n');
         }
         foreach (var o in request.Outcomes)
             text.Append(CultureInfo.InvariantCulture, $"{o.Code}|{o.Status}|{o.SuccessRate}|{o.Successful}|{o.Total}|{string.Join(",", o.QuestionNos)}\n");
@@ -199,8 +227,12 @@ public static class ImprovementRules
             }
             if (q.OutcomeCodes.Count > 0)
                 text.Append("; çıktı: ").Append(string.Join(", ", q.OutcomeCodes));
+            if (q.PreviousRate is decimal previous)
+                text.Append($"; soru bankası: önceki {q.PreviousCount} kullanımın ortalaması {Percent(previous)}");
             text.Append('\n');
         }
+        if (r.Questions.Any(q => q.PreviousRate is not null))
+            text.Append($"\nTekrarlanan soruda belirgin düşüş eşiği: {r.RepeatDropThresholdPoints} puan\n");
         return text.ToString();
     }
 
@@ -297,6 +329,22 @@ public static class DemoImprovementAdvisor
                         Threshold = ImprovementRules.DiscriminationLow, RelatedOutcomes = q.OutcomeCodes
                     }));
             }
+
+            // 5) Görev 32: tekrarlanan soru — önceki kullanımların ortalamasına göre belirgin düşüş (eşik: Notlandırma Kuralları)
+            if (q.PreviousRate is decimal previous && previous - rate >= request.RepeatDropThresholdPoints)
+            {
+                var drop = previous - rate;
+                items.Add(new AiImprovementItem(ImprovementKind.TekrarDusus, ImprovementPriority.Orta,
+                    $"{q.Label} sorusunun konusunu{outcomes} gözden geçirin: soru önceki dönemlerde daha başarılıydı; konunun anlatımını, " +
+                    "ayrılan ders süresini ve soru ifadesinde bir değişiklik olup olmadığını kontrol edin.",
+                    $"{q.Label} başarısı önceki {q.PreviousCount} kullanımın ortalamasında {P(previous)} iken bu sınavda {P(rate)}; " +
+                    $"düşüş {ImprovementRules.PointsText(drop)} puan, eşik {request.RepeatDropThresholdPoints} puan.",
+                    new ImprovementEvidence
+                    {
+                        QuestionNo = q.QuestionNo, QuestionLabel = q.Label, QuestionRate = rate, PreviousRate = previous, Drop = drop,
+                        Threshold = request.RepeatDropThresholdPoints, RelatedOutcomes = q.OutcomeCodes
+                    }));
+            }
         }
         return ImprovementRules.Order(items, i => i).ToList();
     }
@@ -323,6 +371,9 @@ public static partial class ImprovementVerifier
 
     [GeneratedRegex(@"ÖÇ\s?(\d+)")]
     private static partial Regex OutcomeToken();
+
+    [GeneratedRegex(@"(?<![%\d,])(-?\d+(?:,\d+)?)\s?puan")]
+    private static partial Regex PointsToken();
 
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
 
@@ -359,6 +410,10 @@ public static partial class ImprovementVerifier
                     errors.Add($"{question.Label}: doğru şık oranı {Show(cp)} analizle aynı değil.");
                 if (e.RelatedOutcomes.Any(c => !question.OutcomeCodes.Select(OutcomeKey).Contains(OutcomeKey(c))))
                     errors.Add($"{question.Label}: ilgili çıktı analizdeki eşleştirmeyle aynı değil.");
+                if (e.PreviousRate is decimal previous && previous != question.PreviousRate)
+                    errors.Add($"{question.Label}: önceki başarı {Show(previous)} ≠ soru bankası {Show(question.PreviousRate)}.");
+                if (e.Drop is decimal drop && (e.PreviousRate is null || e.QuestionRate is null || drop != e.PreviousRate - e.QuestionRate))
+                    errors.Add($"{question.Label}: düşüş {ImprovementRules.PointsText(drop)} puan, önceki − bu sınav farkıyla aynı değil.");
             }
         }
 
@@ -394,11 +449,15 @@ public static partial class ImprovementVerifier
             case ImprovementKind.AyirtEdicilikDusuk when question is null || e.Discrimination is null || e.Threshold is null || e.Discrimination >= e.Threshold:
                 errors.Add("Ayırt edicilik önerisi: indeks eşiğin altında değil (veya kanıt eksik).");
                 break;
+            case ImprovementKind.TekrarDusus when question is null || e.PreviousRate is null || e.QuestionRate is null || e.Drop is null
+                                                 || e.Threshold != request.RepeatDropThresholdPoints || e.Drop < e.Threshold:
+                errors.Add("Tekrarlanan soru önerisi: düşüş eşiğin altında veya eşik Notlandırma Kuralları'ndakiyle aynı değil (veya kanıt eksik).");
+                break;
         }
 
         // Metindeki her sayı / soru / çıktı kanıtta olmalı (sağlayıcı kanıtta olmayan bir sayı yazamaz)
         var text = $"{item.Text}\n{item.Rationale}";
-        var percents = new[] { e.QuestionRate, e.OptionPercent, e.CorrectPercent, e.OutcomeRate, e.Threshold }.OfType<decimal>().ToHashSet();
+        var percents = new[] { e.QuestionRate, e.OptionPercent, e.CorrectPercent, e.OutcomeRate, e.Threshold, e.PreviousRate }.OfType<decimal>().ToHashSet();
         foreach (Match m in PercentToken().Matches(text))
             if (!Parse(m.Groups[1].Value, out var v) || !percents.Contains(v))
                 errors.Add($"Metindeki %{m.Groups[1].Value} kanıtta yok.");
@@ -413,6 +472,14 @@ public static partial class ImprovementVerifier
         foreach (Match m in QuestionToken().Matches(text))
             if (!int.TryParse(m.Groups[1].Value, out var n) || !questionNos.Contains(n))
                 errors.Add($"Metindeki S{m.Groups[1].Value} kanıtta yok.");
+        // Görev 32: tekrarlanan soru önerisinde "15,8 puan" / "10 puan" de kanıtta olmalı (düşüş veya eşik)
+        if (item.Kind == ImprovementKind.TekrarDusus)
+        {
+            var points = new[] { e.Drop, e.Threshold }.OfType<decimal>().ToHashSet();
+            foreach (Match m in PointsToken().Matches(text))
+                if (!Parse(m.Groups[1].Value, out var v) || !points.Contains(v))
+                    errors.Add($"Metindeki {m.Groups[1].Value} puan kanıtta yok.");
+        }
         var outcomeKeys = e.RelatedOutcomes.Concat(e.OutcomeCode is { } oc ? [oc] : []).Select(OutcomeKey).ToHashSet();
         foreach (Match m in OutcomeToken().Matches(text))
             if (!outcomeKeys.Contains("ÖÇ" + m.Groups[1].Value))

@@ -127,6 +127,72 @@ public class QuestionBankPage
 /// <summary>Analiz sayfasındaki işaret: sorunun banka kimliği ve toplam kullanım sayısı.</summary>
 public record BankBadge(string Key, int UsageCount);
 
+/// <summary>
+/// Tekrarlanan bir sorunun başarı değişimi (Görev 32, danışman 18-11): bu sınavdaki başarı ile aynı banka sorusunun ÖNCEKİ sınavlardaki
+/// başarılarının ortalaması. Previous: hesaba giren önceki kullanımlar (dönem sırasıyla; iptal edilenler hariç). Sadece toplu istatistik.
+/// </summary>
+public record RepeatTrend(int QuestionNo, string Key, decimal CurrentRate, decimal PreviousRate, IReadOnlyList<BankUsage> Previous, int ThresholdPoints)
+{
+    private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Düşüş (puan) = önceki − bu sınav; artışta negatif.</summary>
+    public decimal Drop => PreviousRate - CurrentRate;
+
+    /// <summary>Belirgin düşüş: düşüş ≥ eşik (Notlandırma Kuralları, varsayılan 10 puan).</summary>
+    public bool IsSignificantDrop => Drop >= ThresholdPoints;
+
+    public string QuestionLabel => $"S{QuestionNo}";
+
+    /// <summary>"Önceki %81,6 → Bu sınav %65,8".</summary>
+    public string Text => $"Önceki {Pct(PreviousRate)} → Bu sınav {Pct(CurrentRate)}";
+
+    /// <summary>"Nasıl hesaplandı?": "Önceki = (%81,6) / 1 = %81,6 · Düşüş = %81,6 − %65,8 = 15,8 puan (eşik 10 puan) → belirgin düşüş".</summary>
+    public string Formula =>
+        $"Önceki = ({string.Join(" + ", Previous.Select(p => Pct(p.Rate!.Value)))}) / {Previous.Count} = {Pct(PreviousRate)} · " +
+        $"Fark = {Pct(PreviousRate)} − {Pct(CurrentRate)} = {Points(Drop)} puan (eşik {ThresholdPoints} puan) → " +
+        (IsSignificantDrop ? "belirgin düşüş" : Drop > 0 ? "eşiğin altında düşüş" : Drop < 0 ? "artış" : "değişmedi");
+
+    public static string Pct(decimal value) => "%" + value.ToString("0.#", Tr);
+    public static string Points(decimal value) => value.ToString("0.#", Tr);
+}
+
+/// <summary>Bir sınavın tekrarlanan soruları (A soru no → değişim) ve kullanılan düşüş eşiği.</summary>
+public class ExamRepeatTrends
+{
+    public static readonly ExamRepeatTrends Empty = new();
+    public int ThresholdPoints { get; init; } = RepeatTrends.DefaultDropThresholdPoints;
+    public IReadOnlyDictionary<int, RepeatTrend> ByQuestion { get; init; } = new Dictionary<int, RepeatTrend>();
+    /// <summary>Belirgin düşen sorular (soru no sırasıyla).</summary>
+    public IReadOnlyList<RepeatTrend> Drops => ByQuestion.Values.Where(t => t.IsSignificantDrop).OrderBy(t => t.QuestionNo).ToList();
+    public RepeatTrend? For(int questionNo) => ByQuestion.GetValueOrDefault(questionNo);
+}
+
+/// <summary>Tekrarlanan soru başarı düşüşü kuralları — TEK yer (Görev 32).</summary>
+public static class RepeatTrends
+{
+    /// <summary>Varsayılan belirgin düşüş eşiği (puan); Dekanlık Notlandırma Kuralları'ndan dönem bazında değiştirir.</summary>
+    public const int DefaultDropThresholdPoints = 10;
+
+    public const string Method =
+        "Önceki başarı = aynı banka sorusunun (aynı ders kodu + bölüm, tamamlanmış sınav) bu sınavdan ÖNCEKİ sınavlardaki başarı oranlarının " +
+        "ortalaması (iptal edilen kullanım hariç, 1 ondalık). Fark = önceki − bu sınav; fark ≥ eşik ise belirgin düşüş (↓). " +
+        "Görüntüleme yetkiniz olmayan dönem kayıtları hesaba girmez (soru bankası kuralı). Öğrenci bilgisi kullanılmaz.";
+
+    /// <summary>Önceki kullanımların ortalaması (1 ondalık, Sınav Başarı Analiz Raporu'ndaki oranlarla aynı yuvarlama).</summary>
+    public static decimal Average(IEnumerable<decimal> rates)
+    {
+        var list = rates.ToList();
+        return Math.Round(list.Sum() / list.Count, 1, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>Dönemin düşüş eşiği (sınavın dersinin dönemi); kural kaydı yoksa varsayılan.</summary>
+    public static async Task<int> ThresholdForTermAsync(AppDbContext db, int termId) =>
+        await db.GradingRules.AsNoTracking()
+            .Where(r => r.AcademicTermId == termId)
+            .Select(r => (int?)r.RepeatDropThresholdPoints)
+            .FirstOrDefaultAsync() ?? DefaultDropThresholdPoints;
+}
+
 public record QuestionBankResult(QuestionBankStatus Status, string? Error = null)
 {
     public bool Ok => Status == QuestionBankStatus.Ok;
@@ -206,6 +272,61 @@ public class QuestionBankService(AppDbContext db, CourseService courses, IExamRe
         var counts = usages.GroupBy(u => u.Key).ToDictionary(g => g.Key, g => g.Count());
         return usages.Where(u => u.Exam.Id == examId)
             .ToDictionary(u => u.QuestionNo, u => new BankBadge(u.Key, counts[u.Key]));
+    }
+
+    /// <summary>
+    /// Görev 32: sınavın tekrarlanan sorularında önceki başarı → bu sınavın başarısı. Önceki = aynı banka sorusunun bu sınavdan önceki
+    /// (dönem, sonra bileşen sırası) tamamlanmış sınavlardaki başarılarının ortalaması. Değerler yeni hesaplanmaz: her sınavın
+    /// Sınav Başarı Analiz Raporu (<see cref="IExamReportService.GetReportAsync"/>). Yetki ve kapsam soru bankasıyla aynı
+    /// (Dekanlık görmez; görüntülenemeyen dönem kaydı hesaba girmez). Yetki yoksa veya sınav tamamlanmamışsa boş.
+    /// </summary>
+    public async Task<ExamRepeatTrends> GetExamTrendsAsync(int examId, int userId, UserRole role)
+    {
+        var exam = await db.Exams.AsNoTracking().Include(e => e.Course).ThenInclude(c => c.AcademicTerm)
+            .FirstOrDefaultAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
+        if (exam is null || (await AccessAsync(exam.CourseId, userId, role)).Status != QuestionBankStatus.Ok)
+            return ExamRepeatTrends.Empty;
+        var threshold = await RepeatTrends.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+
+        var (usages, _, _) = await LoadUsagesAsync(exam.CourseId, userId, role);
+        var current = usages.Where(u => u.Exam.Id == examId).ToList();
+        var currentOrder = OrderOf(exam.Course.AcademicTerm, exam);
+        var earlier = usages.Where(u => u.Exam.Id != examId && Compare(OrderOf(u.Course.AcademicTerm, u.Exam), currentOrder) < 0)
+            .GroupBy(u => u.Key).ToDictionary(g => g.Key, g => g.ToList());
+        if (!current.Any(u => earlier.ContainsKey(u.Key)))
+            return new ExamRepeatTrends { ThresholdPoints = threshold };
+
+        var stats = new Dictionary<int, ExamReport> { [examId] = await reports.GetReportAsync(examId, userId, role) };
+        foreach (var id in current.Where(u => earlier.ContainsKey(u.Key)).SelectMany(u => earlier[u.Key]).Select(u => u.Exam.Id).Distinct())
+            stats[id] = await reports.GetReportAsync(id, userId, role);
+
+        var trends = new Dictionary<int, RepeatTrend>();
+        foreach (var u in current)
+        {
+            if (!earlier.TryGetValue(u.Key, out var before))
+                continue;
+            var now = ToUsage(u, stats[examId]);
+            var previous = before.Select(p => ToUsage(p, stats[p.Exam.Id])).Where(p => p.Rate.HasValue)
+                .OrderBy(p => p.Order.Year, StringComparer.Ordinal).ThenBy(p => p.Order.Semester)
+                .ThenBy(p => p.Order.Type).ThenBy(p => p.Order.Sequence).ThenBy(p => p.QuestionNo)
+                .ToList();
+            if (now.Rate is not decimal rate || previous.Count == 0)
+                continue;   // bu sınavda iptal veya önceki ölçüm yok
+            trends[u.QuestionNo] = new RepeatTrend(u.QuestionNo, u.Key, rate, RepeatTrends.Average(previous.Select(p => p.Rate!.Value)), previous, threshold);
+        }
+        return new ExamRepeatTrends { ThresholdPoints = threshold, ByQuestion = trends };
+    }
+
+    private static (string Year, Semester Semester, ExamType Type, int Sequence) OrderOf(AcademicTerm term, Exam exam) =>
+        (term.Year, term.Semester, exam.ExamType, exam.Sequence);
+
+    private static int Compare((string Year, Semester Semester, ExamType Type, int Sequence) a, (string Year, Semester Semester, ExamType Type, int Sequence) b)
+    {
+        var c = string.CompareOrdinal(a.Year, b.Year);
+        if (c == 0) c = a.Semester.CompareTo(b.Semester);
+        if (c == 0) c = a.Type.CompareTo(b.Type);
+        if (c == 0) c = a.Sequence.CompareTo(b.Sequence);
+        return c;
     }
 
     /// <summary>

@@ -21,6 +21,12 @@ public class GradingRule
     /// (ağırlıklı) bu yüzdenin altında değilse o çıktıda başarılıdır. Dönem bazında → kapalı dönemin sonuçları değişmez.
     /// </summary>
     public int OutcomeThresholdPercent { get; set; } = 50;
+
+    /// <summary>
+    /// Tekrarlanan soruda belirgin başarı düşüşü eşiği (puan; Görev 32, danışman 18-11): soru bankasındaki önceki başarı ortalaması −
+    /// bu sınavın başarısı bu değere eşit veya büyükse analiz sayfasında ↓ ve uyarı. Dönem bazında (Dekanlık), varsayılan 10.
+    /// </summary>
+    public int RepeatDropThresholdPoints { get; set; } = 10;
 }
 
 /// <summary>Bir harf notunun alt sınırı (ortalama ≥ alt sınır). Üst sınır, bir üstteki harfin alt sınırından hesaplanır.</summary>

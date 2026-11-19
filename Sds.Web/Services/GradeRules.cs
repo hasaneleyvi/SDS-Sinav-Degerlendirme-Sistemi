@@ -8,7 +8,9 @@ public record LetterBound(string Letter, int MinScore);
 /// varsayılan değerlendirme planı (bileşen + ağırlık) ve harf alt sınırları.
 /// </summary>
 /// <param name="OutcomeThresholdPercent">Öğrenme çıktısı başarı eşiği (%): ÖÇ puanı ≥ eşik olan öğrenci başarılı (Görev 27; varsayılan 50).</param>
-public record GradingRuleData(IReadOnlyList<PlanComponent> Plan, IReadOnlyList<LetterBound> Letters, int OutcomeThresholdPercent = OutcomeAnalysis.DefaultThresholdPercent);
+/// <param name="RepeatDropThresholdPoints">Tekrarlanan soruda belirgin başarı düşüşü eşiği (puan; Görev 32; varsayılan 10).</param>
+public record GradingRuleData(IReadOnlyList<PlanComponent> Plan, IReadOnlyList<LetterBound> Letters, int OutcomeThresholdPercent = OutcomeAnalysis.DefaultThresholdPercent,
+    int RepeatDropThresholdPoints = RepeatTrends.DefaultDropThresholdPoints);
 
 /// <summary>
 /// Notlandırma kurallarının TEK yeri (veritabanı yok, saf fonksiyonlar): varsayılanlar, doğrulama,
@@ -62,6 +64,8 @@ public static class GradeRules
         errors.AddRange(ValidateLetters(rule.Letters));
         if (rule.OutcomeThresholdPercent is < 1 or > 100)
             errors.Add("Öğrenme çıktısı başarı eşiği 1 ile 100 arasında olmalıdır.");
+        if (rule.RepeatDropThresholdPoints is < 1 or > 100)
+            errors.Add("Tekrarlanan soru düşüş eşiği 1 ile 100 puan arasında olmalıdır.");
         return errors;
     }
 

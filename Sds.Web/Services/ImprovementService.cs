@@ -71,7 +71,8 @@ public class ImprovementService(
     IAiService ai,
     AnonymizationService anonymization,
     AiRequestLogService aiLogs,
-    IAuditService? audit = null) : IImprovementService
+    IAuditService? audit = null,
+    QuestionBankService? bank = null) : IImprovementService
 {
     private readonly IAuditService _audit = audit ?? new AuditService(db);
     public const int MaxTextLength = 1000;
@@ -83,7 +84,8 @@ public class ImprovementService(
     /// Sağlayıcıya gidecek istek. Sayılar Sınav Başarı Analiz Raporu'nun kendisinden (ekrandaki Soru Bazlı Başarı, Şık Dağılımı,
     /// Madde Güçlük ve Ayırt Edicilik, Öğrenme Çıktıları; dönemin eşiği) alınır. masker null → metinler maskelenmez (özet için).
     /// </summary>
-    public static AiImprovementRequest BuildRequest(ExamReport report, Func<string, AnonymizedText>? masker = null)
+    /// Görev 32: trends = soru bankasındaki önceki başarı (analiz sayfasının "Soru Bankası" sütunuyla aynı <see cref="QuestionBankService.GetExamTrendsAsync"/>).
+    public static AiImprovementRequest BuildRequest(ExamReport report, Func<string, AnonymizedText>? masker = null, ExamRepeatTrends? trends = null)
     {
         string Text(string value) => masker is null ? value : masker(value).Text;
         var options = report.Options.ToDictionary(o => o.QuestionNo);
@@ -98,15 +100,20 @@ public class ImprovementService(
                 mc ? row!.CorrectAnswers : null,
                 mc && !q.IsCancelled ? row!.Options.Select(o => new AiOptionShare(o.Option, o.Percent, o.IsCorrect)).ToList() : [],
                 mc && !q.IsCancelled ? row!.BlankPercent : null,
-                report.Outcomes.Where(o => o.QuestionNos.Contains(q.QuestionNo)).Select(o => o.Label).ToList());
+                report.Outcomes.Where(o => o.QuestionNos.Contains(q.QuestionNo)).Select(o => o.Label).ToList(),
+                trends?.For(q.QuestionNo)?.PreviousRate, trends?.For(q.QuestionNo)?.Previous.Count ?? 0);
         }).ToList();
         var outcomes = report.Outcomes.Select(o => new AiImprovementOutcome(
             o.Label, Text(o.Text), OutcomeAnalysis.StatusName(o.Status), o.Rate, o.SuccessfulCount, o.StudentCount, o.QuestionNos)).ToList();
         return new AiImprovementRequest(
             $"{report.CourseCode} {report.CourseName} ({report.TermName}) · {report.ExamName}", ExamLabels.FormatName(report.Format),
             report.Statistics.Count, report.Statistics.Mean, report.Statistics.Median, report.Statistics.StdDev, report.PassRate,
-            report.OutcomeThresholdPercent, questions, outcomes);
+            report.OutcomeThresholdPercent, questions, outcomes, trends?.ThresholdPoints ?? RepeatTrends.DefaultDropThresholdPoints);
     }
+
+    // Görev 32: tekrarlanan sorularda önceki başarı (soru bankası; yetki ve kapsam bankayla aynı). Banka servisi yoksa boş.
+    private async Task<ExamRepeatTrends> TrendsAsync(int examId, int userId, UserRole role) =>
+        bank is null ? ExamRepeatTrends.Empty : await bank.GetExamTrendsAsync(examId, userId, role);
 
     // Raporu dönemin eşiğiyle yükler (geçici eşik kullanılmaz) ve isteği kurar
     private async Task<(ExamFileStatus Status, string? Error, ExamReport? Report)> LoadReportAsync(int examId, int userId, UserRole role)
@@ -131,7 +138,7 @@ public class ImprovementService(
 
         var edit = await examService.GetExamForEditAsync(examId, userId, role);
         var suggestions = await db.ImprovementSuggestions.AsNoTracking().Where(s => s.ExamId == examId).OrderBy(s => s.OrderNo).ToListAsync();
-        var fingerprint = ImprovementRules.Fingerprint(BuildRequest(report!));
+        var fingerprint = ImprovementRules.Fingerprint(BuildRequest(report!, trends: await TrendsAsync(examId, userId, role)));
         var logId = suggestions.Select(s => s.AiRequestLogId).FirstOrDefault(id => id != null);
         var log = logId is null ? null : await db.AiRequestLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == logId);
         return new ImprovementState
@@ -164,11 +171,11 @@ public class ImprovementService(
         var (error, report) = await CheckAsync(examId, userId, role);
         if (error is not null)
             return new AiSendPreview { Status = error.Value.Status, Errors = error.Value.Errors };
-        var (_, masking, text) = await MaskedRequestAsync(report!);
+        var (_, masking, text) = await MaskedRequestAsync(report!, await TrendsAsync(examId, userId, role));
         return new AiSendPreview { Status = ExamFileStatus.Ok, MaskedText = text, Masking = masking, Provider = ai.ProviderName };
     }
 
-    private async Task<(AiImprovementRequest Request, AnonymizedText Masking, string Text)> MaskedRequestAsync(ExamReport report)
+    private async Task<(AiImprovementRequest Request, AnonymizedText Masking, string Text)> MaskedRequestAsync(ExamReport report, ExamRepeatTrends trends)
     {
         var mask = await anonymization.CreateMaskerAsync();
         int emails = 0, numbers = 0, names = 0;
@@ -180,7 +187,7 @@ public class ImprovementService(
             names += masked.NameCount;
             return masked;
         }
-        var request = BuildRequest(report, Count);
+        var request = BuildRequest(report, Count, trends);
         return (request, new AnonymizedText(string.Empty, emails, numbers, names), ImprovementRules.Describe(request));
     }
 
@@ -193,7 +200,7 @@ public class ImprovementService(
             return new AiParseResult { Status = error.Value.Status, Errors = error.Value.Errors };
 
         // Gönderim HER ZAMAN sunucuda yeniden kurulur ve kimliksizleştirilir (istemciden metin alınmaz)
-        var (request, masking, text) = await MaskedRequestAsync(report!);
+        var (request, masking, text) = await MaskedRequestAsync(report!, await TrendsAsync(examId, userId, role));
         var (examLabel, department) = await _audit.DescribeExamAsync(examId);
         var log = new AiRequestLog
         {
@@ -302,7 +309,7 @@ public class ImprovementService(
             var (status, error, report) = await LoadReportAsync(examId, userId, role);
             if (status != ExamFileStatus.Ok)
                 return new ImprovementResult { Status = status, Errors = error is null ? [] : [error] };
-            var request = BuildRequest(report!);
+            var request = BuildRequest(report!, trends: await TrendsAsync(examId, userId, role));
             if (ImprovementRules.Fingerprint(request) != suggestion.DataFingerprint)
                 return Invalid(StaleMessage);
             var item = new AiImprovementItem(suggestion.Kind, suggestion.Priority, suggestion.AiText, suggestion.Rationale,

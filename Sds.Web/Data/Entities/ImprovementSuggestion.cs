@@ -10,7 +10,9 @@ public enum ImprovementKind
     /// <summary>Çok sayıda öğrenci aynı yanlış şıkkı seçmiş → soru ifadesini / çeldiriciyi inceleyin.</summary>
     Celdirici,
     /// <summary>Ayırt edicilik çok düşük veya negatif → soruyu gözden geçirin.</summary>
-    AyirtEdicilikDusuk
+    AyirtEdicilikDusuk,
+    /// <summary>Görev 32: tekrarlanan sorunun başarısı önceki kullanımlara göre belirgin düştü → konuyu / soruyu gözden geçirin.</summary>
+    TekrarDusus
 }
 
 public enum ImprovementPriority

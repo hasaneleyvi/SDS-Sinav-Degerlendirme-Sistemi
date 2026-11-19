@@ -903,6 +903,11 @@ namespace Sds.Web.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(50);
 
+                    b.Property<int>("RepeatDropThresholdPoints")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(10);
+
                     b.HasKey("Id");
 
                     b.HasIndex("AcademicTermId")
