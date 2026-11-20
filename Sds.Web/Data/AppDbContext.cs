@@ -62,6 +62,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.Name).HasMaxLength(150);
             e.HasIndex(x => x.Name).IsUnique();
+            // Görev 36: bir hesap en fazla bir fakültenin Dekanlığıdır (NULL değerler benzersizlik kuralına takılmaz)
+            e.HasIndex(x => x.DeanUserId).IsUnique();
+            e.HasOne(x => x.DeanUser).WithMany().HasForeignKey(x => x.DeanUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Department>(e =>
@@ -145,7 +148,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<OptikTemplate>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100);
-            e.HasIndex(x => x.Name).IsUnique();
+            // Görev 36: ad fakülte içinde benzersiz (her fakültenin kendi "Fakülte Formu (2026)" şablonu olabilir)
+            e.HasIndex(x => new { x.FacultyId, x.Name }).IsUnique();
+            e.HasOne(x => x.Faculty).WithMany().HasForeignKey(x => x.FacultyId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Sınav silinirse ona bağlı dosya ve anahtar kayıtları da silinir
@@ -237,7 +242,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // Her dönemin tek notlandırma kuralı vardır; dönemler silinmediği için Restrict
         modelBuilder.Entity<GradingRule>(e =>
         {
-            e.HasIndex(x => x.AcademicTermId).IsUnique();
+            // Görev 36: her fakültenin her dönem için tek kuralı (fakülte bazlı notlandırma kuralları)
+            e.HasIndex(x => new { x.AcademicTermId, x.FacultyId }).IsUnique();
+            e.HasOne(x => x.Faculty).WithMany().HasForeignKey(x => x.FacultyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.AcademicTerm).WithMany().HasForeignKey(x => x.AcademicTermId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -276,6 +283,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => x.Action);
             e.HasIndex(x => x.DepartmentId);
+            e.HasIndex(x => x.FacultyId);
         });
 
         // Not değişikliği geçmişi: sınava bağlı (sınav silinince silinir); geri alma satırı eskisini gösterir

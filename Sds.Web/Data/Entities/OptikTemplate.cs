@@ -14,5 +14,11 @@ public class OptikTemplate
     /// <summary>Sihirbazda varsayılan seçili şablon (tek bir şablon; aktif olmalı).</summary>
     public bool IsDefault { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// Görev 36: şablonun fakültesi (her fakültenin kendi şablonları ve kendi varsayılanı; ad fakülte içinde benzersiz). Mevcut şablonlar
+    /// migration'da ilk fakülteye (Teknoloji Fakültesi) bağlandı. null = fakülteye bağlanmamış eski kayıt (sadece hiç fakülte yokken oluşur).
+    /// </summary>
+    public int? FacultyId { get; set; }
+    public Faculty? Faculty { get; set; }
     public List<OptikFormSetting> Versions { get; set; } = [];
 }

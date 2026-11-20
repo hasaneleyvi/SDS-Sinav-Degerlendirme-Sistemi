@@ -11,6 +11,14 @@ public class GradingRule
     public int AcademicTermId { get; set; }
     public AcademicTerm AcademicTerm { get; set; } = null!;
 
+    /// <summary>
+    /// Görev 36: kuralın fakültesi (her fakültenin kendi kuralı; dönem + fakülte benzersiz). Mevcut kurallar migration'da ilk fakülteye
+    /// (Teknoloji Fakültesi) bağlandı. null = fakülteye bağlanmamış eski kayıt (sadece hiç fakülte yokken oluşur; tüm fakültelere geçerli).
+    /// Fakültenin o dönem için kuralı yoksa varsayılan kural (GradeRules.Default) kullanılır.
+    /// </summary>
+    public int? FacultyId { get; set; }
+    public Faculty? Faculty { get; set; }
+
     /// <summary>Varsayılan değerlendirme planı (Dekanlık). Derse özel planı olmayan dersler bunu kullanır.</summary>
     public List<DefaultPlanItem> PlanItems { get; set; } = [];
 

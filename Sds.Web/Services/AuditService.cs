@@ -26,6 +26,8 @@ public static class AuditTargets
     /// <summary>Görev 25: hedef kimliği şablon Id'si.</summary>
     public const string OptikTemplate = "OptikSablon";
     public const string GradingRule = "NotlandirmaKurali";
+    /// <summary>Görev 36: hedef kimliği fakülte Id'si.</summary>
+    public const string Faculty = "Fakulte";
 }
 
 /// <summary>İşlem türlerinin ekranda görünen Türkçe adları.</summary>
@@ -91,6 +93,9 @@ public static class AuditLabels
         AuditAction.BackupRestored => "Yedekten geri yükleme",
         AuditAction.BackupRestoreFailed => "Geri yükleme reddi",
         AuditAction.RoleViewSwitched => "Rol değiştirme",
+        AuditAction.FacultyCreated => "Fakülte ekleme",
+        AuditAction.FacultyUpdated => "Fakülte düzenleme",
+        AuditAction.FacultyDeanAssigned => "Dekanlık hesabı atama",
         _ => action.ToString()
     };
 
@@ -102,7 +107,7 @@ public static class AuditLabels
 /// <summary>İşlem Kayıtları filtresi. Tarihler yerel gün olarak verilir (bitiş günü dahil).</summary>
 public record AuditLogFilter(
     DateTime? From = null, DateTime? To = null, int? UserId = null, AuditAction? Action = null, int? DepartmentId = null,
-    int Page = 0, int PageSize = 25);
+    int Page = 0, int PageSize = 25, int? FacultyId = null);
 
 public record AuditLogRow(
     int Id, DateTime CreatedAt, int? UserId, string UserName, AuditAction Action, string Description,
@@ -136,11 +141,14 @@ public interface IAuditService
     /// <summary>"3301767 Bulut Bilişim (2026-2027 Güz) · Vize" ve dersin bölümü.</summary>
     Task<(string Label, int? DepartmentId)> DescribeExamAsync(int examId);
 
-    /// <summary>Kayıtları filtreler (yeni kayıt en üstte). Sadece Dekanlık (Admin); diğer rollere null.</summary>
-    Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role);
+    /// <summary>
+    /// Kayıtları filtreler (yeni kayıt en üstte). Dekanlık sadece kendi fakültesinin kayıtlarını, Rektörlük tümünü (isterse
+    /// fakülteye göre süzer) görür (Görev 36); diğer rollere null.
+    /// </summary>
+    Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null);
 
-    /// <summary>Filtredeki kullanıcı listesi. Sadece Dekanlık; diğer rollere null.</summary>
-    Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role);
+    /// <summary>Filtredeki kullanıcı listesi (Dekanlık: kendi fakültesi). Diğer rollere null.</summary>
+    Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role, int? actorUserId = null);
 }
 
 public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpContextAccessor? http = null,
@@ -148,8 +156,11 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
 {
     public const int MaxDescriptionLength = 2000;
 
-    /// <summary>İşlem ve hata kayıtlarını sadece Dekanlık görür.</summary>
-    public static bool CanView(UserRole role) => role == UserRole.Admin;
+    /// <summary>
+    /// İşlem ve hata kayıtlarını Dekanlık (sadece kendi fakültesi) ve Rektörlük (tüm fakülteler, fakülte filtresiyle) görür (Görev 36).
+    /// Kapsam: <see cref="FacultyScope.ViewerAsync"/>.
+    /// </summary>
+    public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.Rektorluk;
 
     public async Task LogAsync(AuditAction action, int? userId, string description,
         string? targetType = null, int? targetId = null, int? departmentId = null, string? userName = null)
@@ -170,6 +181,8 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
             entry.UserName = Truncate(userName ?? (userId is int id
                 ? await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.FullName).FirstOrDefaultAsync()
                 : null) ?? string.Empty, 200)!;
+            // Görev 36: fakülte kayıt anında kopyalanır (Dekanlık sadece kendi fakültesinin kayıtlarını görür)
+            entry.FacultyId = await FacultyScope.ForAuditAsync(db, userId, departmentId);
             db.AuditLogs.Add(entry);
             await db.SaveChangesAsync();
         }
@@ -204,12 +217,20 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
         return ($"{course} · {ExamLabels.ExamName(exam.ExamType, exam.Sequence)}", department);
     }
 
-    public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role)
+    public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null)
     {
         if (!CanView(role))
             return null;
+        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return null;
 
         var query = db.AuditLogs.AsNoTracking();
+        // Dekanlık: sadece kendi fakültesi (sunucuda); Rektörlük: isterse fakülte filtresi
+        if (!scope.Unrestricted)
+            query = query.Where(a => a.FacultyId == scope.FacultyId);
+        else if (filter.FacultyId is int facultyId)
+            query = query.Where(a => a.FacultyId == facultyId);
         if (filter.From is DateTime from)
             query = query.Where(a => a.CreatedAt >= LocalDayStartUtc(from));
         if (filter.To is DateTime to)
@@ -241,11 +262,17 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
         };
     }
 
-    public async Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role)
+    public async Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role, int? actorUserId = null)
     {
         if (!CanView(role))
             return null;
-        return await db.Users.AsNoTracking()
+        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return null;
+        var users = db.Users.AsNoTracking();
+        if (!scope.Unrestricted)
+            users = users.Where(u => (u.Department != null && u.Department.FacultyId == scope.FacultyId) || u.Id == actorUserId);
+        return await users
             .OrderBy(u => u.FullName)
             .Select(u => new AuditUserOption(u.Id, u.FullName))
             .ToListAsync();

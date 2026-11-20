@@ -70,7 +70,11 @@ public enum AuditAction
     BackupRestored,
     BackupRestoreFailed,
     // Görev 35: çok rollü kullanıcının görünüm (rol) değiştirmesi — yetkiyi değiştirmez
-    RoleViewSwitched
+    RoleViewSwitched,
+    // Görev 36: fakülte yönetimi (Rektörlük)
+    FacultyCreated,
+    FacultyUpdated,
+    FacultyDeanAssigned
 }
 
 /// <summary>
@@ -92,6 +96,11 @@ public class AuditLog
     public int? TargetId { get; set; }
     /// <summary>İşlemin ilgili olduğu bölüm (filtre için). Fakülte geneli işlemlerde null.</summary>
     public int? DepartmentId { get; set; }
+    /// <summary>
+    /// Görev 36: işlemin fakültesi (filtre için; kayıt anında kopyalanır): bölüm verildiyse bölümün fakültesi, yoksa işlemi yapanın
+    /// fakültesi. Rektörlük ve fakültesi olmayan işlemlerde null (sadece Rektörlük görür).
+    /// </summary>
+    public int? FacultyId { get; set; }
     /// <summary>Okunur Türkçe açıklama, örn. "Kullanıcı eklendi: Dr. Elif Karataş (ekaratas@selcuk.edu.tr)".</summary>
     public string Description { get; set; } = string.Empty;
     public string? IpAddress { get; set; }

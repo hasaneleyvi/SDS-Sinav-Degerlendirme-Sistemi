@@ -182,6 +182,9 @@ namespace Sds.Web.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FacultyId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
@@ -208,6 +211,8 @@ namespace Sds.Web.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("DepartmentId");
+
+                    b.HasIndex("FacultyId");
 
                     b.HasIndex("UserId");
 
@@ -802,12 +807,18 @@ namespace Sds.Web.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("DeanUserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DeanUserId")
+                        .IsUnique();
 
                     b.HasIndex("Name")
                         .IsUnique();
@@ -898,6 +909,9 @@ namespace Sds.Web.Migrations
                     b.Property<int>("AcademicTermId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("FacultyId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("OutcomeThresholdPercent")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -910,7 +924,9 @@ namespace Sds.Web.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AcademicTermId")
+                    b.HasIndex("FacultyId");
+
+                    b.HasIndex("AcademicTermId", "FacultyId")
                         .IsUnique();
 
                     b.ToTable("GradingRules");
@@ -1270,6 +1286,9 @@ namespace Sds.Web.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FacultyId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -1283,7 +1302,7 @@ namespace Sds.Web.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("FacultyId", "Name")
                         .IsUnique();
 
                     b.ToTable("OptikTemplates");
@@ -1842,6 +1861,16 @@ namespace Sds.Web.Migrations
                     b.Navigation("Exam");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.Faculty", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.User", "DeanUser")
+                        .WithMany()
+                        .HasForeignKey("DeanUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("DeanUser");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.GradeChangeLog", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
@@ -1861,7 +1890,14 @@ namespace Sds.Web.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Sds.Web.Data.Entities.Faculty", "Faculty")
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("AcademicTerm");
+
+                    b.Navigation("Faculty");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ImprovementAction", b =>
@@ -1940,6 +1976,16 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.OptikTemplate", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Faculty", "Faculty")
+                        .WithMany()
+                        .HasForeignKey("FacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Faculty");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.OutcomeQuestion", b =>
