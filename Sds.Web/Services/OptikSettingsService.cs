@@ -36,12 +36,48 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     /// <summary>Ayarları değiştirme: sadece Dekanlık.</summary>
     public static bool CanManage(UserRole role) => role == UserRole.Admin;
 
-    public async Task<OptikSettingsForm?> GetAsync(UserRole role)
+    /// <summary>
+    /// Görev 36: şablonların fakültesi. Dekanlık → atandığı fakülte (<see cref="FacultyScope.DeanAsync"/>); bölüm başkanı → bölümünün
+    /// fakültesi. actorUserId verilmeyen eski çağrılar: tek fakülte uyumluluğu (Dekanlık) / tüm şablonlar (başkan). Yetki yoksa Allowed = false.
+    /// </summary>
+    private async Task<(bool Allowed, int? FacultyId)> FacultyOfActorAsync(UserRole role, int? actorUserId)
     {
         if (!CanView(role))
+            return (false, null);
+        if (role == UserRole.Admin)
+        {
+            var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+            return (scope.Allowed, scope.FacultyId);
+        }
+        if (actorUserId is null)
+            return (true, null);
+        var facultyId = await FacultyScope.OfUserAsync(db, actorUserId, role);
+        return (facultyId is not null, facultyId);
+    }
+
+    /// <summary>Şablon işlemi yapanın kapsamında mı (değiştirme işlemleri)? Başka fakültenin şablonu → false.</summary>
+    private async Task<(OptikTemplate? Template, OptikSettingsResult? Error, int? FacultyId)> FindManagedAsync(int templateId, UserRole role, int? actorUserId)
+    {
+        if (!CanManage(role))
+            return (null, new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden }, null);
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
+            return (null, new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden }, null);
+        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        if (template is null)
+            return (null, Invalid(["Optik şablon bulunamadı."]), facultyId);
+        if (facultyId is not null && template.FacultyId is not null && template.FacultyId != facultyId)
+            return (null, new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden }, facultyId);
+        return (template, null, facultyId);
+    }
+
+    public async Task<OptikSettingsForm?> GetAsync(UserRole role, int? actorUserId = null)
+    {
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
             return null;
 
-        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, null);
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, null, facultyId);
         return setting is null ? GetDefaults() : FromEntity(setting);
     }
 
@@ -63,18 +99,23 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     {
         if (!CanManage(role))
             return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
-        var template = await OptikTemplateStore.EnsureDefaultAsync(db);
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var template = await OptikTemplateStore.EnsureDefaultAsync(db, facultyId);
         return await UpdateAsync(template.Id, form, role, actorUserId);
     }
 
-    public async Task<List<OptikTemplateRow>?> ListAsync(UserRole role)
+    public async Task<List<OptikTemplateRow>?> ListAsync(UserRole role, int? actorUserId = null)
     {
-        if (!CanView(role))
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
             return null;
-        if (!await db.OptikTemplates.AnyAsync())
-            await OptikTemplateStore.EnsureDefaultAsync(db);
+        if (!await OptikTemplateStore.InFaculty(db.OptikTemplates, facultyId).AnyAsync())
+            await OptikTemplateStore.EnsureDefaultAsync(db, facultyId);
 
-        var templates = await db.OptikTemplates.AsNoTracking().OrderByDescending(t => t.IsDefault).ThenBy(t => t.Name).ToListAsync();
+        var templates = await OptikTemplateStore.InFaculty(db.OptikTemplates.AsNoTracking(), facultyId)
+            .OrderByDescending(t => t.IsDefault).ThenBy(t => t.Name).ToListAsync();
         var versions = await db.OptikFormSettings.AsNoTracking().Where(s => s.OptikTemplateId != null).ToListAsync();
         // Kullanan sınav sayısı: şablonun herhangi bir sürümüyle okunmuş sınavlar
         var examCounts = await db.Exams.AsNoTracking()
@@ -103,15 +144,20 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     {
         if (!CanManage(role))
             return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
+            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
+        // Görev 36: yeni şablon Dekanlığın fakültesine eklenir (tek fakülte uyumluluğunda ilk fakülte)
+        facultyId ??= await FacultyScope.FirstFacultyIdAsync(db);
         var name = (form.Name ?? string.Empty).Trim();
-        var errors = await ValidateNameAsync(name, null);
+        var errors = await ValidateNameAsync(name, null, facultyId);
         errors.AddRange(Validate(form));
         if (errors.Count > 0)
             return Invalid(errors);
 
-        var template = new OptikTemplate { Name = name };
-        // İlk şablon ise varsayılan olur
-        template.IsDefault = !await db.OptikTemplates.AnyAsync();
+        var template = new OptikTemplate { Name = name, FacultyId = facultyId };
+        // Fakültenin ilk şablonu ise varsayılan olur
+        template.IsDefault = !await db.OptikTemplates.AnyAsync(t => t.FacultyId == facultyId);
         var version = ToEntity(form);
         version.OptikTemplate = template;
         db.OptikTemplates.Add(template);
@@ -126,14 +172,12 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public async Task<OptikSettingsResult> UpdateAsync(int templateId, OptikSettingsForm form, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
-            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
-        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        var (template, error, _) = await FindManagedAsync(templateId, role, actorUserId);
         if (template is null)
-            return Invalid(["Optik şablon bulunamadı."]);
+            return error!;
 
         var name = (form.Name ?? string.Empty).Trim();
-        var errors = await ValidateNameAsync(name, templateId);
+        var errors = await ValidateNameAsync(name, templateId, template.FacultyId);
         errors.AddRange(Validate(form));
         if (errors.Count > 0)
             return Invalid(errors);
@@ -193,11 +237,9 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public async Task<OptikSettingsResult> SetActiveAsync(int templateId, bool active, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
-            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
-        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        var (template, error, _) = await FindManagedAsync(templateId, role, actorUserId);
         if (template is null)
-            return Invalid(["Optik şablon bulunamadı."]);
+            return error!;
         if (!active && template.IsDefault)
             return Invalid(["Varsayılan şablon pasif yapılamaz; önce başka bir şablonu varsayılan yapın."]);
         if (template.IsActive == active)
@@ -215,17 +257,16 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
 
     public async Task<OptikSettingsResult> SetDefaultAsync(int templateId, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
-            return new OptikSettingsResult { Status = OptikSettingsStatus.Forbidden };
-        var template = await db.OptikTemplates.FirstOrDefaultAsync(t => t.Id == templateId);
+        var (template, error, _) = await FindManagedAsync(templateId, role, actorUserId);
         if (template is null)
-            return Invalid(["Optik şablon bulunamadı."]);
+            return error!;
         if (!template.IsActive)
             return Invalid(["Pasif şablon varsayılan yapılamaz."]);
         if (template.IsDefault)
             return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
 
-        var previous = await db.OptikTemplates.Where(t => t.IsDefault).ToListAsync();
+        // Varsayılan fakülte içinde tektir (Görev 36)
+        var previous = await db.OptikTemplates.Where(t => t.IsDefault && t.FacultyId == template.FacultyId).ToListAsync();
         foreach (var p in previous)
             p.IsDefault = false;
         template.IsDefault = true;
@@ -236,10 +277,13 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         return new OptikSettingsResult { Status = OptikSettingsStatus.Ok, TemplateId = templateId };
     }
 
-    public async Task<List<OptikTemplateOption>> ActiveTemplatesAsync()
+    public async Task<List<OptikTemplateOption>> ActiveTemplatesAsync(int? courseId = null)
     {
+        // Görev 36: dersin fakültesinin şablonları
+        var facultyId = courseId is int c ? await FacultyScope.OfCourseAsync(db, c) : null;
         var current = await db.OptikFormSettings.AsNoTracking()
             .Where(s => s.RetiredAt == null && s.OptikTemplate != null && s.OptikTemplate.IsActive)
+            .Where(s => facultyId == null || s.OptikTemplate!.FacultyId == facultyId || s.OptikTemplate!.FacultyId == null)
             .Select(s => new { s.OptikTemplateId, s.OptikTemplate!.Name, s.Version, s.OptikTemplate.IsDefault })
             .ToListAsync();
         return current
@@ -297,13 +341,14 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         return Preview(stream, form, role);
     }
 
-    private async Task<List<string>> ValidateNameAsync(string name, int? templateId)
+    private async Task<List<string>> ValidateNameAsync(string name, int? templateId, int? facultyId)
     {
         if (name.Length == 0)
             return ["Şablon adı boş olamaz."];
         if (name.Length > MaxNameLength)
             return [$"Şablon adı en fazla {MaxNameLength} karakter olabilir."];
-        var names = await db.OptikTemplates.AsNoTracking().Where(t => t.Id != templateId).Select(t => t.Name).ToListAsync();
+        // Ad fakülte içinde benzersiz (Görev 36)
+        var names = await db.OptikTemplates.AsNoTracking().Where(t => t.Id != templateId && t.FacultyId == facultyId).Select(t => t.Name).ToListAsync();
         return names.Any(n => string.Equals(n.Trim(), name, StringComparison.CurrentCultureIgnoreCase))
             ? [$"\"{name}\" adlı bir şablon zaten var."]
             : [];

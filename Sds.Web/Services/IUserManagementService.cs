@@ -20,7 +20,9 @@ public record UserRow(
     int Id, string Title, string FirstName, string LastName, string FullName,
     string Email, string EmployeeNumber, UserRole Role, bool IsActive,
     List<string> Courses, bool CanEdit, bool IsSelf,
-    int? DepartmentId = null, string? DepartmentName = null);
+    int? DepartmentId = null, string? DepartmentName = null,
+    /// <summary>Görev 36: Dekanlık hesabının atandığı fakülte (atanmamışsa null).</summary>
+    string? DeanOfFaculty = null);
 
 public enum UserActionStatus
 {

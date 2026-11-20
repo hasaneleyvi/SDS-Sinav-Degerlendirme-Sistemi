@@ -31,14 +31,22 @@ public class AiRequestLogService(AppDbContext db)
         return entry;
     }
 
-    /// <summary>Kayıtlar (yeni en üstte). Sadece Dekanlık; diğer rollere null. status null: hepsi.</summary>
-    public async Task<AiRequestLogPage?> SearchAsync(int page, int pageSize, AiRequestStatus? status, UserRole role)
+    /// <summary>
+    /// Kayıtlar (yeni en üstte). Sadece Dekanlık ve sadece kendi fakültesinin bölümlerindeki sınavlar (Görev 36); diğer rollere null.
+    /// status null: hepsi.
+    /// </summary>
+    public async Task<AiRequestLogPage?> SearchAsync(int page, int pageSize, AiRequestStatus? status, UserRole role, int? actorUserId = null)
     {
-        if (!AuditService.CanView(role))
+        if (role != UserRole.Admin)
+            return null;
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
             return null;
 
         pageSize = Math.Clamp(pageSize, 1, 200);
         var query = db.AiRequestLogs.AsNoTracking();
+        if (!scope.Unrestricted)
+            query = query.Where(l => l.DepartmentId != null && db.Departments.Any(d => d.Id == l.DepartmentId && d.FacultyId == scope.FacultyId));
         if (status is { } s)
             query = query.Where(l => l.Status == s);
         var total = await query.CountAsync();

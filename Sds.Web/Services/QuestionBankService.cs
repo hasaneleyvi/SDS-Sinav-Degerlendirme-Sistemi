@@ -186,6 +186,12 @@ public static class RepeatTrends
     }
 
     /// <summary>Dönemin düşüş eşiği (sınavın dersinin dönemi); kural kaydı yoksa varsayılan.</summary>
+    /// <summary>Görev 36: dersin (dönem + fakülte) düşüş eşiği; kural kaydı yoksa varsayılan.</summary>
+    public static async Task<int> ThresholdForCourseAsync(AppDbContext db, int courseId) =>
+        await (await GradingRuleService.CourseRuleQueryAsync(db, courseId)).AsNoTracking()
+            .Select(r => (int?)r.RepeatDropThresholdPoints)
+            .FirstOrDefaultAsync() ?? DefaultDropThresholdPoints;
+
     public static async Task<int> ThresholdForTermAsync(AppDbContext db, int termId) =>
         await db.GradingRules.AsNoTracking()
             .Where(r => r.AcademicTermId == termId)
@@ -286,7 +292,7 @@ public class QuestionBankService(AppDbContext db, CourseService courses, IExamRe
             .FirstOrDefaultAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
         if (exam is null || (await AccessAsync(exam.CourseId, userId, role)).Status != QuestionBankStatus.Ok)
             return ExamRepeatTrends.Empty;
-        var threshold = await RepeatTrends.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+        var threshold = await RepeatTrends.ThresholdForCourseAsync(db, exam.CourseId);
 
         var (usages, _, _) = await LoadUsagesAsync(exam.CourseId, userId, role);
         var current = usages.Where(u => u.Exam.Id == examId).ToList();

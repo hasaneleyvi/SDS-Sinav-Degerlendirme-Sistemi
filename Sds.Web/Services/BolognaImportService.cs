@@ -229,6 +229,9 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
         var department = await db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == target);
         if (department is null)
             return new Scope(BolognaStatus.NotFound);
+        // Görev 36: Dekanlık sadece kendi fakültesinin bölümlerini görüntüler (Rektörlük hiç göremez: yukarıda Forbidden)
+        if (role == UserRole.Admin && !(await FacultyScope.DeanAsync(db, userId, role)).Includes(department.FacultyId))
+            return new Scope(BolognaStatus.Forbidden);
         var term = await db.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.IsActive);
         if (term is null)
             return new Scope(BolognaStatus.NoActiveTerm);

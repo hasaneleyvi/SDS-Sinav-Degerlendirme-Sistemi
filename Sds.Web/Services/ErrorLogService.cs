@@ -23,8 +23,11 @@ public interface IErrorLogService
     /// <summary>Hatayı kaydeder; asla exception fırlatmaz.</summary>
     Task LogAsync(Exception exception, string? path, int? userId, string level = "Error");
 
-    /// <summary>Kayıtlar (yeni en üstte). Sadece Dekanlık; diğer rollere null.</summary>
-    Task<ErrorLogPage?> SearchAsync(int page, int pageSize, UserRole role);
+    /// <summary>
+    /// Kayıtlar (yeni en üstte). Dekanlık: sadece kendi fakültesinin kullanıcılarının hataları; Rektörlük: tümü (facultyId ile
+    /// süzülebilir; Görev 36). Diğer rollere null.
+    /// </summary>
+    Task<ErrorLogPage?> SearchAsync(int page, int pageSize, UserRole role, int? actorUserId = null, int? facultyId = null);
 }
 
 public class ErrorLogService(DbContextOptions<AppDbContext> options, ILogger<ErrorLogService>? logger = null) : IErrorLogService
@@ -62,15 +65,28 @@ public class ErrorLogService(DbContextOptions<AppDbContext> options, ILogger<Err
         }
     }
 
-    public async Task<ErrorLogPage?> SearchAsync(int page, int pageSize, UserRole role)
+    public async Task<ErrorLogPage?> SearchAsync(int page, int pageSize, UserRole role, int? actorUserId = null, int? facultyId = null)
     {
         if (!AuditService.CanView(role))
             return null;
 
         await using var db = new AppDbContext(options);
+        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return null;
+        // Hata kaydında fakülte sütunu yok: hatanın kullanıcısının (bugünkü) fakültesine göre süzülür — bölümünün fakültesi veya
+        // Dekanlığı olduğu fakülte. Kullanıcısı olmayan hatalar sadece süzülmemiş (Rektörlük) listede görünür.
+        var filterFaculty = scope.Unrestricted ? facultyId : scope.FacultyId;
+        var errors = db.ErrorLogs.AsNoTracking();
+        if (!scope.Unrestricted || facultyId is not null)
+        {
+            var scopedUserIds = db.Users.Where(u => (u.Department != null && u.Department.FacultyId == filterFaculty)
+                || db.Faculties.Any(f => f.Id == filterFaculty && f.DeanUserId == u.Id)).Select(u => u.Id);
+            errors = errors.Where(e => e.UserId != null && scopedUserIds.Contains(e.UserId.Value));
+        }
         pageSize = Math.Clamp(pageSize, 1, 200);
-        var total = await db.ErrorLogs.CountAsync();
-        var logs = await db.ErrorLogs.AsNoTracking()
+        var total = await errors.CountAsync();
+        var logs = await errors
             .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
             .Skip(Math.Max(page, 0) * pageSize)
             .Take(pageSize)

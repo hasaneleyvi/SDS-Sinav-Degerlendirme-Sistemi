@@ -71,6 +71,17 @@ public class AssessmentPlanService(AppDbContext db, CourseService courses, IAudi
     }
 
     /// <summary>
+    /// Görev 36: dersin varsayılan planı = dersin döneminin VE fakültesinin kuralındaki plan (fakülte bazlı notlandırma kuralları);
+    /// kural/satır yoksa <see cref="AssessmentPlans.Default"/>.
+    /// </summary>
+    public static async Task<IReadOnlyList<PlanComponent>> GetCourseDefaultPlanAsync(AppDbContext db, int courseId)
+    {
+        var rule = await (await GradingRuleService.CourseRuleQueryAsync(db, courseId)).AsNoTracking()
+            .Include(r => r.PlanItems).FirstOrDefaultAsync();
+        return rule is null || rule.PlanItems.Count == 0 ? AssessmentPlans.Default : GradingRuleService.ToPlan(rule.PlanItems);
+    }
+
+    /// <summary>
     /// Dersin kullandığı plan (yetki kontrolü YOK: çağıran servis kendi yetkisini kontrol eder).
     /// Derse özel satır varsa onlar, yoksa dersin döneminin varsayılan planı.
     /// </summary>
@@ -79,8 +90,7 @@ public class AssessmentPlanService(AppDbContext db, CourseService courses, IAudi
         var items = await db.CoursePlanItems.AsNoTracking().Where(i => i.CourseId == courseId).ToListAsync();
         if (items.Count > 0)
             return new EffectivePlan(ToPlan(items), true);
-        var termId = await db.Courses.AsNoTracking().Where(c => c.Id == courseId).Select(c => c.AcademicTermId).FirstOrDefaultAsync();
-        return new EffectivePlan(await GetDefaultPlanAsync(db, termId), false);
+        return new EffectivePlan(await GetCourseDefaultPlanAsync(db, courseId), false);
     }
 
     private static List<PlanComponent> ToPlan(IEnumerable<CoursePlanItem> items) =>
@@ -107,7 +117,7 @@ public class AssessmentPlanService(AppDbContext db, CourseService courses, IAudi
             Status = CoursePlanStatus.Ok,
             Plan = plan.Items,
             IsCustom = plan.IsCustom,
-            DefaultPlan = await GetDefaultPlanAsync(db, course.TermId),
+            DefaultPlan = await GetCourseDefaultPlanAsync(db, courseId),
             IsResponsible = responsible,
             CanEdit = responsible && !course.IsReadOnly
         };
@@ -148,7 +158,7 @@ public class AssessmentPlanService(AppDbContext db, CourseService courses, IAudi
         }
 
         var before = await GetEffectivePlanAsync(db, courseId);
-        var target = newPlan ?? await GetDefaultPlanAsync(db, access.Course!.TermId);
+        var target = newPlan ?? await GetCourseDefaultPlanAsync(db, courseId);
 
         // Sınavı olan bir bileşen plandan çıkarılamaz (Final silinirse Bütünleme de plansız kalır)
         var examSlots = await db.Exams.AsNoTracking().Where(e => e.CourseId == courseId)

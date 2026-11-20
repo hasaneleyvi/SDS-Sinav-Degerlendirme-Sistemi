@@ -65,8 +65,11 @@ public static class DemoPastTermSeeder
         var examId = created.Exam!.Id;
 
         // Adım 1: dosyalar. Örnek dosyalar Standart Form düzeninde: varsayılan şablon (Görev 34: Fakülte Formu) değil, Standart Form açıkça seçilir
+        // Görev 36: şablonlar fakülte bazlı → dersin fakültesinin Standart Form'u
+        var facultyId = await FacultyScope.OfCourseAsync(db, courseId);
         var standardId = await db.OptikTemplates.AsNoTracking()
-            .Where(t => t.Name == OptikTemplateStore.StandardName).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+            .Where(t => t.Name == OptikTemplateStore.StandardName && (t.FacultyId == facultyId || t.FacultyId == null))
+            .OrderByDescending(t => t.FacultyId).Select(t => (int?)t.Id).FirstOrDefaultAsync();
         await using (var optik = File.OpenRead(Path.Combine(sampleDir, optikFile)))
         await using (var list = File.OpenRead(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
         {

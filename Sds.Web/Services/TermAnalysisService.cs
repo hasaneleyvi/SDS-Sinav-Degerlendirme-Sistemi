@@ -224,7 +224,7 @@ public class TermAnalysisService(
             Letters = LetterDistribution(current.Rows, current.Rule.Letters),
             Components = components,
             Outcomes = outcomeRows,
-            OutcomeThresholdPercent = await OutcomeAnalysis.ThresholdForTermAsync(db, info.AcademicTermId),
+            OutcomeThresholdPercent = await OutcomeAnalysis.ThresholdForCourseAsync(db, courseId),
             Comparison = comparison,
             HiddenTerms = hidden,
             OutcomeBaselineTerm = baseline,

@@ -17,18 +17,29 @@ public class PasswordResetService(AppDbContext db, IAuditService? audit = null) 
 
     private readonly PasswordHasher<User> _hasher = new();
 
-    public static bool CanManage(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+    public static bool CanManage(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani or UserRole.Rektorluk;
 
     /// <summary>
-    /// İşlemi yapanın görebileceği talepler: Admin hepsini; bölüm başkanı kendi bölümündeki (Admin olmayan)
-    /// kullanıcıların taleplerini. Yetki yoksa null.
+    /// İşlemi yapanın görebileceği talepler (Görev 36): Rektörlük → Dekanlık hesaplarının talepleri; Dekanlık → kendi fakültesinin
+    /// bölümlerindeki (Dekanlık/Rektörlük olmayan) kullanıcıların talepleri (tek fakülte uyumluluğunda hepsi); bölüm başkanı → kendi
+    /// bölümündeki (Admin olmayan) kullanıcıların talepleri. Yetki yoksa null.
     /// </summary>
     private async Task<IQueryable<PasswordResetRequest>?> ScopedRequestsAsync(int actorUserId, UserRole role)
     {
         if (!CanManage(role))
             return null;
+        if (role == UserRole.Rektorluk)
+            return db.PasswordResetRequests.Where(r => r.User.Role == UserRole.Admin);
         if (role == UserRole.Admin)
-            return db.PasswordResetRequests;
+        {
+            var faculty = await FacultyScope.DeanAsync(db, actorUserId, role);
+            if (!faculty.Allowed)
+                return null;
+            return faculty.Unrestricted
+                ? db.PasswordResetRequests.Where(r => r.User.Role != UserRole.Rektorluk)
+                : db.PasswordResetRequests.Where(r => r.User.Department != null && r.User.Department.FacultyId == faculty.FacultyId
+                    && r.User.Role != UserRole.Admin && r.User.Role != UserRole.Rektorluk);
+        }
 
         var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
         if (departmentId is null)

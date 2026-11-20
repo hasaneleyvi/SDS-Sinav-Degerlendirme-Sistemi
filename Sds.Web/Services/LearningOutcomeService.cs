@@ -575,7 +575,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         // Eşik: geçici değer (sınav analiz sayfası) veya sınavın döneminin Notlandırma Kuralları eşiği
         var threshold = thresholdPercent is int t and >= 1 and <= 100
             ? t
-            : await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+            : await OutcomeAnalysis.ThresholdForCourseAsync(db, exam.CourseId);
         var links = await LoadLinksAsync(db, examId);
         var items = await OutcomesForExamAsync(db, exam.CourseId, examId);
 
@@ -611,7 +611,7 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var exam = await db.Exams.AsNoTracking().Include(e => e.Course).FirstAsync(e => e.Id == examId);
         var threshold = thresholdPercent is int t and >= 1 and <= 100
             ? t
-            : await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+            : await OutcomeAnalysis.ThresholdForCourseAsync(db, exam.CourseId);
         var links = await LoadLinksAsync(db, examId);
         var items = await OutcomesForExamAsync(db, exam.CourseId, examId);
         var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());

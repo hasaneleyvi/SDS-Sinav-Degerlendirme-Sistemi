@@ -37,6 +37,8 @@ public record ExamFileSummary(ExamFileStatus Status, int OptikRecordCount, int K
     public string? OptikTemplateLabel { get; init; }
     /// <summary>Sınavın kullandığı şablon (yeniden yüklemede önceden seçili gelir).</summary>
     public int? OptikTemplateId { get; init; }
+    /// <summary>Görev 36: sınavın dersi (sihirbazda sadece dersin fakültesinin şablonları listelenir).</summary>
+    public int? CourseId { get; init; }
 }
 
 public interface IExamFileService

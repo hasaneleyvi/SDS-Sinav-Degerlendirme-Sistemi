@@ -39,10 +39,15 @@ public class DepartmentReport
     public int CompletedCount => Courses.Count(c => c.Completed);
 }
 
+/// <summary>Görev 36: Fakülte Raporu sayfasındaki fakülte seçeneği.</summary>
+public record FacultyOption(int Id, string Name);
+
 public class FacultyReport
 {
     public ReportStatus Status { get; init; }
     public bool Ok => Status == ReportStatus.Ok;
+    /// <summary>Görev 36: raporun fakültesi (tek fakülte uyumluluğunda null = tüm bölümler).</summary>
+    public int? FacultyId { get; init; }
     public string FacultyName { get; init; } = string.Empty;
     public int TermId { get; init; }
     public string Year { get; init; } = string.Empty;
@@ -66,7 +71,8 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
         "aynı öğrenci iki derste ise iki kayıt sayılır). Değerlendirmesi tamamlanmamış dersler sayılara girmez.";
 
     public static bool CanViewDepartmentReport(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
-    public static bool CanViewFacultyReport(UserRole role) => role == UserRole.Admin;
+    /// <summary>Görev 36: Dekanlık kendi fakültesinin, Rektörlük tüm fakültelerin raporunu görür.</summary>
+    public static bool CanViewFacultyReport(UserRole role) => role is UserRole.Admin or UserRole.Rektorluk;
 
     /// <summary>
     /// Raporu açılacak bölüm: başkan için başkanı olduğu bölüm (başka bölüm istenirse Forbidden); Dekanlık için istenen bölüm
@@ -87,20 +93,35 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
         }
         if (role != UserRole.Admin)
             return (ReportStatus.Forbidden, null);
-        var id = departmentId ?? await db.Departments.AsNoTracking().OrderBy(d => d.Name).Select(d => (int?)d.Id).FirstOrDefaultAsync();
-        if (id is null || !await db.Departments.AnyAsync(d => d.Id == id))
+        // Görev 36: Dekanlık sadece kendi fakültesinin bölümleri (her istekte veritabanından)
+        var faculty = await FacultyScope.DeanAsync(db, userId, role);
+        if (!faculty.Allowed)
+            return (ReportStatus.Forbidden, null);
+        var departments = db.Departments.AsNoTracking();
+        var id = departmentId ?? await departments.Where(d => faculty.Unrestricted || d.FacultyId == faculty.FacultyId)
+            .OrderBy(d => d.Name).Select(d => (int?)d.Id).FirstOrDefaultAsync();
+        var facultyId = id is int i ? await FacultyScope.OfDepartmentAsync(db, i) : null;
+        if (facultyId is null)
             return (ReportStatus.NotFound, null);
+        if (!faculty.Includes(facultyId))
+            return (ReportStatus.Forbidden, null);
         return (ReportStatus.Ok, id);
     }
 
-    /// <summary>Sayfadaki bölüm seçenekleri: Dekanlık tüm bölümler, başkan sadece kendi bölümü.</summary>
+    /// <summary>Sayfadaki bölüm seçenekleri: Dekanlık kendi fakültesinin bölümleri (Görev 36), başkan sadece kendi bölümü.</summary>
     public Task<List<DepartmentOption>> GetDepartmentOptionsAsync(int userId, UserRole role) =>
         GetDepartmentOptionsAsync(db, userId, role);
 
     public static async Task<List<DepartmentOption>> GetDepartmentOptionsAsync(AppDbContext db, int userId, UserRole role)
     {
         if (role == UserRole.Admin)
-            return await db.Departments.AsNoTracking().OrderBy(d => d.Name).Select(d => new DepartmentOption(d.Id, d.Name, d.Code)).ToListAsync();
+        {
+            var faculty = await FacultyScope.DeanAsync(db, userId, role);
+            if (!faculty.Allowed)
+                return [];
+            return await db.Departments.AsNoTracking().Where(d => faculty.Unrestricted || d.FacultyId == faculty.FacultyId)
+                .OrderBy(d => d.Name).Select(d => new DepartmentOption(d.Id, d.Name, d.Code)).ToListAsync();
+        }
         var headed = await DepartmentScope.HeadedDepartmentAsync(db, userId, role);
         return headed is null ? [] : await db.Departments.AsNoTracking().Where(d => d.Id == headed).Select(d => new DepartmentOption(d.Id, d.Name, d.Code)).ToListAsync();
     }
@@ -137,15 +158,53 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
         };
     }
 
-    public async Task<FacultyReport> GetFacultyReportAsync(int? termId, int userId, UserRole role)
+    /// <summary>
+    /// Raporu açılacak fakülte (Görev 36): Dekanlık → Dekanlığı olduğu fakülte (başka fakülte istenirse Forbidden; tek fakülte
+    /// uyumluluğunda tüm bölümler, facultyId null); Rektörlük → istenen fakülte (verilmezse ilk fakülte). Diğer roller Forbidden.
+    /// </summary>
+    public async Task<(ReportStatus Status, int? FacultyId)> ResolveFacultyAsync(int? facultyId, int userId, UserRole role)
     {
         if (!CanViewFacultyReport(role))
-            return new FacultyReport { Status = ReportStatus.Forbidden };
+            return (ReportStatus.Forbidden, null);
+        var scope = await FacultyScope.ViewerAsync(db, userId, role);
+        if (!scope.Allowed)
+            return (ReportStatus.Forbidden, null);
+        if (role == UserRole.Admin)
+        {
+            if (!scope.Unrestricted)
+                return facultyId is int requested && requested != scope.FacultyId ? (ReportStatus.Forbidden, null) : (ReportStatus.Ok, scope.FacultyId);
+            // Tek fakülte uyumluluğu: eski davranış (tüm bölümler)
+            return facultyId is int f && f != scope.FacultyId ? (ReportStatus.Forbidden, null) : (ReportStatus.Ok, null);
+        }
+        var id = facultyId ?? await FacultyScope.FirstFacultyIdAsync(db);
+        if (id is null || !await db.Faculties.AnyAsync(f => f.Id == id))
+            return (ReportStatus.NotFound, null);
+        return (ReportStatus.Ok, id);
+    }
+
+    /// <summary>Fakülte Raporu sayfasındaki fakülte seçenekleri: Rektörlük tümü, Dekanlık sadece kendi fakültesi.</summary>
+    public async Task<List<FacultyOption>> GetFacultyOptionsAsync(int userId, UserRole role)
+    {
+        var scope = await FacultyScope.ViewerAsync(db, userId, role);
+        if (!scope.Allowed)
+            return [];
+        return await db.Faculties.AsNoTracking().Where(f => scope.Unrestricted || f.Id == scope.FacultyId)
+            .OrderBy(f => f.Name).Select(f => new FacultyOption(f.Id, f.Name)).ToListAsync();
+    }
+
+    public async Task<FacultyReport> GetFacultyReportAsync(int? termId, int userId, UserRole role, int? facultyId = null)
+    {
+        var (status, resolved) = await ResolveFacultyAsync(facultyId, userId, role);
+        if (status != ReportStatus.Ok)
+            return new FacultyReport { Status = status };
         var term = await TermAsync(termId);
         if (term is null)
             return new FacultyReport { Status = ReportStatus.NotFound };
 
-        var departments = await db.Departments.AsNoTracking().Include(d => d.Faculty).Include(d => d.HeadUser).OrderBy(d => d.Name).ToListAsync();
+        var departments = await db.Departments.AsNoTracking().Include(d => d.Faculty).Include(d => d.HeadUser)
+            .Where(d => resolved == null || d.FacultyId == resolved)
+            .OrderBy(d => d.Name).ToListAsync();
+        var facultyName = resolved is int fid ? await db.Faculties.AsNoTracking().Where(f => f.Id == fid).Select(f => f.Name).FirstAsync() : null;
         var rows = new List<DepartmentSummaryRow>();
         foreach (var department in departments)
         {
@@ -158,7 +217,8 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
         return new FacultyReport
         {
             Status = ReportStatus.Ok,
-            FacultyName = string.Join(", ", departments.Select(d => d.Faculty.Name).Distinct()),
+            FacultyId = resolved,
+            FacultyName = facultyName ?? string.Join(", ", departments.Select(d => d.Faculty.Name).Distinct()),
             TermId = term.Id,
             Year = term.Year,
             Semester = term.Semester,

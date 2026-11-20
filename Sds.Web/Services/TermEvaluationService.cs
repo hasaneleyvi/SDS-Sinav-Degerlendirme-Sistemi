@@ -115,7 +115,8 @@ public class TermEvaluationService(AppDbContext db, CourseService courses, Gradi
             bySlot[exam.Slot] = new TermExamScores(examRows.ToDictionary(r => r.StudentNumber, r => r.DisplayScore));
         }
 
-        var rule = await rules.GetRuleAsync(termId);
+        // Görev 36: dersin fakültesinin kuralı (dönem + fakülte)
+        var rule = await rules.GetCourseRuleAsync(courseId);
         var students = names.Select(n => new TermStudent(n.Key, n.Value)).ToList();
         var rows = Calculate(students, plan.Items, bySlot, rule.Letters);
 

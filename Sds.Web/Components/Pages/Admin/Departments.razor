@@ -70,7 +70,8 @@ else
             <MudTextField T="string" @bind-Value="_form.Name" Label="Bölüm Adı" Required="true" Variant="Variant.Outlined" MaxLength="150" />
             <MudTextField T="string" @bind-Value="_form.Code" Label="Bölüm Kodu" Required="true" Variant="Variant.Outlined" MaxLength="10"
                           HelperText="Örn. BM, EEM" />
-            <MudText Typo="Typo.caption" Class="mud-text-secondary">Fakülte: @DepartmentService.DefaultFacultyName</MudText>
+            @* Görev 36: bölüm Dekanlığın kendi fakültesine eklenir (sunucuda) *@
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Fakülte: @(_rows?.FirstOrDefault()?.FacultyName ?? "Dekanlığınızın fakültesi")</MudText>
         </MudStack>
     </DialogContent>
     <DialogActions>
@@ -156,7 +157,7 @@ else
         _loading = false;
     }
 
-    private async Task LoadAsync() => _rows = await DepartmentService.GetDepartmentsAsync(_role);
+    private async Task LoadAsync() => _rows = await DepartmentService.GetDepartmentsAsync(_role, _userId);
 
     private void OpenAdd()
     {
@@ -195,7 +196,7 @@ else
     {
         _headDepartment = row;
         _headError = null;
-        _candidates = await DepartmentService.GetHeadCandidatesAsync(row.Id, _role);
+        _candidates = await DepartmentService.GetHeadCandidatesAsync(row.Id, _role, _userId);
         _selectedHeadId = row.HeadUserId;
         _headVisible = true;
     }

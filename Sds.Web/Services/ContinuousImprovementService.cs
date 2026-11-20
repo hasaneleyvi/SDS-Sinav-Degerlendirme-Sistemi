@@ -143,9 +143,19 @@ public partial class ContinuousImprovementService(AppDbContext db, CourseService
         };
     }
 
-    /// <summary>Dekanlık: fakültedeki tüm eylemler (salt okunur). Diğer rollere null.</summary>
-    public async Task<List<ImprovementActionRow>?> GetAllAsync(UserRole role) =>
-        role == UserRole.Admin ? await RowsAsync(db.ImprovementActions) : null;
+    /// <summary>
+    /// Dekanlık: fakültedeki tüm eylemler (salt okunur; Görev 36: sadece kendi fakültesinin dersleri). Diğer rollere null.
+    /// </summary>
+    public async Task<List<ImprovementActionRow>?> GetAllAsync(UserRole role, int? actorUserId = null)
+    {
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return null;
+        var actions = db.ImprovementActions.AsQueryable();
+        if (!scope.Unrestricted)
+            actions = actions.Where(a => a.Course.Department.FacultyId == scope.FacultyId);
+        return await RowsAsync(actions);
+    }
 
     private async Task<List<ImprovementActionRow>> RowsAsync(IQueryable<ImprovementAction> query)
     {
@@ -384,7 +394,14 @@ public partial class ContinuousImprovementService(AppDbContext db, CourseService
     private async Task<(CourseAccessStatus View, CourseAccessStatus Edit)> AccessAsync(int courseId, int userId, UserRole role)
     {
         if (role == UserRole.Admin)
-            return (await db.Courses.AnyAsync(c => c.Id == courseId) ? CourseAccessStatus.Allowed : CourseAccessStatus.NotFound, CourseAccessStatus.Forbidden);
+        {
+            // Görev 36: Dekanlık sadece kendi fakültesinin derslerini görür
+            var facultyId = await FacultyScope.OfCourseAsync(db, courseId);
+            if (facultyId is null)
+                return (CourseAccessStatus.NotFound, CourseAccessStatus.Forbidden);
+            return ((await FacultyScope.DeanAsync(db, userId, role)).Includes(facultyId) ? CourseAccessStatus.Allowed : CourseAccessStatus.Forbidden,
+                CourseAccessStatus.Forbidden);
+        }
         var view = await courses.GetCourseForUserAsync(courseId, userId, role);
         return (view.Status, CourseService.EditAccess(view).Status);
     }

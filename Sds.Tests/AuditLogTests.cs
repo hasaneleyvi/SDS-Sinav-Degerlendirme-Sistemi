@@ -172,10 +172,15 @@ public sealed class AuditLogTests : IDisposable
     public async Task UpdateUser_WithRoleChange_LogsUpdateAndRoleChange()
     {
         var service = new UserManagementService(_db);
+        // Görev 36: Dekanlık rolü artık formdan verilemez (Öğretim Üyesi → Dekanlık yerine ters yön denenir): ikinci bir Dekanlık
+        // hesabı (eski veri) Öğretim Üyesi yapılır. Kayıt kuralı aynı: düzenleme + rol değişikliği iki ayrı satır.
+        _colleague.Role = UserRole.Admin;
+        _colleague.DepartmentId = null;
+        await _db.SaveChangesAsync();
         var result = await service.UpdateAsync(_colleague.Id, new UserForm
         {
             FirstName = "Elif", LastName = "Karataş", Email = _colleague.Email, EmployeeNumber = _colleague.EmployeeNumber,
-            Role = UserRole.Admin
+            Role = UserRole.OgretimUyesi, DepartmentId = _bm.Id
         }, _dean.Id, UserRole.Admin);
 
         Assert.True(result.Ok);

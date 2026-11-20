@@ -212,7 +212,7 @@ public class ExamReportService(
         var discrimination = ItemDiscrimination.Calculate(points, questions.Where(q => !q.IsCancelled).Select(q => q.QuestionNo));
         questions = questions.Select(q => discrimination.TryGetValue(q.QuestionNo, out var d) ? q with { Discrimination = d } : q).ToList();
         var mixed = MixedExam.IsMixed(exam.Format);
-        var defaultThreshold = await OutcomeAnalysis.ThresholdForTermAsync(db, exam.Course.AcademicTermId);
+        var defaultThreshold = await OutcomeAnalysis.ThresholdForCourseAsync(db, exam.CourseId);
         var outcomeRows = await LoadOutcomesAsync(examId, userId, role, outcomeThresholdPercent);
 
         return new ExamReport

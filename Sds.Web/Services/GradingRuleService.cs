@@ -27,6 +27,8 @@ public class GradingRulePage
     public bool CanEdit { get; init; }
     public GradingRuleData Rule { get; init; } = GradeRules.Default;
     public List<TermOption> Terms { get; init; } = [];
+    /// <summary>Görev 36: kuralın fakültesi (sayfa başlığında).</summary>
+    public string? FacultyName { get; init; }
     public bool Ok => Status == GradingRuleStatus.Ok;
 }
 
@@ -63,22 +65,55 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
     public static bool CanManageRules(UserRole role) => role == UserRole.Admin;
 
     /// <summary>
-    /// Dönemin kuralı. Kayıt yoksa (eski veri) varsayılan kural döner; bu metot veritabanına yazmaz.
-    /// Yetki kontrolü yapmaz: çağıran servis (örn. dönem değerlendirmesi) kendi yetkisini kontrol eder.
+    /// Görev 36 — fakültenin dönem kuralı, TEK yer. facultyId verilirse: o fakültenin kuralı, yoksa fakülteye bağlanmamış eski kural
+    /// (sadece hiç fakülte yokken oluşur). facultyId null (eski çağrılar/testler): fakültesiz kural, yoksa ilk fakültenin kuralı.
     /// </summary>
-    public async Task<GradingRuleData> GetRuleAsync(int termId)
+    public static IQueryable<GradingRule> RuleQuery(AppDbContext db, int termId, int? facultyId) =>
+        facultyId is int f
+            ? db.GradingRules.Where(r => r.AcademicTermId == termId && (r.FacultyId == f || r.FacultyId == null)).OrderByDescending(r => r.FacultyId)
+            : db.GradingRules.Where(r => r.AcademicTermId == termId).OrderBy(r => r.FacultyId);
+
+    /// <summary>Dersin (dönemi + bölümünün fakültesi) kuralının sorgusu.</summary>
+    public static async Task<IQueryable<GradingRule>> CourseRuleQueryAsync(AppDbContext db, int courseId)
     {
-        var rule = await db.GradingRules.AsNoTracking()
+        var course = await db.Courses.AsNoTracking().Where(c => c.Id == courseId)
+            .Select(c => new { c.AcademicTermId, c.Department.FacultyId }).FirstOrDefaultAsync();
+        return course is null ? db.GradingRules.Where(_ => false) : RuleQuery(db, course.AcademicTermId, course.FacultyId);
+    }
+
+    /// <summary>
+    /// Dönemin (ve fakültenin) kuralı. Kayıt yoksa (eski veri / kural kaydedilmemiş yeni fakülte) varsayılan kural döner; bu metot
+    /// veritabanına yazmaz. Yetki kontrolü yapmaz: çağıran servis (örn. dönem değerlendirmesi) kendi yetkisini kontrol eder.
+    /// </summary>
+    public async Task<GradingRuleData> GetRuleAsync(int termId, int? facultyId = null)
+    {
+        var rule = await RuleQuery(db, termId, facultyId).AsNoTracking()
             .Include(r => r.Letters)
             .Include(r => r.PlanItems)
-            .FirstOrDefaultAsync(r => r.AcademicTermId == termId);
+            .FirstOrDefaultAsync();
         return rule is null ? GradeRules.Default : ToData(rule);
     }
 
-    /// <summary>Sayfa verisi: termId null ise aktif dönem. Dekanlık ve bölüm başkanı (başkan için CanEdit = false).</summary>
-    public async Task<GradingRulePage> GetRulePageAsync(int? termId, UserRole role)
+    /// <summary>Dersin kuralı (dersin dönemi + fakültesi).</summary>
+    public async Task<GradingRuleData> GetCourseRuleAsync(int courseId)
+    {
+        var rule = await (await CourseRuleQueryAsync(db, courseId)).AsNoTracking()
+            .Include(r => r.Letters)
+            .Include(r => r.PlanItems)
+            .FirstOrDefaultAsync();
+        return rule is null ? GradeRules.Default : ToData(rule);
+    }
+
+    /// <summary>
+    /// Sayfa verisi: termId null ise aktif dönem. Dekanlık (kendi fakültesinin kuralı, düzenler) ve bölüm başkanı (bölümünün
+    /// fakültesinin kuralı, CanEdit = false). Görev 36: fakülte her istekte veritabanından (<see cref="FacultyScope"/>).
+    /// </summary>
+    public async Task<GradingRulePage> GetRulePageAsync(int? termId, UserRole role, int? actorUserId = null)
     {
         if (!CanViewRules(role))
+            return new GradingRulePage { Status = GradingRuleStatus.Forbidden };
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
             return new GradingRulePage { Status = GradingRuleStatus.Forbidden };
 
         var terms = await db.AcademicTerms.AsNoTracking().ToListAsync();
@@ -93,7 +128,8 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
             TermName = TermLabels.Format(term.Year, term.Semester),
             IsReadOnly = !term.IsActive,
             CanEdit = CanManageRules(role),
-            Rule = await GetRuleAsync(term.Id),
+            Rule = await GetRuleAsync(term.Id, facultyId),
+            FacultyName = facultyId is int f ? await db.Faculties.Where(x => x.Id == f).Select(x => x.Name).FirstOrDefaultAsync() : null,
             Terms = terms
                 .OrderByDescending(t => t.Year).ThenByDescending(t => t.Semester)
                 .Select(t => new TermOption(t.Id, TermLabels.Format(t.Year, t.Semester), t.IsActive))
@@ -108,6 +144,10 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
     {
         if (!CanManageRules(role))
             return new GradingRuleSaveResult { Status = GradingRuleStatus.Forbidden };
+        // Görev 36: Dekanlık sadece kendi fakültesinin kuralını kaydeder (fakülte istekten değil, veritabanından)
+        var (allowed, facultyId) = await FacultyOfActorAsync(role, actorUserId);
+        if (!allowed)
+            return new GradingRuleSaveResult { Status = GradingRuleStatus.Forbidden };
 
         var term = await db.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.Id == termId);
         if (term is null)
@@ -120,16 +160,20 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
             return new GradingRuleSaveResult { Status = GradingRuleStatus.Invalid, Errors = errors };
 
         // Varsayılan planı kullanan derslerde sınavı olan bir bileşen plandan çıkarılamaz (sınav plansız kalırdı)
-        var blocked = await BlockedByDefaultPlanChangeAsync(termId, data.Plan);
+        var blocked = await BlockedByDefaultPlanChangeAsync(termId, data.Plan, facultyId);
         if (blocked.Count > 0)
             return new GradingRuleSaveResult { Status = GradingRuleStatus.Invalid, Errors = [AssessmentPlans.BlockedMessage(blocked)] };
 
-        var rule = await db.GradingRules.Include(r => r.Letters).Include(r => r.PlanItems)
-            .FirstOrDefaultAsync(r => r.AcademicTermId == termId);
+        var rule = await RuleQuery(db, termId, facultyId).Include(r => r.Letters).Include(r => r.PlanItems).FirstOrDefaultAsync();
         if (rule is null)
         {
-            rule = new GradingRule { AcademicTermId = termId };
+            rule = new GradingRule { AcademicTermId = termId, FacultyId = facultyId };
             db.GradingRules.Add(rule);
+        }
+        else if (rule.FacultyId is null && facultyId is not null)
+        {
+            // Fakülteye bağlanmamış eski kural (sadece tek fakülteli eski veride): bu fakülteye bağlanır
+            rule.FacultyId = facultyId;
         }
         var oldPlan = rule.PlanItems.Count == 0 ? null : AssessmentPlans.Describe(ToPlan(rule.PlanItems));
         var oldThreshold = rule.Id == 0 ? (int?)null : rule.OutcomeThresholdPercent;
@@ -154,10 +198,11 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
     /// <summary>
     /// Dönemin derse özel planı OLMAYAN derslerinde, yeni varsayılan plana göre sınavı plansız kalacak yerler.
     /// </summary>
-    private async Task<List<ExamSlot>> BlockedByDefaultPlanChangeAsync(int termId, IReadOnlyList<PlanComponent> newPlan)
+    private async Task<List<ExamSlot>> BlockedByDefaultPlanChangeAsync(int termId, IReadOnlyList<PlanComponent> newPlan, int? facultyId)
     {
         var slots = await db.Exams.AsNoTracking()
             .Where(e => e.Course.AcademicTermId == termId && !e.Course.PlanItems.Any())
+            .Where(e => facultyId == null || e.Course.Department.FacultyId == facultyId)
             .Select(e => new { e.ExamType, e.Sequence })
             .ToListAsync();
         return AssessmentPlans.BlockedRemovals(newPlan, slots.Select(s => new ExamSlot(s.ExamType, s.Sequence)));
@@ -171,14 +216,44 @@ public class GradingRuleService(AppDbContext db, IAuditService? audit = null)
         return rule;
     }
 
-    /// <summary>Yeni dönem eklenirken: aktif dönemin kuralı kopyalanır (aktif dönemde kural yoksa varsayılan).</summary>
-    public static async Task<GradingRule> CreateFromActiveTermAsync(AppDbContext db, AcademicTerm newTerm)
+    /// <summary>
+    /// Kuralın fakültesi: Dekanlık → atandığı fakülte (<see cref="FacultyScope.DeanAsync"/>); bölüm başkanı → bölümünün fakültesi.
+    /// actorUserId verilmeyen eski çağrılar: tek fakülte uyumluluğu (Dekanlık) / fakültesiz kural (başkan). Yetki yoksa Allowed = false.
+    /// </summary>
+    private async Task<(bool Allowed, int? FacultyId)> FacultyOfActorAsync(UserRole role, int? actorUserId)
+    {
+        if (role == UserRole.Admin)
+        {
+            var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+            return (scope.Allowed, scope.FacultyId);
+        }
+        if (actorUserId is null)
+            return (true, null);
+        var facultyId = await FacultyScope.OfUserAsync(db, actorUserId, role);
+        return (facultyId is not null, facultyId);
+    }
+
+    /// <summary>
+    /// Yeni dönem eklenirken: her fakülte için o fakültenin aktif dönem kuralı kopyalanır (aktif dönemde kural yoksa varsayılan).
+    /// Görev 36: kurallar fakülte bazlı; hiç fakülte yoksa (eski veri) tek, fakültesiz kural.
+    /// </summary>
+    public static async Task<List<GradingRule>> CreateFromActiveTermAsync(AppDbContext db, AcademicTerm newTerm)
     {
         var active = await db.GradingRules.AsNoTracking()
             .Include(r => r.Letters)
             .Include(r => r.PlanItems)
-            .FirstOrDefaultAsync(r => r.AcademicTerm.IsActive);
-        return CreateRule(newTerm, active is null ? GradeRules.Default : ToData(active));
+            .Where(r => r.AcademicTerm.IsActive)
+            .ToListAsync();
+        var faculties = await db.Faculties.AsNoTracking().OrderBy(f => f.Id).Select(f => (int?)f.Id).ToListAsync();
+        if (faculties.Count == 0)
+            faculties.Add(null);
+        return faculties.Select(facultyId =>
+        {
+            var source = active.FirstOrDefault(r => r.FacultyId == facultyId) ?? active.FirstOrDefault(r => r.FacultyId == null);
+            var rule = CreateRule(newTerm, source is null ? GradeRules.Default : ToData(source));
+            rule.FacultyId = facultyId;
+            return rule;
+        }).ToList();
     }
 
     /// <summary>Veritabanı satırlarından plan (sıralı).</summary>

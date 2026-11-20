@@ -110,13 +110,19 @@ public sealed class UserManagementTests : IDisposable
     }
 
     [Fact]
-    public async Task Admin_can_create_admin()
+    public async Task Only_rectorate_can_create_dean_account()
     {
-        var result = await _service.CreateAsync(Form(UserRole.Admin), _admin.Id, UserRole.Admin);
+        // Görev 36: Dekanlık hesabını Rektörlük oluşturur; Dekanlık artık Dekanlık hesabı oluşturamaz
+        Assert.Equal(UserActionStatus.Forbidden, (await _service.CreateAsync(Form(UserRole.Admin), _admin.Id, UserRole.Admin)).Status);
+
+        var result = await _service.CreateAsync(Form(UserRole.Admin), RectorateId, UserRole.Rektorluk);
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal(UserRole.Admin, (await ReloadAsync(result.UserId)).Role);
     }
+
+    /// <summary>Görev 36: Rektörlük işlemlerinde işlemi yapan (servis Rektörlük için kullanıcıya bakmaz).</summary>
+    private const int RectorateId = 0;
 
     [Fact]
     public async Task Instructor_cannot_manage_users()
@@ -203,12 +209,13 @@ public sealed class UserManagementTests : IDisposable
         var head = await _service.UpdateAsync(_instructor.Id, FormOf(_instructor, UserRole.BolumBaskani), _admin.Id, UserRole.Admin);
         Assert.Equal(UserActionStatus.Forbidden, head.Status);
 
+        // Görev 36: Dekanlık rolü de formdan verilemez (Dekanlık hesapları Rektörlüğün; fakülteye Fakülteler sayfasından atanır)
         var result = await _service.UpdateAsync(_instructor.Id, FormOf(_instructor, UserRole.Admin), _admin.Id, UserRole.Admin);
 
-        Assert.True(result.Ok, result.Message);
+        Assert.Equal(UserActionStatus.Forbidden, result.Status);
         var user = await ReloadAsync(_instructor.Id);
-        Assert.Equal(UserRole.Admin, user.Role);
-        Assert.Null(user.DepartmentId);
+        Assert.Equal(UserRole.OgretimUyesi, user.Role);
+        Assert.NotNull(user.DepartmentId);
     }
 
     [Fact]
@@ -226,8 +233,8 @@ public sealed class UserManagementTests : IDisposable
     [Fact]
     public async Task Nobody_can_deactivate_self()
     {
-        // İkinci aktif Admin varken bile kendini pasifleştirme reddedilir
-        await _service.CreateAsync(Form(UserRole.Admin), _admin.Id, UserRole.Admin);
+        // İkinci aktif Admin varken bile kendini pasifleştirme reddedilir (Görev 36: ikinci Dekanlık hesabını Rektörlük oluşturur)
+        Assert.True((await _service.CreateAsync(Form(UserRole.Admin), RectorateId, UserRole.Rektorluk)).Ok);
 
         var admin = await _service.SetActiveAsync(_admin.Id, false, _admin.Id, UserRole.Admin);
         var head = await _service.SetActiveAsync(_head.Id, false, _head.Id, UserRole.BolumBaskani);
@@ -255,7 +262,7 @@ public sealed class UserManagementTests : IDisposable
     [Fact]
     public async Task Second_admin_can_be_deactivated_but_then_first_is_last()
     {
-        var second = (await _service.CreateAsync(Form(UserRole.Admin), _admin.Id, UserRole.Admin)).UserId;
+        var second = (await _service.CreateAsync(Form(UserRole.Admin), RectorateId, UserRole.Rektorluk)).UserId;
 
         Assert.True((await _service.SetActiveAsync(second, false, _admin.Id, UserRole.Admin)).Ok);
         // Pasif Admin sayılmaz: ikinci Admin (aynı ekrandan, eski oturumla) birinciyi pasifleştiremez
@@ -386,7 +393,7 @@ public sealed class UserManagementTests : IDisposable
 
         var adminForm = Form(UserRole.Admin, "yeniadmin@selcuk.edu.tr", "20002");
         adminForm.DepartmentId = _department.Id;
-        var admin = await _service.CreateAsync(adminForm, _admin.Id, UserRole.Admin);
+        var admin = await _service.CreateAsync(adminForm, RectorateId, UserRole.Rektorluk);   // Görev 36: Dekanlık hesabını Rektörlük oluşturur
         Assert.Null((await ReloadAsync(admin.UserId)).DepartmentId);
     }
 

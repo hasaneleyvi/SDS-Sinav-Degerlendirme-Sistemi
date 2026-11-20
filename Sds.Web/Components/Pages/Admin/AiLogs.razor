@@ -94,7 +94,7 @@
     private async Task<TableData<AiRequestLogRow>> LoadAsync(TableState state, CancellationToken token)
     {
         var role = (await AuthState).User.GetRole();
-        var page = await AiLogService.SearchAsync(state.Page, state.PageSize, _status, role);
+        var page = await AiLogService.SearchAsync(state.Page, state.PageSize, _status, role, (await AuthState).User.GetUserId());
         _forbidden = page is null;
         return page is null
             ? new TableData<AiRequestLogRow> { Items = [], TotalItems = 0 }

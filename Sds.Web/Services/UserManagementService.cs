@@ -21,61 +21,88 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
     private static readonly PasswordHasher<User> _hasher = new();
 
-    public static bool CanManageUsers(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+    public static bool CanManageUsers(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani or UserRole.Rektorluk;
 
     /// <summary>
-    /// Kullanıcı formunda verilebilecek roller: Admin → Admin ve Öğretim Üyesi; bölüm başkanı → sadece Öğretim Üyesi.
+    /// Kullanıcı formunda verilebilecek roller. Görev 36: Rektörlük → sadece Dekanlık (Admin) hesabı; Dekanlık ve bölüm başkanı →
+    /// sadece Öğretim Üyesi (Dekanlık artık Dekanlık hesabı oluşturamaz: Dekanlık hesapları fakülteye bağlıdır ve Rektörlük'ündür).
     /// "Bölüm Başkanı" rolü formdan verilmez; Bölümler sayfasında başkan atanınca verilir.
     /// </summary>
     public static IReadOnlyList<UserRole> AssignableRoles(UserRole actorRole) => actorRole switch
     {
-        UserRole.Admin => [UserRole.Admin, UserRole.OgretimUyesi],
+        UserRole.Rektorluk => [UserRole.Admin],
+        UserRole.Admin => [UserRole.OgretimUyesi],
         UserRole.BolumBaskani => [UserRole.OgretimUyesi],
         _ => []
     };
 
     /// <summary>
-    /// Hedef kullanıcıyı düzenleyebilir mi? Admin herkesi; bölüm başkanı kendini ve kendi bölümündeki öğretim
-    /// üyelerini (Dekanlık kullanıcılarını, başka bölümleri ve diğer başkanları düzenleyemez).
+    /// Hedef kullanıcıyı düzenleyebilir mi? Kendini herkes düzenler. Rektörlük → Dekanlık hesapları; Dekanlık → kendi fakültesinin
+    /// öğretim elemanları ve bölüm başkanları (tek fakülte uyumluluğunda Rektörlük hariç herkes, Görev 36 öncesi gibi); bölüm başkanı →
+    /// kendi bölümündeki öğretim üyeleri (Dekanlık kullanıcılarını, başka bölümleri ve diğer başkanları düzenleyemez).
     /// </summary>
     public static bool CanEditTarget(UserRole actorRole, int actorUserId, int? actorDepartmentId,
-        int targetId, UserRole targetRole, int? targetDepartmentId) => actorRole switch
-    {
-        UserRole.Admin => true,
-        UserRole.BolumBaskani => targetId == actorUserId ||
-            (targetRole == UserRole.OgretimUyesi && actorDepartmentId is not null && targetDepartmentId == actorDepartmentId),
-        _ => false
-    };
+        int targetId, UserRole targetRole, int? targetDepartmentId, FacultyAccess faculty = default, int? targetFacultyId = null) =>
+        targetId == actorUserId || actorRole switch
+        {
+            UserRole.Rektorluk => targetRole == UserRole.Admin,
+            UserRole.Admin => faculty.Unrestricted
+                ? targetRole != UserRole.Rektorluk
+                : targetRole is UserRole.OgretimUyesi or UserRole.BolumBaskani && faculty.Includes(targetFacultyId),
+            UserRole.BolumBaskani => targetRole == UserRole.OgretimUyesi && actorDepartmentId is not null && targetDepartmentId == actorDepartmentId,
+            _ => false
+        };
 
-    /// <summary>İşlemi yapanın kapsamı: Admin → (true, null); başkan → (true, bölüm); başkanlığı yoksa veya yetkisizse (false, null).</summary>
-    private async Task<(bool Allowed, int? DepartmentId)> ActorScopeAsync(int actorUserId, UserRole actorRole)
+    /// <summary>
+    /// İşlemi yapanın kapsamı: Rektörlük → izin; Dekanlık → fakülte kapsamı (<see cref="FacultyScope.DeanAsync"/>, her istekte
+    /// veritabanından); başkan → (izin, bölüm); başkanlığı/dekanlığı yoksa veya yetkisizse izin yok.
+    /// </summary>
+    private async Task<(bool Allowed, int? DepartmentId, FacultyAccess Faculty)> ActorScopeAsync(int actorUserId, UserRole actorRole)
     {
-        if (actorRole == UserRole.Admin)
-            return (true, null);
-        if (actorRole != UserRole.BolumBaskani)
-            return (false, null);
-        var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, actorRole);
-        return (departmentId is not null, departmentId);
+        switch (actorRole)
+        {
+            case UserRole.Rektorluk:
+                return (true, null, new FacultyAccess(true, null, true));
+            case UserRole.Admin:
+                var faculty = await FacultyScope.DeanAsync(db, actorUserId, actorRole);
+                return (faculty.Allowed, null, faculty);
+            case UserRole.BolumBaskani:
+                var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, actorRole);
+                return (departmentId is not null, departmentId, FacultyAccess.Denied);
+            default:
+                return (false, null, FacultyAccess.Denied);
+        }
     }
 
     public async Task<List<UserRow>?> GetUsersAsync(string? search, int actorUserId, UserRole actorRole, int? departmentId = null)
     {
-        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        var (allowed, actorDepartment, faculty) = await ActorScopeAsync(actorUserId, actorRole);
         if (!allowed)
             return null;
 
         var query = db.Users.AsNoTracking();
-        // Bölüm başkanı sadece kendi bölümünü görür; Admin isterse bölüme göre süzer
+        // Bölüm başkanı sadece kendi bölümünü, Dekanlık sadece kendi fakültesini (+ kendini), Rektörlük sadece Dekanlık hesaplarını
+        // (+ kendini) görür; Dekanlık isterse bölüme göre süzer
         if (actorRole == UserRole.BolumBaskani)
             query = query.Where(u => u.DepartmentId == actorDepartment);
-        else if (departmentId is not null)
-            query = query.Where(u => u.DepartmentId == departmentId);
+        else if (actorRole == UserRole.Rektorluk)
+            query = query.Where(u => u.Role == UserRole.Admin || u.Id == actorUserId);
+        else
+        {
+            if (!faculty.Unrestricted)
+                query = query.Where(u => (u.Department != null && u.Department.FacultyId == faculty.FacultyId) || u.Id == actorUserId);
+            if (departmentId is not null)
+                query = query.Where(u => u.DepartmentId == departmentId);
+        }
 
         var users = await query
             .Select(u => new
             {
                 u.Id, u.Title, u.FirstName, u.LastName, u.FullName, u.Email, u.EmployeeNumber, u.Role, u.IsActive,
                 u.DepartmentId, DepartmentName = u.Department != null ? u.Department.Name : null,
+                FacultyId = u.Department != null ? (int?)u.Department.FacultyId : null,
+                // Görev 36: Dekanlık hesabının fakültesi (atanmamışsa null)
+                DeanOf = db.Faculties.Where(f => f.DeanUserId == u.Id).Select(f => f.Name).FirstOrDefault(),
                 // "Verdiği dersler": aktif dönemin dersleri
                 Courses = u.CourseInstructors
                     .Where(ci => ci.Course.AcademicTerm.IsActive)
@@ -89,22 +116,22 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
             .OrderBy(u => u.Role).ThenBy(u => u.LastName).ThenBy(u => u.FullName)
             .Select(u => new UserRow(u.Id, u.Title, u.FirstName, u.LastName, u.FullName, u.Email, u.EmployeeNumber,
                 u.Role, u.IsActive, u.Courses.Order().ToList(),
-                CanEditTarget(actorRole, actorUserId, actorDepartment, u.Id, u.Role, u.DepartmentId), u.Id == actorUserId,
-                u.DepartmentId, u.DepartmentName))
+                CanEditTarget(actorRole, actorUserId, actorDepartment, u.Id, u.Role, u.DepartmentId, faculty, u.FacultyId), u.Id == actorUserId,
+                u.DepartmentId, u.DepartmentName, u.DeanOf))
             .ToList();
     }
 
     public async Task<UserActionResult> CreateAsync(UserForm form, int actorUserId, UserRole actorRole)
     {
-        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        var (allowed, actorDepartment, faculty) = await ActorScopeAsync(actorUserId, actorRole);
         if (!allowed || !AssignableRoles(actorRole).Contains(form.Role))
             return Result(UserActionStatus.Forbidden);
 
         var (title, first, last, email, number) = Normalize(form);
         var errors = Validate(title, first, last, email, number);
-        // Başkanın eklediği kullanıcı otomatik olarak başkanın bölümüne girer; Admin bölümü formdan seçer
+        // Başkanın eklediği kullanıcı otomatik olarak başkanın bölümüne girer; Dekanlık bölümü formdan seçer (sadece kendi fakültesi)
         var department = actorRole == UserRole.BolumBaskani ? actorDepartment : form.DepartmentId;
-        errors.AddRange(await DepartmentErrorsAsync(form.Role, department));
+        errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: null));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -139,7 +166,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
     public async Task<UserActionResult> UpdateAsync(int userId, UserForm form, int actorUserId, UserRole actorRole)
     {
-        var (user, error, actorDepartment) = await FindEditableAsync(userId, actorUserId, actorRole);
+        var (user, error, faculty) = await FindEditableAsync(userId, actorUserId, actorRole);
         if (user is null)
             return error!;
 
@@ -158,15 +185,15 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
         // Bölüm: başkan kullanıcıyı başka bölüme taşıyamaz; bölüm başkanının bölümü değiştirilemez
         int? department = actorRole == UserRole.BolumBaskani ? user.DepartmentId : form.DepartmentId;
-        if (form.Role == UserRole.Admin)
+        if (form.Role is UserRole.Admin or UserRole.Rektorluk)
             department = null;
         if (user.Role == UserRole.BolumBaskani && department != user.DepartmentId)
             return Invalid("Bölüm başkanının bölümü değiştirilemez. " + HeadRoleMessage);
 
         var (title, first, last, email, number) = Normalize(form);
         var errors = Validate(title, first, last, email, number);
-        if (actorRole == UserRole.Admin)
-            errors.AddRange(await DepartmentErrorsAsync(form.Role, department));
+        if (actorRole is UserRole.Admin or UserRole.Rektorluk)
+            errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: user.Id));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -207,6 +234,9 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
                 return SelfAction("Kendi hesabınızı pasifleştiremezsiniz.");
             if (await db.Departments.AnyAsync(d => d.HeadUserId == user.Id))
                 return Invalid("Bölüm başkanı pasifleştirilemez; önce Bölümler sayfasından yeni başkan atayın.");
+            // Görev 36: fakülteye atanmış Dekanlık hesabı (bölüm başkanı kuralıyla aynı)
+            if (await db.Faculties.AnyAsync(f => f.DeanUserId == user.Id))
+                return Invalid("Fakülteye atanmış Dekanlık hesabı pasifleştirilemez; önce Fakülteler sayfasından başka bir hesap atayın.");
         }
 
         user.IsActive = isActive;
@@ -238,27 +268,34 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
     // ---------- Yardımcılar ----------
 
-    private async Task<(User? User, UserActionResult? Error, int? ActorDepartment)> FindEditableAsync(int userId, int actorUserId, UserRole actorRole)
+    private async Task<(User? User, UserActionResult? Error, FacultyAccess Faculty)> FindEditableAsync(int userId, int actorUserId, UserRole actorRole)
     {
-        var (allowed, actorDepartment) = await ActorScopeAsync(actorUserId, actorRole);
+        var (allowed, actorDepartment, faculty) = await ActorScopeAsync(actorUserId, actorRole);
         if (!allowed)
-            return (null, Result(UserActionStatus.Forbidden), null);
+            return (null, Result(UserActionStatus.Forbidden), faculty);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user is null)
-            return (null, Result(UserActionStatus.NotFound), null);
-        if (!CanEditTarget(actorRole, actorUserId, actorDepartment, user.Id, user.Role, user.DepartmentId))
-            return (null, Result(UserActionStatus.Forbidden), null);
-        return (user, null, actorDepartment);
+            return (null, Result(UserActionStatus.NotFound), faculty);
+        var targetFaculty = user.DepartmentId is int d ? await FacultyScope.OfDepartmentAsync(db, d) : null;
+        if (!CanEditTarget(actorRole, actorUserId, actorDepartment, user.Id, user.Role, user.DepartmentId, faculty, targetFaculty))
+            return (null, Result(UserActionStatus.Forbidden), faculty);
+        return (user, null, faculty);
     }
 
-    /// <summary>Admin dışındaki her kullanıcı kayıtlı bir bölümde olmalıdır.</summary>
-    private async Task<List<string>> DepartmentErrorsAsync(UserRole role, int? departmentId)
+    /// <summary>
+    /// Dekanlık/Rektörlük dışındaki her kullanıcı kayıtlı bir bölümde olmalıdır. Görev 36: Dekanlık sadece kendi fakültesinin
+    /// bölümünü seçebilir (başka fakültenin bölümü "bulunamadı" sayılır).
+    /// </summary>
+    private async Task<List<string>> DepartmentErrorsAsync(UserRole role, int? departmentId, FacultyAccess faculty = default)
     {
-        if (role == UserRole.Admin)
+        if (role is UserRole.Admin or UserRole.Rektorluk)
             return [];
         if (departmentId is null)
             return ["Bölüm seçilmelidir."];
-        return await db.Departments.AnyAsync(d => d.Id == departmentId) ? [] : ["Seçilen bölüm bulunamadı."];
+        var departmentFaculty = await FacultyScope.OfDepartmentAsync(db, departmentId.Value);
+        if (departmentFaculty is null || (faculty.Allowed && !faculty.Includes(departmentFaculty)))
+            return ["Seçilen bölüm bulunamadı."];
+        return [];
     }
 
     private async Task<bool> IsLastActiveAdminAsync(int adminId) =>

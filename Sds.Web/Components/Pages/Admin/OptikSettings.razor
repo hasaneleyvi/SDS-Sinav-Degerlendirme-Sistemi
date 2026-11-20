@@ -7,6 +7,8 @@
 
 <MudBreadcrumbs Items="_breadcrumbs" />
 <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Optik Şablonlar</MudText>
+@* Görev 36: her fakültenin kendi şablonları ve kendi varsayılanı *@
+<MudText Typo="Typo.caption" Class="mud-text-secondary d-block">Şablonlar fakülte bazlıdır: listede sadece fakültenizin şablonları vardır; varsayılan şablon fakülte içinde geçerlidir.</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Optik okuyucu dosyalarının düzenleri. Öğretim elemanı sınav girerken (Adım 1) şablonu seçer; varsayılan şablon önceden seçili gelir.
 </MudText>
@@ -350,7 +352,7 @@ else
         _loading = false;
     }
 
-    private async Task LoadAsync() => _rows = await Settings.ListAsync(_role);
+    private async Task LoadAsync() => _rows = await Settings.ListAsync(_role, _userId);
 
     private static string End(int start, int length) =>
         start >= 1 && length >= 1 ? (start + length - 1).ToString() : "—";

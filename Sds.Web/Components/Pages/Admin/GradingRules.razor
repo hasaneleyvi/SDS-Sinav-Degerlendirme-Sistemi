@@ -7,6 +7,11 @@
 
 <MudBreadcrumbs Items="_breadcrumbs" />
 <MudText Typo="Typo.h4" Class="sds-page-title mb-1">Notlandırma Kuralları</MudText>
+@* Görev 36: kurallar fakülte bazlı — kimin kuralı olduğu görünsün *@
+@if (_page?.FacultyName is { } facultyName)
+{
+    <MudText Typo="Typo.subtitle1" Class="mb-1"><b>@facultyName</b></MudText>
+}
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Dönem değerlendirmesinde kullanılan varsayılan değerlendirme planı (bileşen + ağırlık) ve harf notu aralıkları. Her dönemin kendi kuralı vardır;
     yeni dönem eklenirken aktif dönemin kuralları kopyalanır.
@@ -204,7 +209,7 @@ else
     private async Task LoadAsync(int? termId)
     {
         _serverError = null;
-        _page = await Rules.GetRulePageAsync(termId, _role);
+        _page = await Rules.GetRulePageAsync(termId, _role, _userId);
         Fill(_page.Rule);
     }
 

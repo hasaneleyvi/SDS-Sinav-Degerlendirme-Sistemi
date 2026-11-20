@@ -172,7 +172,7 @@ else
     {
         var user = (await AuthState).User;
         _summary = await ExamFiles.GetSummaryAsync(ExamId, user.GetUserId(), user.GetRole());
-        _templates = await OptikTemplates.ActiveTemplatesAsync();
+        _templates = await OptikTemplates.ActiveTemplatesAsync(_summary.CourseId);
         // Sınavın şablonu hâlâ aktifse o, değilse varsayılan şablon seçili gelir
         _templateId = _templates.FirstOrDefault(t => t.Id == _summary.OptikTemplateId)?.Id
             ?? _templates.FirstOrDefault(t => t.IsDefault)?.Id

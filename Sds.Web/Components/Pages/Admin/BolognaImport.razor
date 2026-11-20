@@ -236,7 +236,7 @@ else
         _allowed = BolognaImportService.CanView(_role);
         _canApply = BolognaImportService.CanApply(_role);
         if (_role == UserRole.Admin)
-            _departments = await Departments.GetOptionsAsync();
+            _departments = await Departments.GetOptionsForAsync(_userId, _role);
         _sources = Bologna.GetSources();
         _sourceKey = _sources.FirstOrDefault()?.Key;
     }

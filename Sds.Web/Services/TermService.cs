@@ -76,12 +76,18 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
         var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
         if (role == UserRole.BolumBaskani && headDepartment is null)
             return null;
+        // Görev 36: dönemler üniversite geneli; Dekanlığın gördüğü ders sayısı sadece kendi fakültesi
+        var faculty = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (role == UserRole.Admin && !faculty.Allowed)
+            return null;
+        int? facultyId = role == UserRole.Admin && !faculty.Unrestricted ? faculty.FacultyId : null;
 
         var rows = await db.AcademicTerms.AsNoTracking()
             .Select(t => new
             {
                 t.Id, t.Year, t.Semester, t.IsActive,
-                CourseCount = t.Courses.Count(c => headDepartment == null || c.DepartmentId == headDepartment)
+                CourseCount = t.Courses.Count(c => (headDepartment == null || c.DepartmentId == headDepartment)
+                    && (facultyId == null || c.Department.FacultyId == facultyId))
             })
             .ToListAsync();
         return rows
@@ -107,7 +113,7 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
         var term = new AcademicTerm { Year = year, Semester = semester, IsActive = false };
         db.AcademicTerms.Add(term);
         // Notlandırma kuralları aktif dönemden kopyalanır (dönemle aynı SaveChanges'te kaydedilir)
-        db.GradingRules.Add(await GradingRuleService.CreateFromActiveTermAsync(db, term));
+        db.GradingRules.AddRange(await GradingRuleService.CreateFromActiveTermAsync(db, term));
         try
         {
             await db.SaveChangesAsync();
@@ -152,6 +158,11 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
         var headDepartment = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
         if (role == UserRole.BolumBaskani && headDepartment is null)
             return new CourseTransferResult { Status = TermActionStatus.Forbidden };
+        // Görev 36: Dekanlık sadece kendi fakültesinin derslerini aktarır
+        var faculty = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (role == UserRole.Admin && !faculty.Allowed)
+            return new CourseTransferResult { Status = TermActionStatus.Forbidden };
+        int? facultyId = role == UserRole.Admin && !faculty.Unrestricted ? faculty.FacultyId : null;
         if (sourceTermId == targetTermId)
             return new CourseTransferResult { Status = TermActionStatus.Invalid, Errors = [SameTermError] };
 
@@ -162,6 +173,7 @@ public partial class TermService(AppDbContext db, IAuditService? audit = null)
         var sources = await db.Courses.AsNoTracking()
             .Where(c => c.AcademicTermId == sourceTermId)
             .Where(c => headDepartment == null || c.DepartmentId == headDepartment)
+            .Where(c => facultyId == null || c.Department.FacultyId == facultyId)
             .Include(c => c.CourseInstructors)
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
             .ToListAsync();

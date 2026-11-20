@@ -76,7 +76,7 @@ public static class ReportKinds
 
     /// <summary>İndirme adresi: /rapor/{tür}/{biçim}?sinav=…&amp;ders=…&amp;adet=… (adet: örnek kâğıtlarda her gruptan kâğıt sayısı)</summary>
     public static string Url(ReportKind kind, ReportFormat format, int? examId = null, int? courseId = null, int? departmentId = null,
-        int? termId = null, string? studentNumber = null, int? threshold = null, int? sampleCount = null)
+        int? termId = null, string? studentNumber = null, int? threshold = null, int? sampleCount = null, int? facultyId = null)
     {
         var query = new List<string>();
         if (examId is int e) query.Add($"sinav={e}");
@@ -86,6 +86,7 @@ public static class ReportKinds
         if (!string.IsNullOrWhiteSpace(studentNumber)) query.Add($"ogrenci={Uri.EscapeDataString(studentNumber)}");
         if (threshold is int th) query.Add($"esik={th}");
         if (sampleCount is int n) query.Add($"adet={n}");
+        if (facultyId is int f) query.Add($"fakulte={f}");
         return $"/rapor/{Slug(kind)}/{ReportFormats.Slug(format)}" + (query.Count > 0 ? "?" + string.Join("&", query) : string.Empty);
     }
 }
@@ -95,7 +96,7 @@ public record ReportMenuItem(string Title, Func<ReportFormat, string> Url);
 
 /// <summary>Rapor isteği (adresteki tür + sorgu parametreleri).</summary>
 public record ReportRequest(ReportKind Kind, int? ExamId = null, int? CourseId = null, int? DepartmentId = null, int? TermId = null,
-    string? StudentNumber = null, int? Threshold = null, int? SampleCount = null);
+    string? StudentNumber = null, int? Threshold = null, int? SampleCount = null, int? FacultyId = null);
 
 public class ReportResult
 {
@@ -571,12 +572,12 @@ public class ReportService(
         if (access.Status != CourseAccessStatus.Allowed)
             return new ReportResult { Status = access.Status == CourseAccessStatus.NotFound ? ReportStatus.NotFound : ReportStatus.Forbidden };
         var rows = await TermAnalysisService.TermOutcomeRowsAsync(db, courseId);
-        var threshold = await OutcomeAnalysis.ThresholdForTermAsync(db, access.Course!.TermId);
+        var threshold = await OutcomeAnalysis.ThresholdForCourseAsync(db, courseId);
         var document = new ReportDocument
         {
             Header = await CourseHeaderAsync(courseId, ReportKind.OgrenmeCiktilari),
             Code = ReportKinds.FileCode(ReportKind.OgrenmeCiktilari),
-            Subject = access.Course.Code,
+            Subject = access.Course!.Code,
             Sections = [OutcomeSection("Öğrenme Çıktıları (Dönem)", rows, threshold)]
         };
         return new ReportResult { Status = ReportStatus.Ok, Document = document, AuditTarget = AuditTargets.Course, AuditTargetId = courseId };
@@ -820,7 +821,7 @@ public class ReportService(
 
     private async Task<ReportResult> FacultyAsync(ReportRequest request, int userId, UserRole role)
     {
-        var report = await departments.GetFacultyReportAsync(request.TermId, userId, role);
+        var report = await departments.GetFacultyReportAsync(request.TermId, userId, role, request.FacultyId);
         if (!report.Ok)
             return new ReportResult { Status = report.Status };
         var document = new ReportDocument

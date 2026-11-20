@@ -19,7 +19,8 @@ public class ExamFileService(
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
             return new OptikPreviewResult { Status = OptikSettingsStatus.Forbidden };
-        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId);
+        // Görev 36: sadece dersin fakültesinin şablonları seçilebilir (başka fakültenin şablonu "bulunamadı")
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId, await FacultyScope.OfCourseAsync(db, access.Exam!.CourseId));
         if (setting is null)
             return new OptikPreviewResult { Status = OptikSettingsStatus.Invalid, Errors = [TemplateMissing] };
 
@@ -65,7 +66,8 @@ public class ExamFileService(
             return Fail(ExamFileStatus.Invalid, errors.ToArray());
 
         // Seçilen şablonun güncel sürümü (seçilmediyse varsayılan şablon)
-        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId);
+        // Görev 36: sadece dersin fakültesinin şablonları seçilebilir (başka fakültenin şablonu "bulunamadı")
+        var setting = await OptikTemplateStore.ResolveForUploadAsync(db, optikTemplateId, await FacultyScope.OfCourseAsync(db, access.Exam!.CourseId));
         if (setting is null)
             return Fail(ExamFileStatus.Invalid, optikTemplateId is null
                 ? "Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin."
@@ -175,7 +177,8 @@ public class ExamFileService(
             OptikFileName = exam.OptikFileName,
             ClassListFileNames = exam.ClassListFileNames,
             OptikTemplateLabel = exam.OptikFormSetting is { } s ? OptikTemplateStore.Label(s.OptikTemplate?.Name, s.Version) : null,
-            OptikTemplateId = exam.OptikFormSetting?.OptikTemplateId
+            OptikTemplateId = exam.OptikFormSetting?.OptikTemplateId,
+            CourseId = exam.CourseId
         };
     }
 

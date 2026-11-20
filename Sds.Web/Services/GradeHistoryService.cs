@@ -290,7 +290,14 @@ public class GradeHistoryService(AppDbContext db, IExamService examService, IAud
             return new GradeHistoryResult { Status = ExamFileStatus.NotFound };
 
         var canEdit = false;
-        if (role != UserRole.Admin)
+        if (role == UserRole.Admin)
+        {
+            // Görev 36: Dekanlık sadece kendi fakültesinin sınavlarının geçmişini görür
+            var facultyId = await db.Exams.AsNoTracking().Where(e => e.Id == examId).Select(e => (int?)e.Course.Department.FacultyId).FirstOrDefaultAsync();
+            if (!(await FacultyScope.DeanAsync(db, userId, role)).Includes(facultyId))
+                return new GradeHistoryResult { Status = ExamFileStatus.Forbidden };
+        }
+        else
         {
             var access = await examService.GetExamForUserAsync(examId, userId, role);
             if (access.Status != CourseAccessStatus.Allowed)

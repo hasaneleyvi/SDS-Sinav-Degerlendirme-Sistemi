@@ -208,7 +208,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     /// </summary>
     public async Task<List<CourseSummary>> GetTermCoursesAsync(int? termId, int userId, UserRole role, bool ownOnly = false)
     {
-        if (role == UserRole.Admin)
+        if (role is UserRole.Admin or UserRole.Rektorluk)
             return [];
 
         var query = db.Courses.AsNoTracking();
@@ -340,10 +340,14 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     {
         if (!CanManageInstructors(role))
             return null;
-        var courseDepartment = await db.Courses.AsNoTracking()
-            .Where(c => c.Id == courseId).Select(c => (int?)c.DepartmentId).FirstOrDefaultAsync();
-        if (courseDepartment is null || role == UserRole.Admin)
-            return courseDepartment;
+        var course = await db.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId).Select(c => new { c.DepartmentId, c.Department.FacultyId }).FirstOrDefaultAsync();
+        int? courseDepartment = course?.DepartmentId;
+        if (course is null)
+            return null;
+        // Görev 36: Dekanlık sadece kendi fakültesinin dersini yönetir
+        if (role == UserRole.Admin)
+            return (await FacultyScope.DeanAsync(db, userId, role)).Includes(course.FacultyId) ? courseDepartment : null;
         return await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == courseDepartment ? courseDepartment : null;
     }
 
@@ -386,6 +390,15 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             if (departmentId is null)
                 return [];
             query = query.Where(c => c.DepartmentId == departmentId);
+        }
+        else
+        {
+            // Görev 36: Dekanlık sadece kendi fakültesinin dersleri
+            var faculty = await FacultyScope.DeanAsync(db, userId, role);
+            if (!faculty.Allowed)
+                return [];
+            if (!faculty.Unrestricted)
+                query = query.Where(c => c.Department.FacultyId == faculty.FacultyId);
         }
 
         var courses = await query

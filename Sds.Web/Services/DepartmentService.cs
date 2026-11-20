@@ -46,23 +46,29 @@ public class DepartmentActionResult
 /// <summary>
 /// Bölümler (sadece Dekanlık = Admin). Bölümler silinmez. Başkan atanınca kullanıcının rolü Bölüm Başkanı olur,
 /// eski başkan Öğretim Üyesi'ne döner; bir bölümün tek başkanı vardır.
+/// Görev 36: Dekanlık SADECE kendi fakültesinin bölümlerini görür/ekler/düzenler (kapsam her istekte veritabanından,
+/// <see cref="FacultyScope.DeanAsync"/>); başka fakültenin bölümü → Forbidden.
 /// </summary>
 public partial class DepartmentService(AppDbContext db, IAuditService? audit = null)
 {
     // İşlem kaydı (testlerde verilmezse aynı veritabanıyla oluşturulur)
     private readonly IAuditService _audit = audit ?? new AuditService(db);
 
-    /// <summary>Şimdilik tek fakülte: yeni bölümler bu fakülteye eklenir.</summary>
+    /// <summary>İlk fakülte (demo ve eski kurulum). Yeni fakülteleri Rektörlük ekler (Görev 36).</summary>
     public const string DefaultFacultyName = "Teknoloji Fakültesi";
 
     public static bool CanManage(UserRole role) => role == UserRole.Admin;
 
-    public async Task<List<DepartmentRow>?> GetDepartmentsAsync(UserRole role)
+    public async Task<List<DepartmentRow>?> GetDepartmentsAsync(UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
             return null;
 
-        var rows = await db.Departments.AsNoTracking()
+        var query = db.Departments.AsNoTracking();
+        if (!scope.Unrestricted)
+            query = query.Where(d => d.FacultyId == scope.FacultyId);
+        var rows = await query
             .Select(d => new DepartmentRow(
                 d.Id, d.Name, d.Code, d.Faculty.Name,
                 d.HeadUserId, d.HeadUser != null ? d.HeadUser.FullName : null,
@@ -72,22 +78,47 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
         return rows.OrderBy(r => r.Name).ToList();
     }
 
-    /// <summary>Bölüm adları (filtre ve formlar için). Gizli bilgi içermez.</summary>
-    public async Task<List<DepartmentOption>> GetOptionsAsync()
+    /// <summary>
+    /// Bölüm adları (filtre ve formlar için). Gizli bilgi içermez. facultyId verilirse sadece o fakültenin bölümleri
+    /// (Görev 36: Dekanlığın formları ve filtreleri kendi fakültesiyle sınırlı).
+    /// </summary>
+    public async Task<List<DepartmentOption>> GetOptionsAsync(int? facultyId = null)
     {
-        var rows = await db.Departments.AsNoTracking()
+        var query = db.Departments.AsNoTracking();
+        if (facultyId is int f)
+            query = query.Where(d => d.FacultyId == f);
+        var rows = await query
             .Select(d => new DepartmentOption(d.Id, d.Name, d.Code))
             .ToListAsync();
         return rows.OrderBy(r => r.Name).ToList();
     }
 
-    /// <summary>Başkan adayları: bölümün aktif öğretim elemanları (Admin hariç).</summary>
-    public async Task<List<InstructorOption>> GetHeadCandidatesAsync(int departmentId, UserRole role)
+    /// <summary>
+    /// İşlemi yapanın görebileceği bölümler (Görev 36): Dekanlık → kendi fakültesi; bölüm başkanı → kendi bölümü;
+    /// Rektörlük ve tek fakülte uyumluluğu → tümü.
+    /// </summary>
+    public async Task<List<DepartmentOption>> GetOptionsForAsync(int actorUserId, UserRole role)
     {
-        if (!CanManage(role))
+        if (role == UserRole.Rektorluk)
+            return await GetOptionsAsync();
+        if (role == UserRole.BolumBaskani)
+        {
+            var headed = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
+            return (await GetOptionsAsync()).Where(d => d.Id == headed).ToList();
+        }
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return [];
+        return await GetOptionsAsync(scope.Unrestricted ? null : scope.FacultyId);
+    }
+
+    /// <summary>Başkan adayları: bölümün aktif öğretim elemanları (Dekanlık/Rektörlük hesapları hariç). Sadece kendi fakültesinin bölümü.</summary>
+    public async Task<List<InstructorOption>> GetHeadCandidatesAsync(int departmentId, UserRole role, int? actorUserId = null)
+    {
+        if (await ManagedDepartmentAsync(departmentId, role, actorUserId) is not null)
             return [];
         return await db.Users.AsNoTracking()
-            .Where(u => u.DepartmentId == departmentId && u.IsActive && u.Role != UserRole.Admin)
+            .Where(u => u.DepartmentId == departmentId && u.IsActive && u.Role != UserRole.Admin && u.Role != UserRole.Rektorluk)
             .OrderBy(u => u.FullName)
             .Select(u => new InstructorOption(u.Id, u.FullName))
             .ToListAsync();
@@ -95,11 +126,15 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
 
     public async Task<DepartmentActionResult> AddAsync(DepartmentForm form, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
             return Result(DepartmentActionStatus.Forbidden);
 
         var (name, code) = Normalize(form);
-        var faculty = await db.Faculties.OrderBy(f => f.Id).FirstOrDefaultAsync();
+        // Yeni bölüm Dekanlığın fakültesine eklenir (tek fakülte uyumluluğunda: tek/ilk fakülte; hiç yoksa varsayılan fakülte oluşturulur)
+        var faculty = scope.FacultyId is int facultyId
+            ? await db.Faculties.FirstOrDefaultAsync(f => f.Id == facultyId)
+            : await db.Faculties.OrderBy(f => f.Id).FirstOrDefaultAsync();
         if (faculty is null)
         {
             faculty = new Faculty { Name = DefaultFacultyName };
@@ -121,13 +156,11 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
 
     public async Task<DepartmentActionResult> UpdateAsync(int departmentId, DepartmentForm form, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
-            return Result(DepartmentActionStatus.Forbidden);
+        var error = await ManagedDepartmentAsync(departmentId, role, actorUserId);
+        if (error is not null)
+            return Result(error.Value);
 
-        var department = await db.Departments.FirstOrDefaultAsync(d => d.Id == departmentId);
-        if (department is null)
-            return Result(DepartmentActionStatus.NotFound);
-
+        var department = await db.Departments.FirstAsync(d => d.Id == departmentId);
         var (name, code) = Normalize(form);
         var errors = Validate(name, code);
         errors.AddRange(await DuplicateErrorsAsync(department.FacultyId, name, code, exceptId: department.Id));
@@ -150,15 +183,13 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
     /// </summary>
     public async Task<DepartmentActionResult> SetHeadAsync(int departmentId, int userId, UserRole role, int? actorUserId = null)
     {
-        if (!CanManage(role))
-            return Result(DepartmentActionStatus.Forbidden);
+        var error = await ManagedDepartmentAsync(departmentId, role, actorUserId);
+        if (error is not null)
+            return Result(error.Value);
 
-        var department = await db.Departments.Include(d => d.HeadUser).FirstOrDefaultAsync(d => d.Id == departmentId);
-        if (department is null)
-            return Result(DepartmentActionStatus.NotFound);
-
+        var department = await db.Departments.Include(d => d.HeadUser).FirstAsync(d => d.Id == departmentId);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-        if (user is null || !user.IsActive || user.Role == UserRole.Admin || user.DepartmentId != departmentId)
+        if (user is null || !user.IsActive || user.Role is UserRole.Admin or UserRole.Rektorluk || user.DepartmentId != departmentId)
             return Invalid(["Başkan, bu bölümün aktif bir öğretim elemanı olmalıdır."]);
         if (department.HeadUserId == userId)
             return new DepartmentActionResult { Status = DepartmentActionStatus.Ok, DepartmentId = department.Id };
@@ -175,6 +206,21 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
             $"{department.Name} bölüm başkanı: {user.FullName}" + (oldHeadName is null ? "." : $" (önceki: {oldHeadName}, rolü Öğretim Üyesi oldu)."),
             AuditTargets.Department, department.Id, department.Id);
         return new DepartmentActionResult { Status = DepartmentActionStatus.Ok, DepartmentId = department.Id };
+    }
+
+    /// <summary>
+    /// Dekanlık bu bölümü yönetebilir mi? Yetki yoksa veya bölüm başka fakültedeyse Forbidden, bölüm yoksa NotFound; yönetebiliyorsa null.
+    /// Sıra: önce rol/kapsam (bölümün varlığı yetkisiz kullanıcıya söylenmez).
+    /// </summary>
+    private async Task<DepartmentActionStatus?> ManagedDepartmentAsync(int departmentId, UserRole role, int? actorUserId)
+    {
+        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
+        if (!scope.Allowed)
+            return DepartmentActionStatus.Forbidden;
+        var facultyId = await FacultyScope.OfDepartmentAsync(db, departmentId);
+        if (facultyId is null)
+            return DepartmentActionStatus.NotFound;
+        return scope.Includes(facultyId) ? null : DepartmentActionStatus.Forbidden;
     }
 
     private static (string Name, string Code) Normalize(DepartmentForm form) =>

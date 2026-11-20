@@ -20,7 +20,7 @@ public static class ReportEndpoints
             var query = context.Request.Query;
             static int? Int(string? value) => int.TryParse(value, out var v) ? v : null;
             var request = new ReportRequest(reportKind.Value, Int(query["sinav"]), Int(query["ders"]), Int(query["bolum"]), Int(query["donem"]),
-                query["ogrenci"].ToString() is { Length: > 0 } s ? s : null, Int(query["esik"]), Int(query["adet"]));
+                query["ogrenci"].ToString() is { Length: > 0 } s ? s : null, Int(query["esik"]), Int(query["adet"]), Int(query["fakulte"]));
 
             var user = context.User;
             var result = await reports.BuildAsync(request, user.GetUserId(), user.GetRole());

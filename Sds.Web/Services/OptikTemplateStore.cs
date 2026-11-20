@@ -79,19 +79,22 @@ public static class OptikTemplateStore
     /// Aynı adda veya aynı okuma ayarlarında bir şablon zaten varsa hiçbir şey yapılmaz (Dekanlık sonradan varsayılanı değiştirdiyse korunur).
     /// Standart Form ve Alternatif Form olduğu gibi kalır. Kaydeder.
     /// </summary>
-    public static async Task EnsureFacultyFormAsync(AppDbContext db)
+    public static async Task EnsureFacultyFormAsync(AppDbContext db, int? facultyId = null)
     {
-        if (await db.OptikTemplates.AnyAsync(t => t.Name == FacultyName))
+        // Görev 36: her fakültenin kendi şablonları (fakülte verilmezse ilk fakülte; hiç fakülte yoksa fakültesiz eski kayıtlar)
+        facultyId ??= await FacultyScope.FirstFacultyIdAsync(db);
+        if (await db.OptikTemplates.AnyAsync(t => t.Name == FacultyName && t.FacultyId == facultyId))
             return;
         var layout = FacultyLayout();
-        var current = await db.OptikFormSettings.AsNoTracking().Where(s => s.RetiredAt == null && s.OptikTemplateId != null).ToListAsync();
+        var current = await db.OptikFormSettings.AsNoTracking()
+            .Where(s => s.RetiredAt == null && s.OptikTemplateId != null && s.OptikTemplate!.FacultyId == facultyId).ToListAsync();
         if (current.Any(s => SameReading(s, layout)))
             return;
 
-        var faculty = new OptikTemplate { Name = FacultyName, IsDefault = true };
+        var faculty = new OptikTemplate { Name = FacultyName, IsDefault = true, FacultyId = facultyId };
         layout.OptikTemplate = faculty;
-        // İzlenen kayıtlar üzerinden (aynı bağlamda bayat varsayılan kalmasın); tek SaveChanges
-        foreach (var previous in await db.OptikTemplates.Where(t => t.IsDefault).ToListAsync())
+        // İzlenen kayıtlar üzerinden (aynı bağlamda bayat varsayılan kalmasın); tek SaveChanges. Varsayılan fakülte içinde tektir.
+        foreach (var previous in await db.OptikTemplates.Where(t => t.IsDefault && t.FacultyId == facultyId).ToListAsync())
             previous.IsDefault = false;
         db.OptikTemplates.Add(faculty);
         db.OptikFormSettings.Add(layout);
@@ -112,31 +115,40 @@ public static class OptikTemplateStore
     /// Yükleme için sürüm: şablon seçildiyse onun güncel sürümü (şablon aktif olmalı), seçilmediyse varsayılan şablonunki.
     /// Şablon tablosu boşsa (Görev 25 öncesi veritabanı / testler) ilk ayar kaydı.
     /// </summary>
-    public static async Task<OptikFormSetting?> ResolveForUploadAsync(AppDbContext db, int? templateId)
+    public static async Task<OptikFormSetting?> ResolveForUploadAsync(AppDbContext db, int? templateId, int? facultyId = null)
     {
+        // Görev 36: facultyId verilirse sadece o fakültenin (veya fakültesiz eski) şablonları; başka fakültenin şablonu seçilemez
+        var templates = InFaculty(db.OptikTemplates.AsNoTracking(), facultyId);
         if (templateId is int id)
         {
-            var template = await db.OptikTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id && t.IsActive);
+            var template = await templates.FirstOrDefaultAsync(t => t.Id == id && t.IsActive);
             return template is null ? null : await CurrentVersionAsync(db, id);
         }
-        var fallback = await db.OptikTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.IsDefault && t.IsActive);
+        var fallback = await templates.Where(t => t.IsDefault && t.IsActive).OrderByDescending(t => t.FacultyId).FirstOrDefaultAsync();
         if (fallback is not null)
             return await CurrentVersionAsync(db, fallback.Id);
         return await db.OptikFormSettings.Include(s => s.OptikTemplate).OrderBy(s => s.Id).FirstOrDefaultAsync();
     }
 
     /// <summary>
-    /// Şablon yoksa "Standart Form"u (varsayılan) oluşturur ve şablonsuz eski ayar kayıtlarını ona bağlar
-    /// (eski kayıt yoksa varsayılan düzenle sürüm 1). Kaydeder.
+    /// Görev 36: fakültenin şablonları. facultyId verilirse o fakültenin ve fakültesiz eski şablonlar; null ise hepsi (eski çağrılar).
     /// </summary>
-    public static async Task<OptikTemplate> EnsureDefaultAsync(AppDbContext db)
+    public static IQueryable<OptikTemplate> InFaculty(IQueryable<OptikTemplate> templates, int? facultyId) =>
+        facultyId is int f ? templates.Where(t => t.FacultyId == f || t.FacultyId == null) : templates;
+
+    /// <summary>
+    /// Fakültenin şablonu yoksa "Standart Form"u (varsayılan) oluşturur ve şablonsuz eski ayar kayıtlarını ona bağlar
+    /// (eski kayıt yoksa varsayılan düzenle sürüm 1). Kaydeder. facultyId verilmezse ilk fakülte (hiç yoksa fakültesiz).
+    /// </summary>
+    public static async Task<OptikTemplate> EnsureDefaultAsync(AppDbContext db, int? facultyId = null)
     {
-        var existing = await db.OptikTemplates.FirstOrDefaultAsync(t => t.IsDefault)
-            ?? await db.OptikTemplates.OrderBy(t => t.Id).FirstOrDefaultAsync();
+        facultyId ??= await FacultyScope.FirstFacultyIdAsync(db);
+        var existing = await db.OptikTemplates.FirstOrDefaultAsync(t => t.IsDefault && t.FacultyId == facultyId)
+            ?? await db.OptikTemplates.Where(t => t.FacultyId == facultyId).OrderBy(t => t.Id).FirstOrDefaultAsync();
         if (existing is not null)
             return existing;
 
-        var standard = new OptikTemplate { Name = StandardName, IsDefault = true };
+        var standard = new OptikTemplate { Name = StandardName, IsDefault = true, FacultyId = facultyId };
         db.OptikTemplates.Add(standard);
         var orphans = await db.OptikFormSettings.Where(s => s.OptikTemplateId == null).OrderBy(s => s.Id).ToListAsync();
         if (orphans.Count == 0)
@@ -162,13 +174,14 @@ public static class OptikTemplateStore
     /// optik dosyası yüklenmiş ama sürümü kayıtlı olmayan eski sınavlar Standart Form'un güncel sürümüne bağlanır.
     /// Şablon varsa hiçbir şey yapmaz (Dekanlığın değişiklikleri korunur).
     /// </summary>
-    public static async Task EnsureSeedAsync(AppDbContext db)
+    public static async Task EnsureSeedAsync(AppDbContext db, int? facultyId = null)
     {
-        if (await db.OptikTemplates.AnyAsync())
+        facultyId ??= await FacultyScope.FirstFacultyIdAsync(db);
+        if (await db.OptikTemplates.AnyAsync(t => t.FacultyId == facultyId))
             return;
 
-        var standard = await EnsureDefaultAsync(db);
-        var alternative = new OptikTemplate { Name = AlternativeName };
+        var standard = await EnsureDefaultAsync(db, facultyId);
+        var alternative = new OptikTemplate { Name = AlternativeName, FacultyId = facultyId };
         var layout = AlternativeLayout();
         layout.OptikTemplate = alternative;
         db.OptikTemplates.Add(alternative);
@@ -178,7 +191,23 @@ public static class OptikTemplateStore
         var current = await CurrentVersionAsync(db, standard.Id);
         await db.Exams
             .Where(e => e.OptikFormSettingId == null && db.OptikRecords.Any(r => r.ExamId == e.Id))
+            .Where(e => facultyId == null || e.Course.Department.FacultyId == facultyId)
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.OptikFormSettingId, current!.Id));
+    }
+
+    /// <summary>
+    /// Açılış (SeedData, Görev 36): her fakülte için <see cref="EnsureSeedAsync"/> + <see cref="EnsureFacultyFormAsync"/> — şablonu olmayan
+    /// fakülte (ör. Rektörlüğün yeni eklediği fakülte) hazır şablonlarla (Fakülte Formu varsayılan, Standart, Alternatif) başlar.
+    /// Şablonu olan fakülteye dokunulmaz.
+    /// </summary>
+    public static async Task EnsureAllFacultiesAsync(AppDbContext db)
+    {
+        var faculties = await db.Faculties.AsNoTracking().OrderBy(f => f.Id).Select(f => (int?)f.Id).ToListAsync();
+        foreach (var facultyId in faculties.DefaultIfEmpty(null))
+        {
+            await EnsureSeedAsync(db, facultyId);
+            await EnsureFacultyFormAsync(db, facultyId);
+        }
     }
 
     /// <summary>Okuma ayarları aynı mı (konumlar + işaret karakterleri; ad hariç)?</summary>

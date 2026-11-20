@@ -93,7 +93,7 @@ public class OptikPreviewResult
 public interface IOptikSettingsService
 {
     /// <summary>Varsayılan şablonun güncel ayarı; yetki yoksa null.</summary>
-    Task<OptikSettingsForm?> GetAsync(UserRole role);
+    Task<OptikSettingsForm?> GetAsync(UserRole role, int? actorUserId = null);
 
     OptikSettingsForm GetDefaults();
 
@@ -102,8 +102,11 @@ public interface IOptikSettingsService
 
     // ---------- Görev 25-B/C: birden fazla şablon + sürümleme ----------
 
-    /// <summary>Tüm şablonlar (pasifler dahil); yetki yoksa null.</summary>
-    Task<List<OptikTemplateRow>?> ListAsync(UserRole role);
+    /// <summary>
+    /// Kullanıcının fakültesinin tüm şablonları (pasifler dahil; Görev 36: Dekanlık kendi fakültesi, bölüm başkanı bölümünün
+    /// fakültesi); yetki yoksa null.
+    /// </summary>
+    Task<List<OptikTemplateRow>?> ListAsync(UserRole role, int? actorUserId = null);
 
     /// <summary>Yeni şablon (Yeni / Kopyala). Sadece Dekanlık.</summary>
     Task<OptikSettingsResult> CreateAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null, string? copiedFrom = null);
@@ -117,8 +120,11 @@ public interface IOptikSettingsService
     /// <summary>Varsayılan yap (aktif olmalı). Sadece Dekanlık.</summary>
     Task<OptikSettingsResult> SetDefaultAsync(int templateId, UserRole role, int? actorUserId = null);
 
-    /// <summary>Sihirbaz için aktif şablonlar (varsayılan önce). Yetki: sınavı düzenleyebilen herkes (sadece ad/sürüm döner).</summary>
-    Task<List<OptikTemplateOption>> ActiveTemplatesAsync();
+    /// <summary>
+    /// Sihirbaz için aktif şablonlar (varsayılan önce). Görev 36: courseId verilirse sadece dersin fakültesinin şablonları.
+    /// Yetki: sınavı düzenleyebilen herkes (sadece ad/sürüm döner).
+    /// </summary>
+    Task<List<OptikTemplateOption>> ActiveTemplatesAsync(int? courseId = null);
 
     /// <summary>Kaydetmeden, verilen ayarla dosyanın ilk satırlarını ayrıştırır.</summary>
     OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role);

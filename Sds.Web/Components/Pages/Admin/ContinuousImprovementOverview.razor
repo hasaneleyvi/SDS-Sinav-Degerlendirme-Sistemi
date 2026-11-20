@@ -53,6 +53,6 @@ else
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
-        _rows = await Improvement.GetAllAsync(user.GetRole()) ?? [];
+        _rows = await Improvement.GetAllAsync(user.GetRole(), user.GetUserId()) ?? [];
     }
 }

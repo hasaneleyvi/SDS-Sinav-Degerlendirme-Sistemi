@@ -201,6 +201,12 @@ public static class OutcomeAnalysis
     }
 
     /// <summary>Dönemin (sınavın dersinin dönemi) çıktı başarı eşiği; kural kaydı yoksa varsayılan %50.</summary>
+    /// <summary>Görev 36: dersin (dönem + fakülte) Notlandırma Kuralları eşiği; kural kaydı yoksa varsayılan %50.</summary>
+    public static async Task<int> ThresholdForCourseAsync(AppDbContext db, int courseId) =>
+        await (await GradingRuleService.CourseRuleQueryAsync(db, courseId)).AsNoTracking()
+            .Select(r => (int?)r.OutcomeThresholdPercent)
+            .FirstOrDefaultAsync() ?? DefaultThresholdPercent;
+
     public static async Task<int> ThresholdForTermAsync(AppDbContext db, int termId) =>
         await db.GradingRules.AsNoTracking()
             .Where(r => r.AcademicTermId == termId)
