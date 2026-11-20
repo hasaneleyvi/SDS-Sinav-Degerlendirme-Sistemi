@@ -11,7 +11,7 @@ namespace Sds.Web.Services;
 /// <summary>Yedeğin nasıl alındığı (yan dosyada adıyla saklanır).</summary>
 public enum BackupKind
 {
-    /// <summary>Dekanlık "Şimdi Yedek Al".</summary>
+    /// <summary>Rektörlük "Şimdi Yedek Al" (Görev 36; önce Dekanlık).</summary>
     Elle,
     /// <summary>Uygulama açılışında günde bir kez; en fazla <see cref="BackupSettings.MaxAutomaticBackups"/> tanesi tutulur.</summary>
     Otomatik,
@@ -73,7 +73,7 @@ public record BackupValidation(bool Valid, string? Error = null);
 /// <item>Yedek: SQLite çevrimiçi yedekleme API'si (<see cref="SqliteConnection.BackupDatabase(SqliteConnection)"/>): uygulama çalışırken
 /// tutarlı kopya. Dosya <c>Backups/sds-yedek-YYYYMMDD-HHmmss.db</c> + yan dosya <c>.json</c> (tür, alan kullanıcı, not). Bilgiler
 /// veritabanında DEĞİL: geri yükleme veritabanını değiştirdiğinde yedek listesi kaybolmasın.</item>
-/// <item>Geri yükleme: sadece Dekanlık + şifre yeniden; dosya doğrulanır (SQLite bütünlüğü + __EFMigrationsHistory + uygulamanın son
+/// <item>Geri yükleme: sadece Rektörlük + şifre yeniden; dosya doğrulanır (SQLite bütünlüğü + __EFMigrationsHistory + uygulamanın son
 /// migration'ı); önce "geri yükleme öncesi" yedek alınır; yedek aynı API ile ÇALIŞAN veritabanının üzerine yazılır (yeniden başlatma
 /// gerekmez), bağlantı havuzu ve EF izleyicisi temizlenir, tüm oturumlar sonlandırılır (<see cref="AppBootId.Rotate"/>).</item>
 /// <item>Otomatik: açılışta günde bir kez; en fazla 10 otomatik yedek tutulur (elle ve "geri yükleme öncesi" yedekler silinmez).</item>
@@ -86,7 +86,7 @@ public partial class BackupService(
 {
     public const string FilePrefix = "sds-yedek-";
     private const string TimeFormat = "yyyyMMdd-HHmmss";
-    // Aynı anda tek yedek/geri yükleme (iki Dekanlık kullanıcısı aynı anda basarsa)
+    // Aynı anda tek yedek/geri yükleme (iki yönetici aynı anda basarsa)
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -98,7 +98,8 @@ public partial class BackupService(
     [GeneratedRegex(@"^sds-yedek-\d{8}-\d{6}(-\d{1,3})?\.db$")]
     private static partial Regex FileNamePattern();
 
-    public static bool CanManage(UserRole role) => role == UserRole.Admin;
+    /// <summary>Görev 36: yedekleme tüm veritabanını (tüm fakülteleri) etkilediği için sadece Rektörlük.</summary>
+    public static bool CanManage(UserRole role) => role == UserRole.Rektorluk;
 
     public static bool IsValidFileName(string? name) => name is not null && FileNamePattern().IsMatch(name);
 
@@ -107,7 +108,7 @@ public partial class BackupService(
 
     // ---------- Liste ----------
 
-    /// <summary>Yedekler (yeni üstte). Dekanlık dışına null.</summary>
+    /// <summary>Yedekler (yeni üstte). Rektörlük dışına null.</summary>
     public List<BackupInfo>? List(UserRole role) => CanManage(role) ? ListFiles() : null;
 
     private List<BackupInfo> ListFiles()
@@ -145,7 +146,7 @@ public partial class BackupService(
 
     // ---------- Yedek alma ----------
 
-    /// <summary>"Şimdi Yedek Al" (sadece Dekanlık). Not isteğe bağlı (en fazla 200 karakter).</summary>
+    /// <summary>"Şimdi Yedek Al" (sadece Rektörlük). Not isteğe bağlı (en fazla 200 karakter).</summary>
     public async Task<BackupResult> CreateAsync(int userId, UserRole role, string? note)
     {
         if (!CanManage(role))
@@ -235,7 +236,7 @@ public partial class BackupService(
 
     // ---------- İndirme ----------
 
-    /// <summary>İndirilecek dosyanın yolu (sadece Dekanlık); indirme işlem kaydına yazılır.</summary>
+    /// <summary>İndirilecek dosyanın yolu (sadece Rektörlük); indirme işlem kaydına yazılır.</summary>
     public async Task<(BackupStatus Status, string? Path)> PrepareDownloadAsync(string fileName, int userId, UserRole role)
     {
         if (!CanManage(role))
@@ -303,12 +304,12 @@ public partial class BackupService(
     // ---------- Geri yükleme ----------
 
     /// <summary>
-    /// Seçilen yedeği geri yükler (sadece Dekanlık + şifre). Başarılıysa tüm oturumlar sonlandırılır; kullanıcı yeniden giriş yapmalıdır.
+    /// Seçilen yedeği geri yükler (sadece Rektörlük + şifre). Başarılıysa tüm oturumlar sonlandırılır; kullanıcı yeniden giriş yapmalıdır.
     /// </summary>
     public async Task<RestoreResult> RestoreAsync(string fileName, string? password, int userId, UserRole role)
     {
         if (!CanManage(role))
-            return new RestoreResult(BackupStatus.Forbidden, "Bu işlem sadece Dekanlık içindir.");
+            return new RestoreResult(BackupStatus.Forbidden, "Bu işlem sadece Üniversite Yönetimi (Rektörlük) içindir.");
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
         if (user is null || !AuthService.IsPasswordCorrect(user, password))
         {

@@ -1,6 +1,6 @@
 @page "/yonetim/yedekleme"
-@attribute [Authorize(Roles = RoleNames.Admin)]
-@* Görev 30-B (Yönerge §6): yedekleme ve geri yükleme. Sadece Dekanlık: [Authorize] sayfayı korur, BackupService rolü ve şifreyi
+@attribute [Authorize(Roles = RoleNames.Rektorluk)]
+@* Görev 30-B (Yönerge §6): yedekleme ve geri yükleme. Görev 36: tüm veritabanını (tüm fakülteleri) etkilediği için sadece Rektörlük: [Authorize] sayfayı korur, BackupService rolü ve şifreyi
    ayrıca sunucuda kontrol eder. Tüm kurallar BackupService'te; sayfa sadece gösterir. *@
 @inject BackupService Backups
 @inject ISnackbar Snackbar
@@ -119,7 +119,7 @@ else
 
     private readonly List<BreadcrumbItem> _breadcrumbs =
     [
-        new("Yönetim", "/yonetim"),
+        new("Rektörlük", "/rektorluk"),
         new("Yedekleme", null, disabled: true)
     ];
 

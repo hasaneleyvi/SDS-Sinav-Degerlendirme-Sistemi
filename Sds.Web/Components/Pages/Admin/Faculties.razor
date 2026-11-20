@@ -1,0 +1,238 @@
+@page "/yonetim/fakulteler"
+@attribute [Authorize(Roles = RoleNames.Rektorluk)]
+@* Görev 36 (Yönerge §6 çok fakülteli kullanım + danışman 18-11 önerisi): fakülte ekle / adını düzenle / Dekanlık hesabı ata.
+   Sadece Rektörlük: [Authorize] sayfayı korur, FacultyService rolü ayrıca sunucuda kontrol eder. *@
+@inject FacultyService FacultyService
+@inject ISnackbar Snackbar
+
+<PageTitle>Fakülteler - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h4" Class="sds-page-title">Fakülteler</MudText>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenAdd" Disabled="_rows is null">Yeni Fakülte</MudButton>
+</MudStack>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Her fakültenin bir Dekanlık hesabı vardır; Dekanlık sadece kendi fakültesinin bölümlerini, kullanıcılarını, raporlarını, optik
+    şablonlarını ve notlandırma kurallarını yönetir. Dekan değişince hesabın şifresini Kullanıcılar sayfasından sıfırlayın veya başka bir
+    Dekanlık hesabı atayın (eski hesap fakültenin yetkilerini hemen kaybeder). Fakülteler silinmez.
+</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_rows is null)
+{
+    <MudAlert Severity="Severity.Error">Bu sayfaya erişim yetkiniz yok.</MudAlert>
+}
+else
+{
+    <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>Fakülte</MudTh>
+            <MudTh>Dekanlık Hesabı</MudTh>
+            <MudTh>Bölüm</MudTh>
+            <MudTh>Kullanıcı</MudTh>
+            <MudTh>Ders (aktif dönem)</MudTh>
+            <MudTh Style="text-align: right;">İşlem</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Fakülte">@context.Name</MudTd>
+            <MudTd DataLabel="Dekanlık Hesabı">
+                @if (context.DeanName is null)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">Atanmamış</MudChip>
+                }
+                else
+                {
+                    <div>@context.DeanName</div>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.DeanEmail</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="Bölüm">@context.DepartmentCount</MudTd>
+            <MudTd DataLabel="Kullanıcı">@context.UserCount</MudTd>
+            <MudTd DataLabel="Ders">@context.CourseCount</MudTd>
+            <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit"
+                           OnClick="() => OpenEdit(context)">Adını Düzenle</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonPin"
+                           OnClick="() => OpenDeanAsync(context)">@(context.DeanUserId is null ? "Dekanlık Hesabı Ata" : "Dekanlık Hesabını Değiştir")</MudButton>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2">Kayıtlı fakülte yok.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+    <MudButton Href="/yonetim/kullanicilar" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ManageAccounts" Class="mt-3">
+        Dekanlık hesaplarını yönet (oluştur / şifre sıfırla)
+    </MudButton>
+}
+
+@* Fakülte ekle / adını düzenle *@
+<MudDialog @bind-Visible="_formVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_editing is null ? "Yeni Fakülte" : "Fakülte Adını Düzenle")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_formError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_formError</MudAlert>
+            }
+            <MudTextField T="string" @bind-Value="_name" Label="Fakülte Adı" Required="true" Variant="Variant.Outlined"
+                          MaxLength="@FacultyService.MaxNameLength" />
+            @if (_editing is null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    Yeni fakülte hazır optik şablonlarla başlar; notlandırma kuralı kaydedilene kadar varsayılan kural kullanılır.
+                </MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _formVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy" OnClick="SaveFormAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@* Dekanlık hesabı ata / değiştir *@
+<MudDialog @bind-Visible="_deanVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Dekanlık Hesabı</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@_deanFaculty?.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_deanError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_deanError</MudAlert>
+            }
+            @if (_candidates.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Aktif Dekanlık hesabı yok. Önce Kullanıcılar sayfasından "Yeni Dekanlık Hesabı" oluşturun.</MudAlert>
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_selectedDeanId" Label="Dekanlık hesabı" Variant="Variant.Outlined">
+                    @foreach (var candidate in _candidates)
+                    {
+                        var busyElsewhere = candidate.CurrentFaculty is not null && candidate.CurrentFaculty != _deanFaculty?.Name;
+                        <MudSelectItem T="int?" Value="@((int?)candidate.Id)" Disabled="busyElsewhere">
+                            @candidate.FullName (@candidate.Email)@(candidate.CurrentFaculty is { } f ? $" · {f}" : "")
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    Bir hesap en fazla bir fakültenin Dekanlığıdır. @(_deanFaculty?.DeanName is { } old ? $"Şu anki hesap: {old}; değiştirilince fakültenin yetkilerini kaybeder." : "")
+                </MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _deanVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || _selectedDeanId is null)"
+                   OnClick="SaveDeanAsync">Kaydet</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Rektörlük", "/rektorluk"),
+        new("Fakülteler", null, disabled: true)
+    ];
+
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true };
+
+    private UserRole _role;
+    private int _userId;
+    private List<FacultyRow>? _rows;
+    private bool _loading = true;
+    private bool _busy;
+
+    private bool _formVisible;
+    private FacultyRow? _editing;
+    private string _name = string.Empty;
+    private string? _formError;
+
+    private bool _deanVisible;
+    private FacultyRow? _deanFaculty;
+    private List<DeanCandidate> _candidates = [];
+    private int? _selectedDeanId;
+    private string? _deanError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _role = user.GetRole();
+        _userId = user.GetUserId();
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync() => _rows = await FacultyService.GetFacultiesAsync(_role);
+
+    private void OpenAdd()
+    {
+        _editing = null;
+        _name = string.Empty;
+        _formError = null;
+        _formVisible = true;
+    }
+
+    private void OpenEdit(FacultyRow row)
+    {
+        _editing = row;
+        _name = row.Name;
+        _formError = null;
+        _formVisible = true;
+    }
+
+    private async Task SaveFormAsync()
+    {
+        _busy = true;
+        var result = _editing is null
+            ? await FacultyService.AddAsync(_name, _role, _userId)
+            : await FacultyService.RenameAsync(_editing.Id, _name, _role, _userId);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _formError = result.Message;
+            return;
+        }
+        _formVisible = false;
+        Snackbar.Add(_editing is null ? "Fakülte eklendi." : "Fakülte adı güncellendi.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task OpenDeanAsync(FacultyRow row)
+    {
+        _deanFaculty = row;
+        _deanError = null;
+        _selectedDeanId = row.DeanUserId;
+        _candidates = await FacultyService.GetDeanCandidatesAsync(_role);
+        _deanVisible = true;
+    }
+
+    private async Task SaveDeanAsync()
+    {
+        if (_deanFaculty is null || _selectedDeanId is null)
+            return;
+        _busy = true;
+        var result = await FacultyService.SetDeanAsync(_deanFaculty.Id, _selectedDeanId.Value, _role, _userId);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _deanError = result.Message;
+            return;
+        }
+        _deanVisible = false;
+        Snackbar.Add("Dekanlık hesabı atandı.", Severity.Success);
+        await LoadAsync();
+    }
+}

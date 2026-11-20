@@ -28,16 +28,16 @@ public static class SeedData
 
         await db.Database.MigrateAsync();
 
-        // Görev 25: optik şablonları yoksa "Standart Form" (varsayılan; varsa eski tek ayar kaydı) + "Alternatif Form";
-        // optik yüklenmiş eski sınavlar Standart Form'un güncel sürümüne bağlanır. Şablon varsa dokunulmaz.
-        await OptikTemplateStore.EnsureSeedAsync(db);
-        // Görev 34: hocanın gerçek optik formu "Fakülte Formu (2026)" (yoksa eklenir ve varsayılan yapılır; Standart/Alternatif kalır)
-        await OptikTemplateStore.EnsureFacultyFormAsync(db);
-
         // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın); sadece eski kayıtların Ad/Soyad alanlarını doldur
         if (await db.Users.AnyAsync())
         {
+            // Görev 25/34/36: her fakültenin optik şablonları — yoksa "Standart Form" (eski tek ayar kaydı) + "Alternatif Form" +
+            // hocanın gerçek formu "Fakülte Formu (2026)" (varsayılan); optik yüklenmiş eski sınavlar Standart Form'a bağlanır.
+            // Şablonu olan fakülteye dokunulmaz.
+            await OptikTemplateStore.EnsureAllFacultiesAsync(db);
             await BackfillNamesAsync(db);
+            // Görev 36: Rektörlük hesabı yoksa (Görev 36 öncesi veritabanı) oluşturulur; yoksa yedekleme ve fakülte yönetimi kimsede kalmazdı
+            await EnsureRectorateAsync(db, provider);
             return;
         }
 
@@ -48,13 +48,14 @@ public static class SeedData
         var olderTerm = new AcademicTerm { Year = "2024-2025", Semester = Semester.Guz, IsActive = false };
         db.AcademicTerms.AddRange(term, pastTerm, olderTerm);
         // Her dönemin kendi notlandırma kuralı (varsayılan: Vize %40, Final %60, AA 88 … FF 0)
-        db.GradingRules.AddRange(
-            GradingRuleService.CreateRule(term, GradeRules.Default),
-            GradingRuleService.CreateRule(pastTerm, GradeRules.Default),
-            GradingRuleService.CreateRule(olderTerm, GradeRules.Default));
-
-        // Tek fakülte, iki bölüm (adlar ve kişiler uydurmadır)
+        // Teknoloji Fakültesi, iki bölüm (adlar ve kişiler uydurmadır). Görev 36: notlandırma kuralları fakülte bazlı
         var faculty = new Faculty { Name = DepartmentService.DefaultFacultyName };
+        foreach (var t in new[] { term, pastTerm, olderTerm })
+        {
+            var rule = GradingRuleService.CreateRule(t, GradeRules.Default);
+            rule.Faculty = faculty;
+            db.GradingRules.Add(rule);
+        }
         var bm = new Department { Name = "Bilgisayar Mühendisliği", Code = "BM", Faculty = faculty };
         var eem = new Department { Name = "Elektrik-Elektronik Mühendisliği", Code = "EEM", Faculty = faculty };
         db.Departments.AddRange(bm, eem);
@@ -99,6 +100,20 @@ public static class SeedData
         // Hiçbir derse atanmamış araştırma görevlisi (yardımcı öğretim elemanı atamasını denemek için)
         var assistant = CreateUser("myalin@selcuk.edu.tr", "Arş. Gör.", "Mert", "Yalın", "10009", UserRole.OgretimUyesi, bm);
         db.Users.AddRange(dean, head, instructor1, instructor2, eemHead, eemInstructor, assistant);
+        // Görev 36: Üniversite Yönetimi (Rektörlük) — bölüme/fakülteye bağlı değil. Her ortamda oluşturulur (yoksa fakülte yönetimi ve
+        // yedekleme kimsede kalmaz); şifre Development'ta demo şifresi, diğer ortamlarda rastgele (Dekanlık gibi konsola bir kez yazılır).
+        var rectorate = CreateUser(RectorateEmail, "Prof. Dr.", "Ali Rıza", "Demir", RectorateEmployeeNumber, UserRole.Rektorluk, null);
+        db.Users.Add(rectorate);
+        // Görev 36 demo (SADECE Development): ikinci fakülte, dersi olmayan bir bölüm ve fakültenin Dekanlık hesabı
+        Faculty? architecture = null;
+        User? architectureDean = null;
+        if (environment.IsDevelopment())
+        {
+            architecture = new Faculty { Name = "Mimarlık ve Tasarım Fakültesi" };
+            db.Departments.Add(new Department { Name = "Mimarlık", Code = "MIM", Faculty = architecture });
+            architectureDean = CreateUser("ftekin@selcuk.edu.tr", "Prof. Dr.", "Fatma", "Tekin", "10012", UserRole.Admin, null);
+            db.Users.Add(architectureDean);
+        }
 
         Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor)
         {
@@ -150,7 +165,14 @@ public static class SeedData
         // Başkanlar ayrı kaydedilir: bölüm ↔ başkan karşılıklı bağlı olduğu için aynı SaveChanges'te eklenemez
         bm.HeadUserId = head.Id;
         eem.HeadUserId = eemHead.Id;
+        // Görev 36: fakültelerin Dekanlık hesapları (Dekanlığın yetki kapsamı bu alandan okunur)
+        faculty.DeanUserId = dean.Id;
+        if (architecture is not null && architectureDean is not null)
+            architecture.DeanUserId = architectureDean.Id;
         await db.SaveChangesAsync();
+
+        // Görev 25/34/36: her fakültenin optik şablonları (Standart, Alternatif, Fakülte Formu = varsayılan)
+        await OptikTemplateStore.EnsureAllFacultiesAsync(db);
 
         // Örnek işlem kayıtları: demo kurulumunda gerçekten yapılanlar (Dekanlık adına). Geçmiş dönem sınavları
         // aşağıda servisler üzerinden girildiği için "Sınav oluşturma/tamamlama" kayıtları ayrıca kendiliğinden düşer.
@@ -166,10 +188,20 @@ public static class SeedData
                 AuditTargets.Department, department.Id, department.Id);
         }
 
-        // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık hesabının geçici şifresi bir kez konsola yazılır.
-        // Diğer hesapların şifresini Dekanlık "Şifreyi Sıfırla" ile verir.
+        foreach (var f in new[] { faculty, architecture }.OfType<Faculty>())
+        {
+            var facultyDean = f == faculty ? dean : architectureDean!;
+            await audit.LogAsync(AuditAction.FacultyCreated, rectorate.Id, $"Fakülte eklendi: {f.Name} (demo verisi).", AuditTargets.Faculty, f.Id);
+            await audit.LogAsync(AuditAction.FacultyDeanAssigned, rectorate.Id,
+                $"{f.Name} Dekanlık hesabı: {facultyDean.FullName} ({facultyDean.Email}) (demo verisi).", AuditTargets.Faculty, f.Id);
+        }
+
+        // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık ve Rektörlük hesaplarının geçici şifresi bir kez konsola yazılır.
+        // Diğer hesapların şifresini Dekanlık (Dekanlık hesaplarınınkini Rektörlük) "Şifreyi Sıfırla" ile verir.
         if (generatedPasswords.TryGetValue(dean, out var deanPassword))
             Console.WriteLine($"İlk Dekanlık hesabı: {dean.Email} · geçici şifre (bir kez gösterilir): {deanPassword}");
+        if (generatedPasswords.TryGetValue(rectorate, out var rectoratePassword))
+            Console.WriteLine($"Rektörlük hesabı: {rectorate.Email} · geçici şifre (bir kez gösterilir): {rectoratePassword}");
 
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
@@ -259,6 +291,33 @@ public static class SeedData
         {
             await SetActiveTermAsync(db, activeTerm.Id);
         }
+    }
+
+    public const string RectorateEmail = "rektorluk@selcuk.edu.tr";
+    public const string RectorateEmployeeNumber = "10011";
+
+    /// <summary>
+    /// Görev 36: Rektörlük hesabı yoksa oluşturur (Görev 36 öncesi veritabanı). E-posta veya sicil no başkasında kayıtlıysa dokunmaz.
+    /// Şifre: Development'ta demo şifresi, diğer ortamlarda rastgele geçici şifre (konsola bir kez yazılır). İlk girişte değiştirme zorunlu.
+    /// </summary>
+    private static async Task EnsureRectorateAsync(AppDbContext db, IServiceProvider provider)
+    {
+        if (await db.Users.AnyAsync(u => u.Role == UserRole.Rektorluk || u.Email == RectorateEmail || u.EmployeeNumber == RectorateEmployeeNumber))
+            return;
+        var environment = provider.GetRequiredService<IHostEnvironment>();
+        var demoPassword = environment.IsDevelopment() ? provider.GetRequiredService<IConfiguration>()["Demo:Sifre"] : null;
+        var password = string.IsNullOrEmpty(demoPassword) ? TemporaryPasswordGenerator.Generate() : demoPassword;
+        var user = new User
+        {
+            Email = RectorateEmail, Title = "Prof. Dr.", FirstName = "Ali Rıza", LastName = "Demir",
+            FullName = User.BuildFullName("Prof. Dr.", "Ali Rıza", "Demir"),
+            EmployeeNumber = RectorateEmployeeNumber, Role = UserRole.Rektorluk, MustChangePassword = true
+        };
+        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        if (string.IsNullOrEmpty(demoPassword))
+            Console.WriteLine($"Rektörlük hesabı oluşturuldu: {user.Email} · geçici şifre (bir kez gösterilir): {password}");
     }
 
     private static Task SetActiveTermAsync(AppDbContext db, int termId) =>

@@ -53,6 +53,10 @@
                     }
                 </MudSelect>
             }
+            else if (ActorRole == UserRole.Rektorluk && EditUser is null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Dekanlık hesabı bir bölüme bağlı değildir; fakülteye Fakülteler sayfasından atanır.</MudText>
+            }
             else if (ActorRole == UserRole.BolumBaskani && EditUser is null)
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">Kullanıcı sizin bölümünüze eklenir.</MudText>
@@ -105,9 +109,10 @@
     protected override async Task OnInitializedAsync()
     {
         if (ActorRole == UserRole.Admin)
-            _departments = await Departments.GetOptionsAsync();
+            _departments = await Departments.GetOptionsForAsync(ActorUserId, ActorRole);
         _form = EditUser is null
-            ? new UserForm()
+            // Görev 36: Rektörlük sadece Dekanlık hesabı oluşturur
+            ? new UserForm { Role = UserManagementService.AssignableRoles(ActorRole).FirstOrDefault(UserRole.OgretimUyesi) }
             : new UserForm
             {
                 Title = EditUser.Title,

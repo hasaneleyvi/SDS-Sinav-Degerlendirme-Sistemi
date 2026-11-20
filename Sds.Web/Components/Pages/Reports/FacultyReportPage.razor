@@ -1,7 +1,8 @@
 @page "/raporlar/fakulte"
-@attribute [Authorize(Roles = RoleNames.Admin)]
+@attribute [Authorize(Roles = RoleNames.Viewers)]
 @* Görev 29: Fakülte Raporu (Yönerge §2: Dekanlık "fakülte/bölüm raporlarını izler") — bölüm bazında dönem özeti.
-   Hesap ve yetki DepartmentReportService'te (sunucuda; sadece Dekanlık). İndirilen rapor aynı nesneden. *@
+   Görev 36: Dekanlık sadece kendi fakültesi; Rektörlük tüm fakülteler (fakülte seçimiyle). Hesap ve yetki DepartmentReportService'te
+   (sunucuda). İndirilen rapor aynı nesneden. *@
 @inject DepartmentReportService Departments
 
 <PageTitle>Fakülte Raporu - SDS</PageTitle>
@@ -18,6 +19,15 @@
 </MudStack>
 
 <MudStack Row="true" Spacing="3" Class="mb-4 no-print">
+    @if (_faculties.Count > 1)
+    {
+        <MudSelect T="int?" Label="Fakülte" Value="_facultyId" ValueChanged="OnFacultyChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 18rem;">
+            @foreach (var f in _faculties)
+            {
+                <MudSelectItem T="int?" Value="@f.Id">@f.Name</MudSelectItem>
+            }
+        </MudSelect>
+    }
     <MudSelect T="int?" Label="Dönem" Value="_termId" ValueChanged="OnTermChangedAsync" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem;">
         @foreach (var t in _terms)
         {
@@ -32,11 +42,11 @@
 }
 else if (_report.Status == ReportStatus.Forbidden)
 {
-    <MudAlert Severity="Severity.Error">Fakülte raporunu sadece Dekanlık görebilir.</MudAlert>
+    <MudAlert Severity="Severity.Error">Bu fakültenin raporunu görme yetkiniz yok (Dekanlık sadece kendi fakültesini görür).</MudAlert>
 }
 else if (!_report.Ok)
 {
-    <MudAlert Severity="Severity.Warning">Dönem bulunamadı.</MudAlert>
+    <MudAlert Severity="Severity.Warning">Dönem veya fakülte bulunamadı.</MudAlert>
 }
 else
 {
@@ -79,12 +89,16 @@ else
     private List<TermOption> _terms = [];
     private int? _termId;
     private FacultyReport? _report;
+    private List<FacultyOption> _faculties = [];
+    private int? _facultyId;
 
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
+        _faculties = await Departments.GetFacultyOptionsAsync(_userId, _role);
+        _facultyId = _faculties.FirstOrDefault()?.Id;
         _terms = await Departments.GetTermOptionsAsync();
         _termId = _terms.FirstOrDefault(t => t.IsActive)?.Id ?? _terms.FirstOrDefault()?.Id;
         await LoadAsync();
@@ -96,10 +110,18 @@ else
         await LoadAsync();
     }
 
-    private async Task LoadAsync() => _report = await Departments.GetFacultyReportAsync(_termId, _userId, _role);
+    private async Task OnFacultyChangedAsync(int? facultyId)
+    {
+        _facultyId = facultyId;
+        await LoadAsync();
+    }
+
+    // Dekanlık için fakülte seçimi gönderilmez: sunucu kendi fakültesini kullanır
+    private async Task LoadAsync() => _report = await Departments.GetFacultyReportAsync(_termId, _userId, _role,
+        _role == UserRole.Rektorluk ? _facultyId : null);
 
     private static IReadOnlyList<ReportMenuItem> ReportItems(FacultyReport r) =>
     [
-        new($"Fakülte Raporu — {r.TermName}", f => ReportKinds.Url(ReportKind.Fakulte, f, termId: r.TermId))
+        new($"Fakülte Raporu — {r.FacultyName} — {r.TermName}", f => ReportKinds.Url(ReportKind.Fakulte, f, termId: r.TermId, facultyId: r.FacultyId))
     ];
 }

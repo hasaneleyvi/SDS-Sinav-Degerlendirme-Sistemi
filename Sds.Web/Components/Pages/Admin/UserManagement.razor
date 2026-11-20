@@ -1,5 +1,5 @@
 @page "/yonetim/kullanicilar"
-@attribute [Authorize(Roles = RoleNames.Managers)]
+@attribute [Authorize(Roles = RoleNames.Managers + "," + RoleNames.Rektorluk)]
 @inject IUserManagementService Users
 @inject DepartmentService Departments
 @inject IDialogService Dialogs
@@ -11,12 +11,15 @@
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
     <MudText Typo="Typo.h4" Class="sds-page-title">Kullanıcı Yönetimi</MudText>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd"
-               OnClick="AddAsync" Disabled="_users is null">Yeni Kullanıcı</MudButton>
+               OnClick="AddAsync" Disabled="_users is null">@(_role == UserRole.Rektorluk ? "Yeni Dekanlık Hesabı" : "Yeni Kullanıcı")</MudButton>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-    @(_role == UserRole.Admin
-        ? "Tüm bölümlerin kullanıcılarını ekleyip düzenleyebilirsiniz. Bölüm başkanı Bölümler sayfasından atanır. Kullanıcılar silinmez, pasifleştirilir."
-        : "Sadece kendi bölümünüzün kullanıcılarını görür, ekler ve düzenlersiniz. Eklediğiniz kullanıcı otomatik olarak bölümünüze girer.")
+    @(_role switch
+    {
+        UserRole.Rektorluk => "Dekanlık hesapları: oluşturma ve şifre sıfırlama (rastgele geçici şifre). Hesabı fakülteye Fakülteler sayfasından atarsınız. Dekanlık hesabı fonksiyoneldir: dekan değişince şifreyi sıfırlayıp yeni dekana verin veya başka hesap atayın.",
+        UserRole.Admin => "Fakültenizin bölümlerindeki kullanıcıları ekleyip düzenleyebilirsiniz. Bölüm başkanı Bölümler sayfasından atanır. Kullanıcılar silinmez, pasifleştirilir.",
+        _ => "Sadece kendi bölümünüzün kullanıcılarını görür, ekler ve düzenlersiniz. Eklediğiniz kullanıcı otomatik olarak bölümünüze girer."
+    })
 </MudText>
 
 @if (_loading)
@@ -70,7 +73,7 @@ else
             <MudTd DataLabel="E-posta">@context.Email</MudTd>
             <MudTd DataLabel="Sicil No">@context.EmployeeNumber</MudTd>
             <MudTd DataLabel="Rol">@context.Role.ToDisplayName()</MudTd>
-            <MudTd DataLabel="Bölüm">@(context.DepartmentName ?? (context.Role == UserRole.Admin ? "Dekanlık" : "-"))</MudTd>
+            <MudTd DataLabel="Bölüm">@(context.DepartmentName ?? (context.Role == UserRole.Admin ? (context.DeanOfFaculty is { } faculty ? $"Dekanlık · {faculty}" : "Dekanlık (fakülteye atanmamış)") : "-"))</MudTd>
             <MudTd DataLabel="Durum">
                 <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">
                     @(context.IsActive ? "Aktif" : "Pasif")
@@ -115,11 +118,7 @@ else
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    private readonly List<BreadcrumbItem> _breadcrumbs =
-    [
-        new("Yönetim", "/yonetim"),
-        new("Kullanıcı Yönetimi", null, disabled: true)
-    ];
+    private List<BreadcrumbItem> _breadcrumbs = [];
 
     private int _userId;
     private UserRole _role;
@@ -135,8 +134,9 @@ else
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
+        _breadcrumbs = [new(_role == UserRole.Rektorluk ? "Rektörlük" : "Yönetim", _role.GetHomeUrl()), new("Kullanıcı Yönetimi", null, disabled: true)];
         if (_role == UserRole.Admin)
-            _departments = await Departments.GetOptionsAsync();
+            _departments = await Departments.GetOptionsForAsync(_userId, _role);
         await LoadAsync();
         _loading = false;
     }

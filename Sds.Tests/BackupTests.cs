@@ -48,7 +48,7 @@ public sealed class BackupTests : IDisposable
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
-        var admin = new User { Email = "dekan@test", FullName = "Prof. Dr. Hüseyin Kaplan", EmployeeNumber = "1", Role = UserRole.Admin };
+        var admin = new User { Email = "dekan@test", FullName = "Prof. Dr. Hüseyin Kaplan", EmployeeNumber = "1", Role = UserRole.Rektorluk };
         admin.PasswordHash = new PasswordHasher<User>().HashPassword(admin, Password);
         var instructor = new User { Email = "hoca@test", FullName = "Hoca", EmployeeNumber = "2", Role = UserRole.OgretimUyesi, PasswordHash = "x" };
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
@@ -76,7 +76,7 @@ public sealed class BackupTests : IDisposable
     private Task SetTermYearAsync(string year) => InScopeAsync(async (_, db) =>
         await db.AcademicTerms.Where(t => t.Id == _termId).ExecuteUpdateAsync(s => s.SetProperty(t => t.Year, year)));
 
-    private Task<BackupResult> CreateAsync(string? note = null) => InScopeAsync((b, _) => b.CreateAsync(_adminId, UserRole.Admin, note));
+    private Task<BackupResult> CreateAsync(string? note = null) => InScopeAsync((b, _) => b.CreateAsync(_adminId, UserRole.Rektorluk, note));
 
     [Fact]
     public async Task Create_WritesConsistentCopyAndMetadata_AndAuditLog()
@@ -91,7 +91,7 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("Dönem sonu", info.Note);
         Assert.True(info.SizeBytes > 0);
 
-        var listed = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Admin)!));
+        var listed = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Rektorluk)!));
         Assert.Single(listed);
         var known = await InScopeAsync((_, db) => Task.FromResult(db.Database.GetMigrations().ToList()));
         Assert.True(BackupService.Validate(Path.Combine(_settings.Directory, info.FileName), known).Valid);
@@ -106,12 +106,12 @@ public sealed class BackupTests : IDisposable
         Assert.Equal("2099-2100", await TermYearAsync());
         var bootBefore = _bootId.Value;
 
-        var result = await InScopeAsync((b, _) => b.RestoreAsync(backup.FileName, Password, _adminId, UserRole.Admin));
+        var result = await InScopeAsync((b, _) => b.RestoreAsync(backup.FileName, Password, _adminId, UserRole.Rektorluk));
 
         Assert.True(result.Ok, result.Message);
         Assert.Equal("2026-2027", await TermYearAsync());
         // Geri yükleme öncesi durumun yedeği alındı ve içinde değişmiş değer var
-        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Admin)!));
+        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Rektorluk)!));
         var pre = list.Single(b => b.Kind == BackupKind.GeriYuklemeOncesi);
         Assert.Equal(result.PreRestoreBackup, pre.FileName);
         using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -147,12 +147,12 @@ public sealed class BackupTests : IDisposable
 
         foreach (var file in new[] { garbage, foreign })
         {
-            var result = await InScopeAsync((b, _) => b.RestoreAsync(file, Password, _adminId, UserRole.Admin));
+            var result = await InScopeAsync((b, _) => b.RestoreAsync(file, Password, _adminId, UserRole.Rektorluk));
             Assert.Equal(BackupStatus.Invalid, result.Status);
             Assert.False(string.IsNullOrEmpty(result.Message));
         }
         Assert.Equal("2099-2100", await TermYearAsync());
-        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Admin)!));
+        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Rektorluk)!));
         Assert.DoesNotContain(list, b => b.Kind == BackupKind.GeriYuklemeOncesi);
         Assert.Equal(2, await InScopeAsync((_, db) => db.AuditLogs.CountAsync(a => a.Action == AuditAction.BackupRestoreFailed)));
     }
@@ -182,7 +182,7 @@ public sealed class BackupTests : IDisposable
         await SetTermYearAsync("2099-2100");
         var bootBefore = _bootId.Value;
 
-        var result = await InScopeAsync((b, _) => b.RestoreAsync(backup.FileName, "yanlis-sifre", _adminId, UserRole.Admin));
+        var result = await InScopeAsync((b, _) => b.RestoreAsync(backup.FileName, "yanlis-sifre", _adminId, UserRole.Rektorluk));
 
         Assert.Equal(BackupStatus.WrongPassword, result.Status);
         Assert.Equal("2099-2100", await TermYearAsync());
@@ -193,21 +193,22 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
-    public async Task OnlyAdmin_CanCreateListDownloadAndRestore()
+    public async Task OnlyRectorate_CanCreateListDownloadAndRestore()
     {
         var backup = (await CreateAsync()).Backup!;
-        foreach (var role in new[] { UserRole.OgretimUyesi, UserRole.BolumBaskani })
+        // Görev 36: yedekleme sadece Rektörlük (Dekanlık dahil diğer roller reddedilir)
+        foreach (var role in new[] { UserRole.OgretimUyesi, UserRole.BolumBaskani, UserRole.Admin })
         {
             Assert.Equal(BackupStatus.Forbidden, (await InScopeAsync((b, _) => b.CreateAsync(_instructorId, role, null))).Status);
             Assert.Null(await InScopeAsync((b, _) => Task.FromResult(b.List(role))));
             Assert.Equal(BackupStatus.Forbidden, (await InScopeAsync((b, _) => b.PrepareDownloadAsync(backup.FileName, _instructorId, role))).Status);
             Assert.Equal(BackupStatus.Forbidden, (await InScopeAsync((b, _) => b.RestoreAsync(backup.FileName, Password, _instructorId, role))).Status);
         }
-        var download = await InScopeAsync((b, _) => b.PrepareDownloadAsync(backup.FileName, _adminId, UserRole.Admin));
+        var download = await InScopeAsync((b, _) => b.PrepareDownloadAsync(backup.FileName, _adminId, UserRole.Rektorluk));
         Assert.Equal(BackupStatus.Ok, download.Status);
         Assert.True(await InScopeAsync((_, db) => db.AuditLogs.AnyAsync(a => a.Action == AuditAction.BackupDownloaded)));
         // Yol gezintisi / geçersiz ad
-        Assert.Equal(BackupStatus.NotFound, (await InScopeAsync((b, _) => b.PrepareDownloadAsync("..\\sds.db", _adminId, UserRole.Admin))).Status);
+        Assert.Equal(BackupStatus.NotFound, (await InScopeAsync((b, _) => b.PrepareDownloadAsync("..\\sds.db", _adminId, UserRole.Rektorluk))).Status);
         Assert.False(BackupService.IsValidFileName("../sds-yedek-20260101-000000.db"));
     }
 
@@ -236,7 +237,7 @@ public sealed class BackupTests : IDisposable
 
         await InScopeAsync((b, _) => { b.PruneAutomatic(); return Task.FromResult(0); });
 
-        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Admin)!));
+        var list = await InScopeAsync((b, _) => Task.FromResult(b.List(UserRole.Rektorluk)!));
         Assert.Equal(BackupSettings.MaxAutomaticBackups, list.Count(b => b.Kind == BackupKind.Otomatik));
         Assert.Single(list, b => b.Kind == BackupKind.Elle);
         Assert.Single(list, b => b.Kind == BackupKind.GeriYuklemeOncesi);

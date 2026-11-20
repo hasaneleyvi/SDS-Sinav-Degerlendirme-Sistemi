@@ -1,0 +1,69 @@
+@page "/rektorluk"
+@attribute [Authorize(Roles = RoleNames.Rektorluk)]
+@inject IPasswordResetService PasswordResets
+
+@* Görev 36: Üniversite Yönetimi (Rektörlük) paneli — sadece Rektörlüğün sayfaları. Ders, sınav, not ve Bologna sayfaları yok
+   (servisler de sunucuda reddeder). Kartlar sadece kolaylıktır; her sayfa yetkiyi ayrıca kontrol eder. *@
+
+<PageTitle>Rektörlük - SDS</PageTitle>
+
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Üniversite Yönetimi (Rektörlük)</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Fakülteler, Dekanlık hesapları, fakülte raporları, kayıtlar ve yedekleme. Ders, sınav ve not işlemleri fakültelerdedir.
+</MudText>
+
+<MudGrid Spacing="3">
+    @foreach (var card in Cards)
+    {
+        <MudItem xs="12" sm="6" md="4">
+            <MudCard Elevation="0" Class="sds-full-height">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small"><MudIcon Icon="@card.Icon" Size="Size.Small" /></MudAvatar>
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">@card.Title</MudText>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        @if (card.Href == "/yonetim/sifre-talepleri")
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="@(_pendingCount > 0 ? Color.Warning : Color.Default)">Bekleyen: @_pendingCount</MudChip>
+                        }
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@card.Text</MudText>
+                </MudCardContent>
+                <MudCardActions Class="px-4 pb-3">
+                    <MudButton Href="@card.Href" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Aç</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private int _pendingCount;
+
+    private sealed record Card(string Title, string Text, string Href, string Icon);
+
+    private static readonly Card[] Cards =
+    [
+        new("Fakülteler", "Fakülte ekleme, adını düzenleme ve her fakülteye Dekanlık hesabı atama.", "/yonetim/fakulteler", Icons.Material.Outlined.Domain),
+        new("Dekanlık Hesapları", "Dekanlık hesabı oluşturma ve şifre sıfırlama (rastgele geçici şifre).", "/yonetim/kullanicilar", Icons.Material.Outlined.ManageAccounts),
+        new("Şifre Talepleri", "Dekanlık hesaplarının \"Şifremi Unuttum\" talepleri.", "/yonetim/sifre-talepleri", Icons.Material.Outlined.LockReset),
+        new("Fakülte Raporu", "Tüm fakültelerin bölüm bazında dönem özeti (PDF, Excel, Word).", "/raporlar/fakulte", Icons.Material.Outlined.Summarize),
+        new("İşlem Kayıtları", "Kim, ne zaman, ne yaptı — fakülteye göre süzülebilir.", "/yonetim/islem-kayitlari", Icons.Material.Outlined.History),
+        new("Hata Kayıtları", "Uygulamada oluşan beklenmeyen hatalar — fakülteye göre süzülebilir.", "/yonetim/hata-kayitlari", Icons.Material.Outlined.BugReport),
+        new("Yedekleme", "Tüm veritabanının yedeği, indirme ve geri yükleme (tüm fakülteleri etkiler).", "/yonetim/yedekleme", Icons.Material.Outlined.Backup)
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _pendingCount = await PasswordResets.CountPendingAsync(user.GetUserId(), user.GetRole());
+    }
+}

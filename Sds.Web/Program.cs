@@ -90,6 +90,8 @@ builder.Services.AddScoped<IExamReportService, ExamReportService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<TermService>();
 builder.Services.AddScoped<DepartmentService>();
+// Görev 36: fakülteler (Rektörlük)
+builder.Services.AddScoped<FacultyService>();
 
 // E-posta: GERÇEK gönderim sadece Production + appsettings "Eposta" dolu ise (SMTP).
 // Diğer her durumda (Development, ayar boş) e-posta App_Data/GidenEpostalar klasörüne .eml olarak yazılır.
@@ -295,7 +297,7 @@ app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, Ht
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.FileName);
 }).RequireAuthorization();
 
-// Yedek indirme (Görev 30-B): sadece Dekanlık; dosya adı doğrulanır, indirme işlem kaydına yazılır
+// Yedek indirme (Görev 30-B; Görev 36: tüm veritabanını etkilediği için sadece Rektörlük); dosya adı doğrulanır, indirme işlem kaydına yazılır
 app.MapGet("/yonetim/yedekleme/indir/{fileName}", async (string fileName, HttpContext context, BackupService backups) =>
 {
     var user = context.User;
@@ -306,7 +308,7 @@ app.MapGet("/yonetim/yedekleme/indir/{fileName}", async (string fileName, HttpCo
         BackupStatus.NotFound => Results.NotFound(),
         _ => Results.Forbid()
     };
-}).RequireAuthorization(new AuthorizeAttribute { Roles = RoleNames.Admin });
+}).RequireAuthorization(new AuthorizeAttribute { Roles = RoleNames.Rektorluk });
 
 // Raporlar (Görev 29): GET /rapor/{tür}/{biçim} — PDF / Excel / Word; yetki serviste, indirme işlem kaydına yazılır
 app.MapReportEndpoints();

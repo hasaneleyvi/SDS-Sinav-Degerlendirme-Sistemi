@@ -1,8 +1,10 @@
 @page "/yonetim/hata-kayitlari"
-@attribute [Authorize(Roles = RoleNames.Admin)]
+@attribute [Authorize(Roles = RoleNames.Viewers)]
 @inject IErrorLogService Errors
+@inject FacultyService Faculties
 
-@* Sadece Dekanlık. [Authorize] sayfayı korur; servis de rolü ayrıca kontrol eder. *@
+@* Dekanlık (sadece kendi fakültesi) ve Rektörlük (tümü, fakülte filtresiyle; Görev 36). [Authorize] sayfayı korur; servis rolü ve
+   fakülte kapsamını ayrıca kontrol eder. *@
 
 <PageTitle>Hata Kayıtları - SDS</PageTitle>
 
@@ -11,7 +13,21 @@
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Uygulamada oluşan beklenmeyen hatalar. Kullanıcı sadece genel bir hata mesajı görür; ayrıntı burada saklanır.
     Satıra tıklayarak ayrıntıyı (stack trace) açabilirsiniz.
+    @(_role == UserRole.Rektorluk ? "Fakülte seçilirse sadece o fakültenin kullanıcılarının hataları listelenir." : "Sadece fakültenizin kullanıcılarının hataları listelenir.")
 </MudText>
+
+@if (_role == UserRole.Rektorluk)
+{
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-3">
+        <MudSelect T="int?" Value="_facultyId" ValueChanged="FacultyChangedAsync" Label="Fakülte" Variant="Variant.Outlined" Margin="Margin.Dense"
+                   Clearable="true" Style="max-width: 360px;">
+            @foreach (var faculty in _faculties)
+            {
+                <MudSelectItem T="int?" Value="@faculty.Id">@faculty.Name</MudSelectItem>
+            }
+        </MudSelect>
+    </MudStack>
+}
 
 <MudTable @ref="_table" T="ErrorLogRow" ServerData="LoadAsync" Dense="true" Hover="true" Elevation="0"
           RowsPerPage="25" OnRowClick="ToggleRow" HorizontalScrollbar="true">
@@ -56,20 +72,37 @@
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
-    private readonly List<BreadcrumbItem> _breadcrumbs =
-    [
-        new("Yönetim", "/yonetim"),
-        new("Hata Kayıtları", null, disabled: true)
-    ];
+    private List<BreadcrumbItem> _breadcrumbs = [];
 
     private MudTable<ErrorLogRow>? _table;
     private readonly HashSet<int> _open = [];
     private bool _forbidden;
+    private UserRole _role;
+    private int _userId;
+    private int? _facultyId;
+    private List<FacultyChoice> _faculties = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _role = user.GetRole();
+        _userId = user.GetUserId();
+        _breadcrumbs = [new(_role == UserRole.Rektorluk ? "Rektörlük" : "Yönetim", _role.GetHomeUrl()), new("Hata Kayıtları", null, disabled: true)];
+        if (_role == UserRole.Rektorluk)
+            _faculties = await Faculties.GetChoicesAsync();
+    }
+
+    private async Task FacultyChangedAsync(int? facultyId)
+    {
+        _facultyId = facultyId;
+        if (_table is not null)
+            await _table.ReloadServerData();
+    }
 
     private async Task<TableData<ErrorLogRow>> LoadAsync(TableState state, CancellationToken token)
     {
         var role = (await AuthState).User.GetRole();
-        var page = await Errors.SearchAsync(state.Page, state.PageSize, role);
+        var page = await Errors.SearchAsync(state.Page, state.PageSize, role, _userId, _facultyId);
         _forbidden = page is null;
         return page is null
             ? new TableData<ErrorLogRow> { Items = [], TotalItems = 0 }

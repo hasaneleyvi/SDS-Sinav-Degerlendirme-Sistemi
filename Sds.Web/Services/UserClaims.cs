@@ -95,6 +95,7 @@ public static class RoleViews
     public static string DisplayName(UserRole view) => view switch
     {
         UserRole.Admin => "Dekanlık",
+        UserRole.Rektorluk => "Rektörlük",
         UserRole.BolumBaskani => "Bölüm Başkanı",
         _ => "Öğretim Elemanı"
     };

@@ -86,6 +86,18 @@
                     var isAdmin = navView == UserRole.Admin;
                     var isManager = navView is UserRole.Admin or UserRole.BolumBaskani;
                 }
+                @* Görev 36: Üniversite Yönetimi (Rektörlük) — sadece kendi sayfaları (ders/sınav/not menüsü yok) *@
+                @if (navView == UserRole.Rektorluk)
+                {
+                    <MudNavLink Href="/rektorluk" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AccountBalance">Rektörlük Paneli</MudNavLink>
+                    <MudNavLink Href="/yonetim/fakulteler" Icon="@Icons.Material.Outlined.Domain">Fakülteler</MudNavLink>
+                    <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Dekanlık Hesapları</MudNavLink>
+                    <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
+                    <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Summarize">Fakülte Raporu</MudNavLink>
+                    <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
+                    <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
+                    <MudNavLink Href="/yonetim/yedekleme" Icon="@Icons.Material.Outlined.Backup">Yedekleme</MudNavLink>
+                }
                 @if (isManager)
                 {
                     <MudNavLink Href="/yonetim" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.AdminPanelSettings">Yönetim Paneli</MudNavLink>
@@ -112,12 +124,12 @@
                 @if (isAdmin)
                 {
                     <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Domain">Fakülte Raporu</MudNavLink>
-                    @* İşlem, hata ve yapay zekâ kayıtları: sadece Dekanlık (sayfalar ve servisler ayrıca kontrol eder) *@
+                    @* İşlem, hata ve yapay zekâ kayıtları: Dekanlık sadece kendi fakültesi (sayfalar ve servisler ayrıca kontrol eder) *@
                     <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
                     <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
                     <MudNavLink Href="/yonetim/yapay-zeka-kayitlari" Icon="@Icons.Material.Outlined.SmartToy">Yapay Zekâ Kayıtları</MudNavLink>
                     <MudNavLink Href="/yonetim/surekli-iyilestirme" Icon="@Icons.Material.Outlined.TrendingUp">Sürekli İyileştirme</MudNavLink>
-                    <MudNavLink Href="/yonetim/yedekleme" Icon="@Icons.Material.Outlined.Backup">Yedekleme</MudNavLink>
+                    @* Yedekleme Görev 36'da Rektörlük'e taşındı (tüm veritabanını etkiler) *@
                 }
                 @* Bölüm Başkanı görünümünde aynı sayfa bölümün tüm derslerini (eğitmeni olmadıkları salt okunur) gösterir;
                    Öğretim Elemanı görünümünde sadece kendi dersleri + yardımcı olduğu dersler *@
