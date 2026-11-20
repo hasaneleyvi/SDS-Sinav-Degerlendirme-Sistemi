@@ -256,7 +256,7 @@ Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_33017
 | Bölüm Raporu | Menü → Bölüm Raporu (dönem: 2025-2026 Bahar) | Bulut Bilişim: 40 öğrenci, 63,20, %82,5, "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8", tamamlandı: Evet |
 | Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu | BM satırında Bulut Bilişim sayıları birleşik özete girer |
 
-Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu sadece `hkaplan@`.
+Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu: `hkaplan@` sadece Teknoloji Fakültesi, `rektorluk@` tüm fakülteler (Görev 36).
 
 ## Görev 30-A: Soru Bankası — demo beklenen değerleri
 Yeni örnek dosya yok. Demo verisi (`DemoQuestionBankSeeder`, **BİZİM EKLEME**) 2024-2025 Güz ve 2025-2026 Bahar Bulut Bilişim **Ara Sınavlarına** A kitapçığı soru metinlerini ekler (Bahar metinleri `AI/soru-kitapcigi-A` ile aynı). Sadece metin eklenir: puanlar, anahtar ve ÖÇ bağlantıları değişmez (Ara Sınav ortalaması **62,74**, dönem **63,20** / **62,00**, ÖÇ3 **%86,8** aynı).
@@ -283,7 +283,7 @@ Yetki: `myildirim@` (BM başkanı) görür, bağ düzenleyemez; `ekaratas@` ve `
 
 | Parça | Nerede |
 |---|---|
-| **Yedekleme** | Menü → **Yedekleme** (`/yonetim/yedekleme`, sadece Dekanlık) → **Şimdi Yedek Al** (isteğe bağlı not). Ayrıca açılışta günde bir otomatik yedek (en fazla 10 tutulur). Dosyalar `Sds.Web/Backups/sds-yedek-YYYYMMDD-HHmmss.db` (git'e girmez). Listede tarih, tür, boyut, alan kullanıcı, not, **İndir**. |
+| **Yedekleme** | Menü → **Yedekleme** (`/yonetim/yedekleme`; Görev 36'dan beri sadece **Rektörlük** `rektorluk@`) → **Şimdi Yedek Al** (isteğe bağlı not). Ayrıca açılışta günde bir otomatik yedek (en fazla 10 tutulur). Dosyalar `Sds.Web/Backups/sds-yedek-YYYYMMDD-HHmmss.db` (git'e girmez). Listede tarih, tür, boyut, alan kullanıcı, not, **İndir**. |
 | **Veri kurtarma** | Aynı sayfada **Geri Yükle** → onay penceresi + şifre. Önce mevcut durumun "Geri yükleme öncesi" yedeği alınır; geçersiz dosya (SQLite değil, SDS şeması değil, farklı migration) reddedilir. Geri yükleme çalışan uygulamada hemen görünür; tüm oturumlar kapanır, yeniden giriş istenir. |
 | **İşlem geri alma** | Not değişikliği: ders sayfası → sınav kartı ⋮ → **Not Değişiklik Geçmişi** → **Geri Al** (Görev 22-B, gerekçe zorunlu). |
 
@@ -371,7 +371,7 @@ Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `myildirim@` (
 - Her ders: plandaki bileşenler (ağırlık · **Tamamlandı / Taslak / Girilmedi**), Bütünleme girilmişse ayrıca; **Dönem değerlendirmesi: Hazır / Hazır değil (eksik: …)** — ders sayfasındaki Dönem Değerlendirme kartıyla aynı kural.
 - Mevcut sds.db (19-11-2026, aktif dönemde sınav yok) → BM: **Hazır 0 / 3**, Tamamlandı 0, Taslak 0, **Girilmedi 8** (Veri Bilimi 4 bileşen: Ara Sınav %30, Kısa Sınav 1 %10, Proje %20, Final %40; Bulut Bilişim ve Büyük Veri Analitiği: Ara Sınav %40, Final %60). EEM (`akurt@`): Devre Analizi Final %100 → Girilmedi 1.
 - Bir dersin Ara Sınav girişine başlanınca (Yeni Sınav Girişi, Adım 1) o bileşen **Taslak**, sihirbaz bitince **Tamamlandı** olur.
-- Dekanlık (`hkaplan@`) **Bölüm** seçerek tüm bölümleri görür; bölüm başkanı sadece kendi bölümü (başka bölüm sunucuda reddedilir).
+- Dekanlık (`hkaplan@`) **Bölüm** seçerek kendi fakültesinin tüm bölümlerini görür (Görev 36); bölüm başkanı sadece kendi bölümü (başka bölüm sunucuda reddedilir).
 
 ### 3. Küçük düzeltmeler
 - PDF: "Cevaplar (optik form)" başlığı optik çizimle birlikte kalır; **Örnek Kâğıtlar** raporunda her öğrenci yeni sayfada başlar (Word'de de). Öğrenci Performans Raporu'nda başlık + çizim birlikte.
@@ -379,3 +379,32 @@ Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `myildirim@` (
 - Soru Bankası → **Aynı soru olarak bağla**: "Bağlanacak banka sorusu" bir arama kutusu; yazmak sadece listeyi süzer, seçim satıra tıklayınca olur ("Seçilen: …"), **Bağla** ancak seçimden sonra açılır.
 
 Testler: `Sds.Tests/RoleSwitchAndDepartmentHeadTests.cs`, `Sds.Tests/RoleSwitchHttpTests.cs`, `Sds.Tests/RepeatTrendReportTests.cs` (PDF sayfa düzeni).
+
+## Görev 36: Çok fakülteli kullanım + Üniversite Yönetimi (Rektörlük)
+Yeni örnek dosya yok. Demo (sadece Development, `DemoVerisiniSifirla` ile sıfırlanınca oluşur), şifre `Sds12345*` (ilk girişte değiştirme zorunlu):
+
+| E-posta | Rol | Ad Soyad | Sicil | Fakülte |
+|---|---|---|---|---|
+| `rektorluk@selcuk.edu.tr` | Üniversite Yönetimi (Rektörlük) | Prof. Dr. Ali Rıza Demir | 10011 | — (tüm fakülteler) |
+| `hkaplan@selcuk.edu.tr` | Dekanlık | Prof. Dr. Hüseyin Kaplan | 10001 | Teknoloji Fakültesi (BM, EEM) |
+| `ftekin@selcuk.edu.tr` | Dekanlık | Prof. Dr. Fatma Tekin | 10012 | Mimarlık ve Tasarım Fakültesi (bölüm **Mimarlık**, kod MIM, dersi yok) |
+
+Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2026 Bahar Bulut Bilişim Dönem Değerlendirme **63,20 / %82,5**; Fakülte Raporu BM satırı aynı).
+`rektorluk@` her ortamda oluşturulur (Production'da rastgele geçici şifre konsola bir kez yazılır; Görev 36 öncesi veritabanında açılışta eklenir). `ftekin@` ve Mimarlık sadece Development demosu.
+
+### Tarayıcı kontrolü
+1. **`rektorluk@`** → giriş sonrası **/rektorluk** (Rektörlük Paneli). Menü: Rektörlük Paneli, Fakülteler, Dekanlık Hesapları, Şifre Talepleri, Fakülte Raporu, İşlem Kayıtları, Hata Kayıtları, Yedekleme. Ders/Derslerim/Bologna/Bölümler menüsü YOK; `/yonetim`, `/yonetim/bolumler`, `/derslerim`, `/yonetim/notlandirma` → "Erişim yok".
+2. **Fakülteler** (`/yonetim/fakulteler`): 2 satır — Mimarlık ve Tasarım Fakültesi (Dekanlık: Prof. Dr. Fatma Tekin, Bölüm 1, Kullanıcı 0, Ders 0) ve Teknoloji Fakültesi (Prof. Dr. Hüseyin Kaplan, Bölüm 2, Kullanıcı 6, Ders 4; Dekanlık hesapları bölüme bağlı olmadığı için sayılmaz). **Yeni Fakülte** "Tıp Fakültesi" → 3. satır, Dekanlık "Atanmamış". **Adını Düzenle** çalışır; aynı ad → "Bu adla bir fakülte zaten kayıtlı."
+3. **Dekanlık Hesapları** (`/yonetim/kullanicilar`): sadece Dekanlık hesapları (+ kendiniz); Bölüm sütununda "Dekanlık · Teknoloji Fakültesi". **Yeni Dekanlık Hesabı** (rol sabit: Dekanlık) → geçici şifre bir kez gösterilir. Fakülteler → Tıp → **Dekanlık Hesabı Ata** → yeni hesap. Başka fakülteye atanmış hesap listede pasif (seçilemez). `hkaplan@` için **Şifreyi Sıfırla** çalışır; atanmış hesap **Pasifleştir** → "Fakülteye atanmış Dekanlık hesabı pasifleştirilemez…".
+4. **Fakülte Raporu**: Fakülte seçimi (Mimarlık / Teknoloji). Teknoloji · 2025-2026 Bahar → BM ortalama **63,20**, geçme **%82,5** (Görev 29 ile aynı). İndirilen PDF/Excel/Word aynı fakülte.
+5. **İşlem Kayıtları / Hata Kayıtları**: **Fakülte** filtresi (boş = tümü). Demo: "Fakülte eklendi" ve "Dekanlık hesabı atama" kayıtları (Rektörlük adına).
+6. **Yedekleme**: sadece burada (Görev 30-B'deki tarayıcı testi `rektorluk@` ile).
+7. **`ftekin@`** → `/yonetim`. **Bölümler**: sadece Mimarlık. **Kullanıcılar**: sadece Mimarlık bölümü (+ kendisi); Teknoloji'nin kullanıcıları görünmez, form bölüm listesinde sadece Mimarlık. **Optik Şablonlar**: kendi 3 şablonu (Fakülte Formu (2026) varsayılan, Standart, Alternatif) — Teknoloji'nin şablonlarından bağımsız; burada varsayılanı değiştirmek Teknoloji'yi etkilemez. **Notlandırma Kuralları**: başlıkta "Mimarlık ve Tasarım Fakültesi"; varsayılan kural (Ara Sınav %40, Final %60); kaydedilen değişiklik sadece Mimarlık'a uygulanır. **Fakülte Raporu**: seçim yok, sadece Mimarlık. **Değerlendirme Durumu / Bölüm Raporu / İşlem Kayıtları / Sürekli İyileştirme**: sadece Mimarlık. Menüde **Yedekleme yok**; `/yonetim/yedekleme` → "Erişim yok".
+8. **`hkaplan@`**: Bölümler = BM, EEM (Mimarlık yok); Kullanıcılar'da `ftekin@` ve `rektorluk@` yok; Fakülte Raporu sadece Teknoloji; Optik Şablonlar ve Notlandırma Kuralları önceki gibi (değerler aynı). Kullanıcı formunda rol seçeneği sadece Öğretim Üyesi (Dekanlık hesabını artık Rektörlük oluşturur).
+
+### Açık sorular (danışmana sorulacak)
+- **Dönemler** şimdilik üniversite geneli: dönem ekleme ve **Aktif Yap** her Dekanlıkta (değiştirilmedi); bir Dekanlığın "Aktif Yap"ı tüm fakülteleri etkiler. Dönemleri Rektörlük mü yönetmeli, yoksa fakülte bazlı mı olmalı? (Dönemler sayfasındaki ders sayısı ve **Dersleri Aktar** Dekanlık için kendi fakültesiyle sınırlı.)
+- Rektörlük hesabını kim oluşturur/sıfırlar? Şimdilik sadece açılış verisi (tek hesap); arayüzden Rektörlük hesabı oluşturulmaz.
+- Yapay Zekâ Kayıtları Dekanlıkta (kendi fakültesi) kaldı; Rektörlük görmez.
+
+Testler: `Sds.Tests/MultiFacultyTests.cs` (13), `Sds.Tests/RectorateHttpTests.cs` (1, gerçek HTTP + açılış verisi).
