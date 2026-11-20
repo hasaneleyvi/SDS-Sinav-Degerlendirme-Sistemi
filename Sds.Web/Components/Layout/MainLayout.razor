@@ -42,10 +42,11 @@
                 @if (multiRole)
                 {
                     <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Class="mr-3" Dense="true">
+                        @* MudBlazor 9: ActivatorContent tıklamayı kendisi bağlamaz; buton MenuContext.ToggleAsync ile menüyü açar (Görev 35 düzeltmesi) *@
                         <ActivatorContent Context="menuContext">
                             <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small"
                                        StartIcon="@Icons.Material.Filled.SwapHoriz" EndIcon="@Icons.Material.Filled.ArrowDropDown"
-                                       aria-label="Rol değiştir">Rol: @RoleViews.DisplayName(activeView)</MudButton>
+                                       OnClick="@menuContext.ToggleAsync" aria-label="Rol değiştir">Rol: @RoleViews.DisplayName(activeView)</MudButton>
                         </ActivatorContent>
                         <ChildContent>
                             @foreach (var view in RoleViews.Available(role))
