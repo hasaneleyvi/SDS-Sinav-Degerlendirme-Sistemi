@@ -1,0 +1,47 @@
+@* Görev 31 (Not 8): şifre talebini onaylamadan önce sorulur. "Yeni geçici şifreyi e-posta adresine de gönder" Yeni Kullanıcı'daki
+   gibi varsayılan açıktır (Development ortamında e-posta App_Data/GidenEpostalar'a .eml olarak yazılır). Şifre yine ekranda bir kez
+   gösterilir. Sonuç: DialogResult.Ok(bool) = e-postayla da gönderilsin mi. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Şifre talebini onayla</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            <b>@FullName</b> kullanıcısının şifresi rastgele yeni bir geçici şifreyle değiştirilecek; kullanıcı ilk girişte yeni şifre belirler.
+        </MudText>
+        <MudCheckBox T="bool" @bind-Value="_sendEmail" Color="Color.Primary" Dense="true"
+                     Label="Yeni geçici şifreyi e-posta adresine de gönder" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block ml-1">@Email</MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="() => MudDialog.Close(DialogResult.Ok(_sendEmail))">Onayla</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string FullName { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Email { get; set; } = string.Empty;
+
+    private bool _sendEmail = true;
+
+    /// <summary>Pencereyi açar. Vazgeçilirse null, onaylanırsa "e-postayla da gönder" seçimi.</summary>
+    public static async Task<bool?> ShowAsync(IDialogService dialogs, string fullName, string email)
+    {
+        var parameters = new DialogParameters<ApproveResetRequestDialog>
+        {
+            { x => x.FullName, fullName },
+            { x => x.Email, email }
+        };
+        var dialog = await dialogs.ShowAsync<ApproveResetRequestDialog>("Şifre talebini onayla", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        return result is { Canceled: false, Data: bool send } ? send : null;
+    }
+}

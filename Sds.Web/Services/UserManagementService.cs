@@ -245,13 +245,19 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
                 return SelfAction("Kendi hesabınızı pasifleştiremezsiniz.");
             if (await db.Departments.AnyAsync(d => d.HeadUserId == user.Id))
                 return Invalid("Bölüm başkanı pasifleştirilemez; önce Bölümler sayfasından yeni başkan atayın.");
-            // Görev 36: fakülteye atanmış Dekanlık hesabı (bölüm başkanı kuralıyla aynı)
-            if (await db.Faculties.AnyAsync(f => f.DeanUserId == user.Id))
-                return Invalid("Fakülteye atanmış Dekanlık hesabı pasifleştirilemez; önce Fakülteler sayfasından başka bir hesap atayın.");
         }
 
+        // Görev 31 (Not 4): fakülteye atanmış Dekanlık hesabı pasifleştirilirse (onay penceresi uyarır) fakülte Dekanlık hesabı olmadan
+        // kalır — atama kaldırılır (önce Görev 36'da pasifleştirme engelleniyordu). Yeni hesap Fakülteler sayfasından atanır.
+        var deanOf = isActive ? null : await db.Faculties.FirstOrDefaultAsync(f => f.DeanUserId == user.Id);
+        if (deanOf is not null)
+            deanOf.DeanUserId = null;
         user.IsActive = isActive;
         await db.SaveChangesAsync();
+        if (deanOf is not null)
+            await _audit.LogAsync(AuditAction.FacultyDeanAssigned, actorUserId,
+                $"{deanOf.Name} Dekanlık hesabı kaldırıldı ({user.FullName}, {user.Email} pasifleştirildi); fakülte Dekanlık hesabı olmadan kaldı.",
+                AuditTargets.Faculty, deanOf.Id);
         await _audit.LogAsync(isActive ? AuditAction.UserActivated : AuditAction.UserDeactivated, actorUserId,
             $"Kullanıcı {(isActive ? "aktifleştirildi" : "pasifleştirildi")}: {user.FullName} ({user.Email}).",
             AuditTargets.User, user.Id, user.DepartmentId);

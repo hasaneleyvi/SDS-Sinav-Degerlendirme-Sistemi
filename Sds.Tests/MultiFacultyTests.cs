@@ -368,9 +368,8 @@ public sealed class MultiFacultyTests : IDisposable
         Assert.All(rectorView.Where(u => !u.IsSelf), u => Assert.Equal(UserRole.Admin, u.Role));
         Assert.Equal("Teknoloji Fakültesi", rectorView.Single(u => u.Id == _hkaplan.Id).DeanOfFaculty);
 
-        // Atanmış Dekanlık hesabı başka fakülteye atanamaz ve pasifleştirilemez
+        // Atanmış Dekanlık hesabı başka fakülteye atanamaz (Görev 31: pasifleştirme artık serbest, fakülte dekansız kalır — Gorev31Tests)
         Assert.Equal(DepartmentActionStatus.Invalid, (await faculties.SetDeanAsync(added.FacultyId, _hkaplan.Id, UserRole.Rektorluk, _rector.Id)).Status);
-        Assert.Equal(UserActionStatus.Invalid, (await users.SetActiveAsync(_hkaplan.Id, false, _rector.Id, UserRole.Rektorluk)).Status);
         Assert.Equal(DepartmentActionStatus.Invalid, (await faculties.SetDeanAsync(added.FacultyId, _bmInstructor.Id, UserRole.Rektorluk, _rector.Id)).Status);
 
         // Dekan değişti: Teknoloji'ye yeni hesap → hkaplan tekrar giriş yapmadan yetkisini kaybeder

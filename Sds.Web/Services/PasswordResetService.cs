@@ -8,7 +8,8 @@ namespace Sds.Web.Services;
 /// <summary>
 /// "Şifremi Unuttum" talepleri. Talebi herkes açabilir; listeleme, onay ve red Dekanlık (tüm talepler) ile
 /// bölüm başkanının (sadece kendi bölümünün kullanıcıları) işidir. Yetki her işlemde sunucuda kontrol edilir.
-/// Sistem e-posta göndermez: onayda oluşan geçici şifreyi yönetici hocaya iletir.
+/// Onayda oluşan geçici şifre ekranda bir kez gösterilir; Görev 31 (Not 8): yönetici isterse kullanıcının e-posta adresine de gönderilir
+/// (TemporaryPasswordMailer; Development'ta .eml). Şifrenin düz hali veritabanına ve işlem kaydına yazılmaz.
 /// </summary>
 public class PasswordResetService(AppDbContext db, IAuditService? audit = null) : IPasswordResetService
 {
