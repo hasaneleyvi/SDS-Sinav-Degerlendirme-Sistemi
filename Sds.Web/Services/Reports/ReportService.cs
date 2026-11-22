@@ -660,8 +660,11 @@ public class ReportService(
             .Paragraph("Birleşik sonuç: her öğrencinin dönem ortalaması = Σ (bileşen puanı × ağırlık) / 100 (Bütünleme, puanı varsa Final'in yerine geçer); " +
                        "harf notu dönemin Notlandırma Kuralları'ndan.")
             .Build();
+        // Görev 31 (Not 9): DC "Şartlı geçer" ayrı sütunda (harf hücresi aynı kalır) + kısa açıklama
         var letters = new SectionBuilder("Harf Dağılımı")
-            .Table(["Harf", "Öğrenci", "Oran"], a.Letters.Select(l => (IReadOnlyList<ReportCell>)[l.Letter, ReportCell.Int(l.Count), ReportCell.Percent(l.Percent)]))
+            .Table(["Harf", "Öğrenci", "Oran", "Açıklama"], a.Letters.Select(l => (IReadOnlyList<ReportCell>)
+                [l.Letter, ReportCell.Int(l.Count), ReportCell.Percent(l.Percent), GradeRules.LetterNote(l.Letter)]))
+            .Paragraph(GradeRules.ConditionalNote)
             .Build();
         var components = new SectionBuilder("Bileşenler")
             .Table(["Bileşen", "Ağırlık", "Sınav türü", "Listedeki öğrenci", "Giren", "Ortalama", "Geçme oranı (≥ 50)"],

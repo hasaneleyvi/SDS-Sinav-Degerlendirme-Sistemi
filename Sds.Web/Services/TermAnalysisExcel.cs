@@ -60,7 +60,9 @@ public static class TermAnalysisExcel
 
         // 2. Harf dağılımı
         sheet = Start(workbook, LettersSheet, h, "Harf Notu Dağılımı");
-        Table(sheet, ["Harf", "Öğrenci", "Oran (%)"], analysis.Letters.Select(l => new object?[] { l.Letter, l.Count, l.Percent }));
+        // Görev 31 (Not 9): DC "Şartlı geçer" ayrı sütunda (harf hücresi aynı kalır) + kısa açıklama tablonun altında
+        Table(sheet, ["Harf", "Öğrenci", "Oran (%)", "Açıklama"], analysis.Letters.Select(l => new object?[] { l.Letter, l.Count, l.Percent, GradeRules.LetterNote(l.Letter) }));
+        sheet.Cell(HeaderRows + 3 + analysis.Letters.Count + 1, 1).Value = GradeRules.ConditionalNote;
         Finish(sheet);
 
         // 3. Bileşenler

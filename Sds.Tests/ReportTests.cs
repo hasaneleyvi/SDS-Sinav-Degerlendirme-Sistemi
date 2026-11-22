@@ -294,6 +294,19 @@ public sealed class ReportTests : IDisposable
         Assert.Contains("Ağırlıklı Ortalama 63,20", pdf);
         Assert.Contains("(FF değil) %82,5", pdf);
         Assert.Contains(Pct(outcome.Rate!.Value), pdf);
+
+        // Görev 31 (Not 9): DC "Şartlı geçer" (harf aralıkları ve sayılar aynı: DC 8 öğrenci; DC alt sınırı 50)
+        Assert.Equal(8, screen.Letters.Single(l => l.Letter == "DC").Count);
+        Assert.Equal(50, GradeRules.Default.Letters.Single(l => l.Letter == "DC").MinScore);
+        using (var workbook = new XLWorkbook(new MemoryStream(ReportWriter.Write(document, ReportFormat.Excel))))
+        {
+            Assert.Equal("Şartlı geçer", ExcelTableCell(workbook, "Harf Dağılımı", "Harf", "DC", "Açıklama").GetString());
+            Assert.Equal("", ExcelTableCell(workbook, "Harf Dağılımı", "Harf", "CC", "Açıklama").GetString());
+            Assert.Equal(8, (int)ExcelTableCell(workbook, "Harf Dağılımı", "Harf", "DC", "Öğrenci").GetDouble());
+        }
+        Assert.Equal("Şartlı geçer", WordTableCell(tables, "Harf", "DC", "Açıklama"));
+        Assert.Contains("DC 8 %20 Şartlı geçer", pdf);
+        Assert.Contains("Kesin karar OBİS'te YANO'ya göre verilir.", pdf);
     }
 
     [Fact]

@@ -116,7 +116,7 @@ else
                 </MudTd>
             }
             <MudTd DataLabel="Ağırlıklı Ort."><b>@ExamLabels.TwoDecimals(context.Average)</b></MudTd>
-            <MudTd DataLabel="Harf"><LetterChip Letter="@context.Letter" /></MudTd>
+            <MudTd DataLabel="Harf"><LetterChip Letter="@context.Letter" ShowNote="true" /></MudTd>
         </RowTemplate>
         <NoRecordsContent>
             <MudText Typo="Typo.body2">Öğrenci bulunamadı.</MudText>
@@ -126,6 +126,7 @@ else
         Ortalama = Σ (puan × ağırlık) / 100 · Üstü çizili Final = yerine Bütünleme kullanıldı ·
         G = Girmedi (0 olarak hesaplanır) · — = öğrenci bu sınavın listesinde yok veya sınav tamamlanmadı (0) ·
         Ortalama 2 ondalığa kesilir, harf notunda yuvarlama yapılmaz.
+        <br />@GradeRules.ConditionalNote
     </MudText>
 }
 

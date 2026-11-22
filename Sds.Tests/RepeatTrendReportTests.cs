@@ -445,6 +445,14 @@ public sealed class RepeatTrendReportTests : IDisposable
         foreach (var index in studentPages)
             Assert.StartsWith($"Öğrenci {studentPages.IndexOf(index) + 1} — ", BodyOf(pages[index], document.Header.Title));  // sayfanın ilk içeriği öğrencinin başlığı
         AssertOptikHeadingWithDrawing(pages, expected: 9);
+        // Görev 31 (Not 1): her öğrencinin kâğıdı TEK sayfa (önce ÖÇ tablosunun son satırı yeni sayfaya geçip 10 yerine 19 sayfa oluyordu):
+        // 1 seçim sayfası + 9 öğrenci; ÖÇ tablosunun tamamı (son satır ÖÇ3 dahil) öğrencinin kendi sayfasında
+        Assert.Equal(10, pages.Count);
+        foreach (var index in studentPages)
+        {
+            Assert.Contains("Öğrenme Çıktısı Başarısı", pages[index]);
+            Assert.Contains("ÖÇ3", pages[index].Split("Öğrenme Çıktısı Başarısı")[1]);
+        }
 
         // Öğrenci Performans raporu: tek öğrenci, başlık + çizim aynı sayfada
         var number = (await Get<IExamReportService>().GetReportAsync(spring, _ownerId, Role)).Students.First().StudentNumber;

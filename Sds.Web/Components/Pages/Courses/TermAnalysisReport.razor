@@ -87,10 +87,12 @@ else
                     <tbody>
                         @foreach (var l in r.Letters)
                         {
-                            <tr><td><LetterChip Letter="@l.Letter" /></td><td>@l.Count</td><td>%@ExamLabels.Points(l.Percent)</td></tr>
+                            <tr><td><LetterChip Letter="@l.Letter" ShowNote="true" /></td><td>@l.Count</td><td>%@ExamLabels.Points(l.Percent)</td></tr>
                         }
                     </tbody>
                 </MudSimpleTable>
+                @* Görev 31 (Not 9) *@
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block px-3 pb-2">@GradeRules.ConditionalNote</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" md="7">

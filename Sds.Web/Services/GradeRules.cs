@@ -24,6 +24,17 @@ public static class GradeRules
 
     public const string FailLetter = "FF";
 
+    /// <summary>
+    /// Görev 31 (Not 9): DC harfinin yanında "Şartlı geçer" ibaresi (ekran + Dönem Analiz Raporu PDF/Excel/Word). Harf aralıkları
+    /// DEĞİŞMEZ; sadece bilgi. Kesin karar (YANO'ya göre) OBİS'te verilir.
+    /// </summary>
+    public const string ConditionalLetter = "DC";
+    public const string ConditionalText = "Şartlı geçer";
+    public const string ConditionalNote = "DC: Şartlı geçer. Kesin karar OBİS'te YANO'ya göre verilir.";
+
+    /// <summary>Harfin açıklaması: DC → "Şartlı geçer", diğerleri boş.</summary>
+    public static string LetterNote(string? letter) => letter == ConditionalLetter ? ConditionalText : string.Empty;
+
     public static GradingRuleData Default { get; } = new(AssessmentPlans.Default,
     [
         new("AA", 88), new("BA", 80), new("BB", 73), new("CB", 66),

@@ -38,49 +38,20 @@ public static class PdfReportWriter
 
                 foreach (var section in document.Sections)
                 {
-                    // Görev 35: Örnek Kâğıtlar'da her öğrenci yeni sayfada başlar
                     if (section.StartsOnNewPage)
-                        column.Item().PageBreak();
-                    column.Item().PaddingTop(10).Text(section.Title).Bold().FontSize(12.5f);
-                    for (var i = 0; i < section.Blocks.Count; i++)
                     {
-                        var block = section.Blocks[i];
-                        // Görev 35: optik çizimden hemen önceki başlık ("Cevaplar (optik form)") çizimle aynı blokta kalır;
-                        // önceden başlık sayfa sonunda tek başına kalıp çizim sonraki sayfaya geçebiliyordu
-                        string? optikHeading = null;
-                        if (block is ReportHeading before && i + 1 < section.Blocks.Count && section.Blocks[i + 1] is ReportOptikSheet)
+                        // Görev 35: Örnek Kâğıtlar'da her öğrenci yeni sayfada başlar. Görev 31 (Not 1): öğrencinin kâğıdı TEK sayfadır —
+                        // bölüm ScaleToFit ile sayfaya sığdırılır (sığıyorsa ölçek 1; önceden ÖÇ tablosunun son satırı tek başına yeni
+                        // sayfaya geçip 10 yerine 19 sayfa oluyordu)
+                        column.Item().PageBreak();
+                        column.Item().ScaleToFit().Column(single =>
                         {
-                            optikHeading = before.Text;
-                            block = section.Blocks[++i];
-                        }
-                        switch (block)
-                        {
-                            case ReportHeading heading:
-                                column.Item().PaddingTop(4).Text(heading.Text).SemiBold().FontSize(10.5f);
-                                break;
-                            case ReportParagraph paragraph:
-                                column.Item().Text(paragraph.Text).FontSize(8.5f);
-                                break;
-                            case ReportKeyValues pairs:
-                                column.Item().Element(c => KeyValues(c, pairs.Items.Select(i => (i.Label, i.Value.Text)).ToList()));
-                                break;
-                            case ReportTable table:
-                                column.Item().Element(c => DataTable(c, table));
-                                break;
-                            case ReportOptikSheet optik:
-                                // Başlık + üst bilgi + form + açıklama birlikte (sığmazsa birlikte sonraki sayfaya geçer)
-                                column.Item().PreventPageBreak().Column(optikColumn =>
-                                {
-                                    optikColumn.Spacing(4);
-                                    if (optikHeading is not null)
-                                        optikColumn.Item().PaddingTop(4).Text(optikHeading).SemiBold().FontSize(10.5f);
-                                    optikColumn.Item().Text(optik.SummaryText).SemiBold().FontSize(9);
-                                    optikColumn.Item().Element(c => OptikForm(c, optik.Sheet));
-                                    optikColumn.Item().Text(PdfLegend).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
-                                });
-                                break;
-                        }
+                            single.Spacing(4);
+                            Section(single, section, compact: true);
+                        });
                     }
+                    else
+                        Section(column, section, compact: false);
                 }
             });
 
@@ -93,6 +64,51 @@ public static class PdfReportWriter
                 text.TotalPages();
             });
         })).GeneratePdf();
+    }
+
+    /// <summary>Bir bölümün başlığı ve blokları. compact: tek sayfaya sığdırılan bölüm (Örnek Kâğıtlar) — boşluklar biraz daha dar.</summary>
+    private static void Section(ColumnDescriptor column, ReportSection section, bool compact)
+    {
+        column.Item().PaddingTop(compact ? 2 : 10).Text(section.Title).Bold().FontSize(12.5f);
+        for (var i = 0; i < section.Blocks.Count; i++)
+        {
+            var block = section.Blocks[i];
+            // Görev 35: optik çizimden hemen önceki başlık ("Cevaplar (optik form)") çizimle aynı blokta kalır;
+            // önceden başlık sayfa sonunda tek başına kalıp çizim sonraki sayfaya geçebiliyordu
+            string? optikHeading = null;
+            if (block is ReportHeading before && i + 1 < section.Blocks.Count && section.Blocks[i + 1] is ReportOptikSheet)
+            {
+                optikHeading = before.Text;
+                block = section.Blocks[++i];
+            }
+            switch (block)
+            {
+                case ReportHeading heading:
+                    column.Item().PaddingTop(compact ? 2 : 4).Text(heading.Text).SemiBold().FontSize(10.5f);
+                    break;
+                case ReportParagraph paragraph:
+                    column.Item().Text(paragraph.Text).FontSize(8.5f);
+                    break;
+                case ReportKeyValues pairs:
+                    column.Item().Element(c => KeyValues(c, pairs.Items.Select(p => (p.Label, p.Value.Text)).ToList()));
+                    break;
+                case ReportTable table:
+                    column.Item().Element(c => DataTable(c, table));
+                    break;
+                case ReportOptikSheet optik:
+                    // Başlık + üst bilgi + form + açıklama birlikte (sığmazsa birlikte sonraki sayfaya geçer)
+                    column.Item().PreventPageBreak().Column(optikColumn =>
+                    {
+                        optikColumn.Spacing(4);
+                        if (optikHeading is not null)
+                            optikColumn.Item().PaddingTop(compact ? 2 : 4).Text(optikHeading).SemiBold().FontSize(10.5f);
+                        optikColumn.Item().Text(optik.SummaryText).SemiBold().FontSize(9);
+                        optikColumn.Item().Element(c => OptikForm(c, optik.Sheet));
+                        optikColumn.Item().Text(PdfLegend).FontSize(7.5f).FontColor(Colors.Grey.Darken2);
+                    });
+                    break;
+            }
+        }
     }
 
     private static void KeyValues(IContainer container, IReadOnlyList<(string Label, string Value)> items) =>

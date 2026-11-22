@@ -1,9 +1,20 @@
-@* Harf notu çipi: AA/BA yeşil, BB/CB mavi, CC/DC turuncu, FF kırmızı *@
-<MudChip T="string" Size="Size.Small" Color="ColorFor(Letter)" Class="ml-0" Style="min-width: 40px; justify-content: center;">@Letter</MudChip>
+@* Harf notu çipi: AA/BA yeşil, BB/CB mavi, CC/DC turuncu, FF kırmızı.
+   Görev 31 (Not 9): ShowNote ile DC'nin yanında "Şartlı geçer" (GradeRules.LetterNote; harf aralıkları değişmez). *@
+<span style="white-space: nowrap;">
+    <MudChip T="string" Size="Size.Small" Color="ColorFor(Letter)" Class="ml-0" Style="min-width: 40px; justify-content: center;">@Letter</MudChip>
+    @if (ShowNote && GradeRules.LetterNote(Letter) is { Length: > 0 } note)
+    {
+        <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@note</MudText>
+    }
+</span>
 
 @code {
     [Parameter, EditorRequired]
     public string Letter { get; set; } = string.Empty;
+
+    /// <summary>Görev 31: DC için "Şartlı geçer" ibaresini göster.</summary>
+    [Parameter]
+    public bool ShowNote { get; set; }
 
     public static Color ColorFor(string letter) => letter switch
     {
