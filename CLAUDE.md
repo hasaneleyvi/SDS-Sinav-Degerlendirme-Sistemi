@@ -88,25 +88,27 @@ Durum: ✅ var · 🟡 kısmi · ❌ yok (15-11-2026, Görev 29 sonrası koda ba
 Hocanın zorunlu tuttuğu tek teknoloji ASP.NET'tir. Blazor, MudBlazor, EF Core, SQLite ve diğer tüm kütüphaneler bizim seçimimizdir; açıklamalarda BİZİM EKLEME olarak etiketlenmelidir.
 
 ## Yetkiler (Görev 21 ve 23-D sonrası)
-Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derste SADECE GÖRÜNTÜLER (Yönerge Bölüm 2: başkan "izler"). Başkan kendi dersinde (sorumlu) öğretim elemanı gibi her şeyi yapar. Dekanlık ders sayfalarını kullanmaz; not geçmişini İşlem Kayıtları'ndan salt okunur görür.
+Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derste SADECE GÖRÜNTÜLER (Yönerge Bölüm 2: başkan "izler"). Başkan kendi dersinde (sorumlu) öğretim elemanı gibi her şeyi yapar. Dekanlık ders sayfalarını kullanmaz; not geçmişini İşlem Kayıtları'ndan salt okunur görür. **Görev 31 (Not 15):** Dekanlık hesabına isteğe bağlı "ders verdiği bölüm" (`User.DepartmentId`, sadece Rektörlük verir, Dekanlığı olduğu fakültede olmalı) verilirse o bölümün başkanı hesabı derse atayabilir; Dekanlık SADECE eğitmeni olduğu derste öğretim elemanı gibi çalışır (`GetCourseForUserAsync`: Admin → `IsOwn`), diğer derslerde ders sayfası yine Forbidden.
 
 | İşlem | Dekanlık (Admin) | Bölüm Başkanı | Öğretim Elemanı | Yardımcı (ders bazında) |
 |---|---|---|---|---|
 | Bölümler, başkan atama | kendi fakültesi (Görev 36) | — | — | — |
 | Dönem ekleme / Aktif Yap (üniversite geneli; Görev 36'da değişmedi, AÇIK SORU) | ✔ | — | — | — |
-| Dönem listesi, Dersleri Aktar | kendi fakültesinin bölümleri | kendi bölümü | — | — |
+| Dönem listesi, Dersleri Aktar | kendi fakültesinin bölümleri (Görev 31: ders tablosunda Bölüm seçimi) | kendi bölümü | — | — |
+| Dersi dönemden kaldırma (Görev 31; sadece sınavı olmayan ders, açık dönem) | — | kendi bölümü | — | — |
 | Optik şablonları, Notlandırma Kuralları (varsayılan değerlendirme planı dahil; Görev 36: fakülte bazlı) | kendi fakültesininkini düzenler | fakültesininkini sadece görür (kilitli) | — (sihirbazda dersin fakültesinin aktif şablonunu seçer) | — (sihirbazda seçer) |
 | Derse özel değerlendirme planı (BELİRSİZ, bizim yorumumuz) | — | görür (kendi dersinde değiştirir) | dersin SORUMLUSU ise değiştirir | sadece görür |
 | Kullanıcılar, şifre talepleri | kendi fakültesinin bölümleri (sadece Öğretim Üyesi rolü verir; Dekanlık hesabı oluşturamaz) | kendi bölümü (Dekanlık ve başkan hariç) | — | — |
 | Derse sorumlu eğitmen atama | kendi fakültesinin dersleri | kendi bölümü | — | — |
 | Bologna'dan Dersleri Getir (karşılaştırma / uygulama, aktif dönem) | kendi fakültesinin bölümleri, sadece görür | kendi bölümü, onayla uygular | — | — |
 | Yardımcı ekle / kaldır | — | — (kendi dersinde: evet) | dersin sorumlusu ise | ✘ |
-| Sınav oluşturma, puanlama, eşleştirme, düzenleme, silme | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
+| Sınav oluşturma, puanlama, eşleştirme, düzenleme, silme | — (Görev 31: eğitmeni olduğu derste: evet) | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
 | Sınav görüntüleme: kartlar, analiz raporu, OBİS Excel, Dönem Değerlendirme, plan | — | kendi bölümü (salt okunur) | kendi dersleri | o ders + dönem |
 | Not Değişiklik Geçmişi (görme) | kendi fakültesinin sınavları (salt okunur) | kendi bölümü | kendi dersleri | o ders + dönem |
 | Dönem Analiz Raporu (görme, Excel, yazdır; Dönem Değerlendirme açıkken) | — | kendi bölümü (salt okunur) | kendi dersleri | o ders + dönem |
 | Not değişikliğini geri alma | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem |
-| İşlem Kayıtları, Hata Kayıtları, Yapay Zekâ Kayıtları, Sürekli İyileştirme | kendi fakültesi | — | — | — |
+| İşlem Kayıtları (Görev 31: başkana açıldı) | kendi fakültesi | sadece kendi bölümündeki kullanıcıların kayıtları (Dekanlık/Rektörlük/diğer bölümler yok; Bölüm filtresi yok) | — | — |
+| Hata Kayıtları, Yapay Zekâ Kayıtları, Sürekli İyileştirme | kendi fakültesi | — | — | — |
 | Ders/sınav raporları indirme (Sınav, Öğrenci, Örnek Kâğıtlar, ÖÇ, Dönem, İyileştirme; Görev 29) | — | kendi bölümü | kendi dersleri | o ders + dönem |
 | Bölüm Raporu (`/raporlar/bolum`) | kendi fakültesinin bölümleri | sadece kendi bölümü | — | — |
 | Fakülte Raporu (`/raporlar/fakulte`) | sadece kendi fakültesi | — | — | — |
@@ -114,11 +116,11 @@ Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derst
 | Soru Bankası bağ düzenleme (aynı soru bağla / ayır / bağı kaldır) | — | — (kendi dersinde: evet) | kendi dersleri | o ders + dönem kaydı |
 | Yedekleme: yedek al, indir, geri yükle (`/yonetim/yedekleme`; Görev 30-B) | — (Görev 36: Rektörlük'e taşındı) | — | — | — |
 | Değerlendirme Durumu (`/yonetim/degerlendirme-durumu`; Görev 35, sadece görüntüleme) | kendi fakültesinin bölümleri | sadece kendi bölümü | — | — |
-| Rol değiştirme (üst çubuk "Rol: … ▾"; Görev 35) | — (tek rol) | Bölüm Başkanı ⇄ Öğretim Elemanı | — (tek rol) | — |
+| Görünüm anahtarı (üst çubuk [Yönetim · Derslerim]; Görev 35, Görev 31'de menüden anahtara) | ders verdiği bölümü tanımlıysa Dekanlık ⇄ Öğretim Elemanı | Bölüm Başkanı ⇄ Öğretim Elemanı | — (tek rol) | — |
 
 **Üniversite Yönetimi — Rektörlük (Görev 36; ÖNERİ, danışman 18-11):** ana sayfa `/rektorluk`, menüde sadece kendi sayfaları. Yapabildikleri: **Fakülteler** (`/yonetim/fakulteler`: fakülte ekle, adını düzenle, Dekanlık hesabı ata/değiştir; `FacultyService`), **Dekanlık hesapları** (Kullanıcılar sayfası: sadece Dekanlık rolünde hesap oluşturur / düzenler / şifre sıfırlar — aynı rastgele geçici şifre kuralı; atanmış Dekanlık hesabı pasifleştirilemez), Dekanlık hesaplarının **Şifre Talepleri**, **Fakülte Raporu** (tüm fakülteler, fakülte seçimiyle; PDF/Excel/Word `fakulte=` parametresi), **İşlem / Hata Kayıtları** (tümü, fakülte filtresiyle), **Yedekleme** (tek yetkili). YAPAMAZ (sunucuda): ders, sınav, not, Bologna, bölüm, optik şablon, notlandırma kuralı, bölüm raporu. Rektörlük hesabını arayüzden kimse oluşturmaz (açılış verisi; AÇIK SORU).
 
-**Rol değiştirme (Görev 35):** Rol tek `User.Role` alanında kalır; Bölüm Başkanı'nın rolleri = Bölüm Başkanı + Öğretim Elemanı (`RoleViews.Available`). Seçilen görünüm cookie'de ayrı claim (`sds:active_role`, `UserClaims.GetActiveRole`); sadece MENÜYÜ ve ANA SAYFAYI belirler (Bölüm Başkanı → `/yonetim` + yönetim menüsü + "Bölüm Dersleri"; Öğretim Elemanı → `/derslerim`, sadece kendi + yardımcı olduğu dersler). Yetki kontrolleri `GetRole()` (asıl rol) ile aynen sürer — yeni kod yetki için ASLA `GetActiveRole()` kullanmaz. Değiştirme `POST /rol-degistir` (antiforgery; `RoleSwitchService`), tekrar giriş yok, işlem kaydı `RoleViewSwitched`.
+**Rol değiştirme (Görev 35):** Rol tek `User.Role` alanında kalır; Bölüm Başkanı'nın rolleri = Bölüm Başkanı + Öğretim Elemanı (`RoleViews.Available`). Seçilen görünüm cookie'de ayrı claim (`sds:active_role`, `UserClaims.GetActiveRole`); sadece MENÜYÜ ve ANA SAYFAYI belirler (Bölüm Başkanı → `/yonetim` + yönetim menüsü + "Bölüm Dersleri"; Öğretim Elemanı → `/derslerim`, sadece kendi + yardımcı olduğu dersler). Yetki kontrolleri `GetRole()` (asıl rol) ile aynen sürer — yeni kod yetki için ASLA `GetActiveRole()` kullanmaz. Değiştirme `POST /rol-degistir` (antiforgery; `RoleSwitchService`), tekrar giriş yok, işlem kaydı `RoleViewSwitched`. **Görev 31 (Not 18):** "Rol: … ▾" menüsü (MudMenu) kaldırıldı; yerine `RoleViewSwitch` bileşeni — iki parçalı anahtar [Yönetim | Derslerim], her parça normal form post (aktif parça altın dolu). Dekanlık için de aynı bileşen: `RoleViews.Available(Admin)` = Dekanlık + Öğretim Elemanı, ama geçiş ve anahtarın görünmesi veritabanına bağlı (`RoleSwitchService.ViewsAsync`: hesabın ders verdiği bölümü olmalı).
 
 ## Demo Hesapları
 Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık ve Rektörlük hesaplarının şifresi konsola bir kez yazılır.
@@ -129,7 +131,7 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 | E-posta | Rol | Ad Soyad | Bölüm | Verdiği ders |
 |---|---|---|---|---|
 | rektorluk@selcuk.edu.tr | Rektorluk (Üniversite Yönetimi; Görev 36) | Prof. Dr. Ali Rıza Demir (10011) | — (tüm fakülteler) | — |
-| hkaplan@selcuk.edu.tr | Admin (Dekanlık) | Prof. Dr. Hüseyin Kaplan | — (Teknoloji Fakültesi Dekanlığı) | — |
+| hkaplan@selcuk.edu.tr | Admin (Dekanlık) | Prof. Dr. Hüseyin Kaplan | — (Teknoloji Fakültesi Dekanlığı; Görev 31: ders verdiği bölüm BM) | Mühendislik Etiği (3301790, Görev 31 demo dersi) |
 | ftekin@selcuk.edu.tr | Admin (Dekanlık; sadece Development demo) | Prof. Dr. Fatma Tekin (10012) | — (Mimarlık ve Tasarım Fakültesi Dekanlığı) | — |
 | myildirim@selcuk.edu.tr | BolumBaskani | Prof. Dr. Murat Yıldırım | BM | Büyük Veri Analitiği (3301778) |
 | saydogan@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Şükrü Aydoğan | BM | Bulut Bilişim (3301767) |
@@ -138,7 +140,7 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 | akurt@selcuk.edu.tr | BolumBaskani | Prof. Dr. Ahmet Kurt (10007) | EEM | — |
 | coz@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Canan Öz (10008) | EEM | Devre Analizi (3302101, 2. sınıf) |
 
-Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (EEM) — Teknoloji Fakültesi. Görev 36 (sadece Development): Mimarlık ve Tasarım Fakültesi → bölüm Mimarlık (MIM, dersi yok).
+Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (EEM), Makine Mühendisliği (MM), Mekatronik Mühendisliği (MKT) — Teknoloji Fakültesi (MM ve MKT Görev 31: başkanı ve dersi yok). Görev 36 (sadece Development): Mimarlık ve Tasarım Fakültesi → bölüm Mimarlık (MIM, dersi yok).
 Öğrenciler: 40 sahte öğrenci, 233011001 – 233011040.
 
 ## İlerleme
@@ -199,6 +201,14 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - **Dekanlık neyi kaybetti:** diğer fakülteleri görme; Dekanlık hesabı oluşturma / kullanıcıya Dekanlık rolü verme (artık Rektörlük); Yedekleme. **Tek fakülte uyumluluğu (BİZİM EKLEME):** hiç Dekanlık ataması yoksa ve tek fakülte varsa Dekanlık eskisi gibi her şeyi yönetir (Görev 36 öncesi kurulum / eski testler); migration ilk aktif Dekanlığı Teknoloji Fakültesi'ne atadığı için gerçek veride kapalıdır.
   - Migration: AddMultiFacultyAndRectorate (mevcut kural/şablon/kayıtlar ilk fakülteye; ilk aktif Admin o fakültenin Dekanlığı). Açılış: Rektörlük hesabı yoksa eklenir (Development'ta demo şifresi, diğer ortamlarda rastgele, konsola bir kez). Demo değerleri aynı (63,20 / %82,5).
   - Testler: `MultiFacultyTests` (13), `RectorateHttpTests` (1). Eski testlerde sadece istenen davranış değişikliği: `BackupTests` (7, rol Admin → Rektorluk), `UserManagementTests` (5) ve `AuditLogTests` (1) Dekanlık hesabını artık Rektörlük oluşturur / Dekanlık rolü formdan verilmez. Test sayısı: **910**.
+- 22-11-2026: Görev 31 (31-A hatalar, 31-B Dekanlık, 31-C Bölüm Başkanı, 31-D şifre talepleri / Rektörlük, 31-E raporlar, 31-F dokümantasyon; hocanın "basit, kullanıcı merkezli tasarım" notları 1–19). Önce/sonra:
+  - **Hatalar:** ad/isim alanları (Yeni Kullanıcı, Dekanlık hesabı, Fakülte, Bölüm, Ders) — sunucu zaten sadece baş/son boşluğu kırpıyordu (testle doğrulandı) ve gerçek tuş olaylarıyla tarayıcıda küçültme yeniden üretilemedi; değer tarayıcıdan küçük harfle gelmişti (Development .eml'de "deneme dekan") → bu alanlarda tarayıcının otomatik doldurma / yazma önerisi / yazım denetimi kapatıldı (`autocomplete="off" spellcheck="false" writingsuggestions="false"`). Dönemler ders tablosu: Ders Adı ve Bölüm hücreleri başlıklarla aynı sırada. Fakülte Raporu: seçimler adreste (`?fakulte=&donem=`), fakülte değişince dönem korunur.
+  - **Dekanlık:** demo MM + MKT bölümleri; Dönemler'de Bölüm seçimi; tek seçenekli rol düz metin; Dekanlık hesabı ders verebilir (yukarıda Yetkiler; demo `hkaplan@` → BM, 3301790 Mühendislik Etiği). Dekan değişirse dersler eski hesapta kalır (README).
+  - **Bölüm Başkanı:** kendi dersleri üstte + altın "Sizin dersiniz" (`CourseService.OwnCoursesFirst`); "Rol ▾" yerine [Yönetim | Derslerim] anahtarı (`RoleViewSwitch`, form post; tarayıcıda gerçek fare tıklamasıyla doğrulandı); Dönemler → **Dönemden Kaldır** (`CourseService.RemoveFromTermAsync`; sınavı olan / kapalı dönemdeki / iyileştirme eylemi bağlı ders kaldırılamaz, kural `TermRemovalBlockedReason`, işlem `CourseRemovedFromTerm`); Notlandırma Kuralları ve plan salt okunurken düz metin; **İşlem Kayıtları** başkana açıldı (`AuditService.CanViewAuditLogs` + `HeadScopeAsync`: sadece kendi bölümündeki Dekanlık/Rektörlük olmayan kullanıcılar).
+  - **Denetim kaydı kapsamı (Yönerge §6):** önceden vardı — giriş/çıkış, kullanıcı/bölüm/fakülte, sınav oluştur/tamamla/düzenle/sil, not değişikliği (tamamlanmış sınavda, gerekçeyle), geri alma, yardımcı atama/kaldırma, AI anahtar onayı. Eklenen (taslak sınav dahil; `ExamAudit.LogExamAsync`): `OptikFileUploaded`, `ClassListUploaded`, `GradeFileImported` (açık uçlu not + proje Excel'i), `AnswerKeySaved` (oluştur/değiştir + çok doğru şık sayısı), `AnswerKeyReset`, `AnswerKeySettingsChanged` (birden fazla doğru şık), `CancelledQuestionsChanged`, `BonusChanged`, `ManualScoreChanged` (gerekçe "Gerekçe: Kopya"), `OutcomeMappingSaved` (ÖÇ/kitapçık eşleştirme taslakta da), `CourseRemovedFromTerm`. Şifre hiçbir kayda yazılmaz (test). Metin olarak saklandığı için migration YOK.
+  - **Şifre talepleri / Rektörlük:** onayda "Yeni geçici şifreyi e-posta adresine de gönder" (`ApproveResetRequestDialog`, Development'ta .eml); atanmış Dekanlık hesabı pasifleştirilebilir (onay metni "Bu hesap X Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak.", atama kalkar + işlem kaydı; Görev 36'da engelliydi).
+  - **Raporlar:** Örnek Kâğıtlar PDF her öğrenci tek sayfa (`PdfReportWriter`: bölüm `ScaleToFit`; adet=3'te 19 → 10 sayfa, testle). DC yanında "Şartlı geçer" (`GradeRules.LetterNote`, `ConditionalNote`; ekran + Dönem Analiz Raporu PDF/Excel/Word'de ayrı "Açıklama" sütunu; harf aralıkları ve harf hücreleri aynı).
+  - Testler: `Gorev31Tests` (+ `.Dekanlik`, `.BolumBaskani`, `.Rektorluk`; 13 test metodu, 14 durum). Eski testlerde sadece istenen davranış değişikliği: `ExamServicesTests`/`TermAnalysisTests` (Dekanlık eğitmeni olmadığı derse yine erişemez), `RoleSwitchAndDepartmentHeadTests`/`RoleSwitchHttpTests` (anahtar), `UserManagementTests` (Dekanlık hesabının bölümü), `MultiFacultyTests` (başkan işlem kaydı; atanmış Dekanlık pasifleştirme), `RepeatTrendReportTests` (+ sayfa sayısı), `ReportTests` (+ Şartlı geçer). Migration YOK. Demo değerleri aynı (63,20 / %82,5; 72 / 52 / 62,74; 30,13). Test sayısı: **924**.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
 ## Önemli kurallar / kararlar
@@ -326,6 +336,7 @@ Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).
+- Görev 31 Not 5 (ad küçük harfe dönüyor): uygulamada küçültme yok, Edge'de gerçek tuş olaylarıyla yeniden üretilemedi; hangi tarayıcı/cihazda ve nasıl yazıldığında oluştuğu (ör. dokunmatik klavye, otomatik doldurma seçimi) teyit edilmeli. Alanlarda tarayıcı yazı yardımcıları kapatıldı.
 
 ## Danışmana sorulacaklar (açık sorular)
 - **Bologna API/dosya formatı?** Gerçek Bologna sistemine API ile mi bağlanılacak, yoksa dışa aktarılan bir dosya mı kullanılacak (biçimi)? Ders alanları (yarıyıl, kredi, AKTS) ve ÖÇ kodları (ÖÇ1…) nasıl geliyor? Şu an `DemoBolognaService` bizim önerdiğimiz sentetik JSON biçimini okuyor.

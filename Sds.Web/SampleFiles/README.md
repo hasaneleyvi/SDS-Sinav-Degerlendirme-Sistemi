@@ -362,7 +362,7 @@ Testler: `Sds.Tests/SamplePaperOptikSheetTests.cs`, `Sds.Tests/RepeatTrendReport
 Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `myildirim@` (Bölüm Başkanı BM + Büyük Veri Analitiği sorumlusu).
 
 ### 1. Rol değiştirme
-- Sadece birden fazla rolü olan kullanıcıda üst çubukta **Rol: Bölüm Başkanı ▾** (ör. `myildirim@`, `akurt@`). `saydogan@`, `hkaplan@` gibi tek rollü hesaplarda menü yok.
+- (Görev 31: "Rol: … ▾" menüsü yerine üst çubukta iki parçalı anahtar **[ Yönetim | Derslerim ]** — aşağıdaki "Görev 31" bölümü.) Sadece birden fazla görünümü olan kullanıcıda (ör. `myildirim@`, `akurt@`; Görev 31'den sonra bölümü tanımlı Dekanlık hesabı `hkaplan@` da). `saydogan@` gibi tek rollü hesaplarda anahtar yok.
 - **Bölüm Başkanı** görünümü: giriş sonrası **Yönetim** sayfası; menüde Yönetim Paneli, Kullanıcılar, Dönemler, Bologna Aktarımı, Şifre Talepleri, Optik Şablonlar, Notlandırma Kuralları, **Değerlendirme Durumu**, Bölüm Raporu, **Bölüm Dersleri** (bölümün tüm dersleri; eğitmeni olunmayanlar salt okunur).
 - **Öğretim Elemanı** görünümü: ana sayfa ve tek menü **Derslerim** — sadece kendi dersleri + yardımcı olduğu dersler (`myildirim@` için 2026-2027 Güz: **3301778 Büyük Veri Analitiği**).
 - Tekrar giriş yok; seçim oturum boyunca (cookie) hatırlanır, çıkışta sıfırlanır. Yetki değişmez: Öğretim Elemanı görünümündeyken `/yonetim/kullanicilar` adresle açılabilir (sunucu asıl rolü kullanır). İşlem Kayıtları'nda **Rol değiştirme**: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)."
@@ -386,7 +386,7 @@ Yeni örnek dosya yok. Demo (sadece Development, `DemoVerisiniSifirla` ile sıf�
 | E-posta | Rol | Ad Soyad | Sicil | Fakülte |
 |---|---|---|---|---|
 | `rektorluk@selcuk.edu.tr` | Üniversite Yönetimi (Rektörlük) | Prof. Dr. Ali Rıza Demir | 10011 | — (tüm fakülteler) |
-| `hkaplan@selcuk.edu.tr` | Dekanlık | Prof. Dr. Hüseyin Kaplan | 10001 | Teknoloji Fakültesi (BM, EEM) |
+| `hkaplan@selcuk.edu.tr` | Dekanlık (Görev 31: ders verdiği bölüm BM) | Prof. Dr. Hüseyin Kaplan | 10001 | Teknoloji Fakültesi (BM, EEM; Görev 31: + MM, MKT) |
 | `ftekin@selcuk.edu.tr` | Dekanlık | Prof. Dr. Fatma Tekin | 10012 | Mimarlık ve Tasarım Fakültesi (bölüm **Mimarlık**, kod MIM, dersi yok) |
 
 Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2026 Bahar Bulut Bilişim Dönem Değerlendirme **63,20 / %82,5**; Fakülte Raporu BM satırı aynı).
@@ -395,7 +395,7 @@ Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2
 ### Tarayıcı kontrolü
 1. **`rektorluk@`** → giriş sonrası **/rektorluk** (Rektörlük Paneli). Menü: Rektörlük Paneli, Fakülteler, Dekanlık Hesapları, Şifre Talepleri, Fakülte Raporu, İşlem Kayıtları, Hata Kayıtları, Yedekleme. Ders/Derslerim/Bologna/Bölümler menüsü YOK; `/yonetim`, `/yonetim/bolumler`, `/derslerim`, `/yonetim/notlandirma` → "Erişim yok".
 2. **Fakülteler** (`/yonetim/fakulteler`): 2 satır — Mimarlık ve Tasarım Fakültesi (Dekanlık: Prof. Dr. Fatma Tekin, Bölüm 1, Kullanıcı 0, Ders 0) ve Teknoloji Fakültesi (Prof. Dr. Hüseyin Kaplan, Bölüm 2, Kullanıcı 6, Ders 4; Dekanlık hesapları bölüme bağlı olmadığı için sayılmaz). **Yeni Fakülte** "Tıp Fakültesi" → 3. satır, Dekanlık "Atanmamış". **Adını Düzenle** çalışır; aynı ad → "Bu adla bir fakülte zaten kayıtlı."
-3. **Dekanlık Hesapları** (`/yonetim/kullanicilar`): sadece Dekanlık hesapları (+ kendiniz); Bölüm sütununda "Dekanlık · Teknoloji Fakültesi". **Yeni Dekanlık Hesabı** (rol sabit: Dekanlık) → geçici şifre bir kez gösterilir. Fakülteler → Tıp → **Dekanlık Hesabı Ata** → yeni hesap. Başka fakülteye atanmış hesap listede pasif (seçilemez). `hkaplan@` için **Şifreyi Sıfırla** çalışır; atanmış hesap **Pasifleştir** → "Fakülteye atanmış Dekanlık hesabı pasifleştirilemez…".
+3. **Dekanlık Hesapları** (`/yonetim/kullanicilar`): sadece Dekanlık hesapları (+ kendiniz); Bölüm sütununda "Dekanlık · Teknoloji Fakültesi". **Yeni Dekanlık Hesabı** (rol sabit: Dekanlık) → geçici şifre bir kez gösterilir. Fakülteler → Tıp → **Dekanlık Hesabı Ata** → yeni hesap. Başka fakülteye atanmış hesap listede pasif (seçilemez). `hkaplan@` için **Şifreyi Sıfırla** çalışır; atanmış hesap **Pasifleştir** → Görev 31'den sonra onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (onaylanırsa fakültenin Dekanlık ataması kalkar).
 4. **Fakülte Raporu**: Fakülte seçimi (Mimarlık / Teknoloji). Teknoloji · 2025-2026 Bahar → BM ortalama **63,20**, geçme **%82,5** (Görev 29 ile aynı). İndirilen PDF/Excel/Word aynı fakülte.
 5. **İşlem Kayıtları / Hata Kayıtları**: **Fakülte** filtresi (boş = tümü). Demo: "Fakülte eklendi" ve "Dekanlık hesabı atama" kayıtları (Rektörlük adına).
 6. **Yedekleme**: sadece burada (Görev 30-B'deki tarayıcı testi `rektorluk@` ile).
@@ -406,5 +406,28 @@ Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2
 - **Dönemler** şimdilik üniversite geneli: dönem ekleme ve **Aktif Yap** her Dekanlıkta (değiştirilmedi); bir Dekanlığın "Aktif Yap"ı tüm fakülteleri etkiler. Dönemleri Rektörlük mü yönetmeli, yoksa fakülte bazlı mı olmalı? (Dönemler sayfasındaki ders sayısı ve **Dersleri Aktar** Dekanlık için kendi fakültesiyle sınırlı.)
 - Rektörlük hesabını kim oluşturur/sıfırlar? Şimdilik sadece açılış verisi (tek hesap); arayüzden Rektörlük hesabı oluşturulmaz.
 - Yapay Zekâ Kayıtları Dekanlıkta (kendi fakültesi) kaldı; Rektörlük görmez.
+
+## Görev 31: Arayüz sadeleştirme + düzeltmeler (Dekanlık, Bölüm Başkanı, Rektörlük, raporlar)
+Yeni örnek dosya yok. Demo değişiklikleri (`DemoVerisiniSifirla` ile sıfırlanınca oluşur): Teknoloji Fakültesi'ne **Makine Mühendisliği (MM)** ve **Mekatronik Mühendisliği (MKT)** (başkanı ve dersi yok); `hkaplan@` Dekanlık hesabının **ders verdiği bölüm BM**; 2026-2027 Güz'de BM'de YENİ ders **3301790 Mühendislik Etiği** (sorumlu: Prof. Dr. Hüseyin Kaplan, sınavı yok). Mevcut BM/EEM verileri ve referans değerler aynı: 2025-2026 Bahar Bulut Bilişim **63,20 / %82,5** (AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7), optik **72 / 52 / 62,74**, hoca dosyası **30,13**.
+
+- **Dekanlık hesabı ders verebilir:** Rektörlük → Dekanlık Hesapları → Düzenle → "Ders verdiği bölüm (isteğe bağlı)". O bölümün başkanı Dönemler → **Eğitmenleri Düzenle**'de hesabı seçip derse atar. Hesap üst çubuktaki **[ Yönetim | Derslerim ]** anahtarıyla Derslerim'e geçer ve sadece eğitmeni olduğu derslerde öğretim elemanı gibi çalışır; Dekanlık yetkisi değişmez, geçiş İşlem Kayıtları'na yazılır. **Dekan değişirse (Rektörlük fakülteye başka bir hesap atarsa) dersler eski hesapta kalır;** gerekirse bölüm başkanı derslerin eğitmenini değiştirir.
+- **Denetim kaydı (İşlem Kayıtları):** sınav oluşturma/tamamlama/silme, optik + öğrenci listesi, öğrenci listesi, not/proje Excel'i yükleme, cevap anahtarı oluşturma/değiştirme/sıfırlama, birden fazla doğru şık, iptal soru, bonus, tekil not değişikliği (gerekçeyle, ör. "Kopya"), not geri alma, ÖÇ/kitapçık eşleştirme, yardımcı atama/kaldırma, dersi dönemden kaldırma (taslak sınav dahil). Şifre asla yazılmaz.
+
+### Tarayıcı kontrolü (Görev 31)
+1. **`rektorluk@` → Fakülteler → Yeni Fakülte** "Deneme Fakültesi"; **Dekanlık Hesapları → Yeni Dekanlık Hesabı** Ad "Deneme", Soyad "Dekan": listede aynen "Deneme Dekan" / "Deneme Fakültesi" (küçük harfe dönmez; sadece baş/son boşluk kırpılır). Formda **Rol: Dekanlık** düz metin.
+2. **`hkaplan@` → Dönemler**: aktif dönem tablosu sütunları Ders Kodu · Ders Adı · Bölüm · Sınıf · Eğitmenler · İşlem (kaymadan). Tablonun üstünde **Bölüm** seçimi (BM varsayılan → 3301753, 3301767, 3301778, 3301790; EEM → 3302101; MM/MKT → "Bu dönemde bu bölümün dersi yok.").
+3. **`rektorluk@` → Fakülte Raporu**: Dönem "2025-2026 Bahar" → Fakülte değiştir → dönem 2025-2026 Bahar kalır; adres `?fakulte=…&donem=…` (sayfa yenilenince de korunur).
+4. **`hkaplan@` → Bölümler**: BM, EEM, **Makine Mühendisliği (MM)**, **Mekatronik Mühendisliği (MKT)** (son ikisinde başkan yok).
+5. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı / Düzenle**: "Rol: Öğretim Üyesi" düz metin (seçim kutusu yok).
+6. **`hkaplan@`**: üst çubukta **[ 🏢 Yönetim | 📖 Derslerim ]** (Yönetim altın dolu). **Derslerim**'e tıkla → `/derslerim`: sadece **3301790 Mühendislik Etiği**; kart → ders sayfası (Yeni Sınav Girişi, Yardımcı Ekle görünür). **Yönetim**'e tıkla → `/yonetim`. İşlem Kayıtları'nda "Rol değiştirildi: Dekanlık → Öğretim Elemanı (yetki değişmez)." `myildirim@` → Dönemler → Mühendislik Etiği → Eğitmenleri Düzenle listesinde "Prof. Dr. Hüseyin Kaplan".
+7. **`myildirim@` → Bölüm Dersleri**: ilk kart **3301778 Büyük Veri Analitiği** + altın **"Sizin dersiniz"**; tıklayınca dersin öğretim elemanı ekranı.
+8. **`myildirim@`**: üst çubuk anahtarı **[ Yönetim | Derslerim ]**; her parça tek tıkla geçer (açılır menü yok).
+9. **`myildirim@` → Dönemler** → ders satırında **Dönemden Kaldır**: sınavı olmayan derste açık → onay penceresi → ders listeden çıkar, İşlem Kayıtları'nda "Dersi dönemden kaldırma". Derste sınav varsa (ör. bir sınav girişine başlanmış ders) buton kapalı ve altında "Bu derste bu dönem N sınav kaydı var; sınavı olan ders dönemden kaldırılamaz."
+10. **`myildirim@` → Notlandırma Kuralları**: kilit mesajı + değerler düz metin (plan "%40 / %60", harf alt sınırları 88, 80, …, eşikler "Eşik: %50", "Eşik: 10 puan"); sayı kutusu yok. `hkaplan@`'ta düzenleme aynı.
+11. **`myildirim@` → İşlem Kayıtları** (menüde yeni): sadece BM kullanıcılarının (saydogan, ekaratas, myalin, myildirim) kayıtları; `hkaplan@`, `rektorluk@`, EEM kayıtları yok; Bölüm filtresi yok. `akurt@` sadece EEM.
+12. **Şifre Talepleri** (`myildirim@` veya `hkaplan@`): bekleyen talep → **Onayla** → "Yeni geçici şifreyi e-posta adresine de gönder" (varsayılan işaretli) → geçici şifre penceresi → Tamam → "Geçici şifre … adresine gönderildi." (Development: `App_Data/GidenEpostalar/*.eml`).
+13. **`rektorluk@` → Dekanlık Hesapları → `hkaplan@` Pasifleştir**: onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (Denemeden sonra `DemoVerisiniSifirla` ile geri alın.)
+14. **`saydogan@` → 2025-2026 Bahar Bulut Bilişim → Ara Sınav → analiz → Rapor İndir → Örnek Kâğıtlar (PDF, adet 3)**: **10 sayfa** (1 seçim + 9 öğrenci; her öğrencinin ÖÇ tablosu kendi sayfasında; önce 19 sayfaydı).
+15. **`saydogan@` → 2025-2026 Bahar Bulut Bilişim → Dönem Değerlendirme**: DC olan öğrencilerde "DC Şartlı geçer"; tablonun altında "DC: Şartlı geçer. Kesin karar OBİS'te YANO'ya göre verilir." **Dönem Analiz Raporu** harf tablosunda ve PDF/Excel/Word'de "Açıklama" sütunu (DC → Şartlı geçer); harf sayıları aynı.
 
 Testler: `Sds.Tests/MultiFacultyTests.cs` (13), `Sds.Tests/RectorateHttpTests.cs` (1, gerçek HTTP + açılış verisi).
