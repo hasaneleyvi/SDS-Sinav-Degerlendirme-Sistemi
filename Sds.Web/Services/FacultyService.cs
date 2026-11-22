@@ -135,6 +135,9 @@ public class FacultyService(AppDbContext db, IAuditService? audit = null)
             return new FacultyActionResult { Status = DepartmentActionStatus.Ok, FacultyId = facultyId };
         if (await db.Faculties.AnyAsync(f => f.DeanUserId == userId && f.Id != facultyId))
             return Invalid(["Bu hesap başka bir fakültenin Dekanlığına atanmış."]);
+        // Görev 31 (Not 15): ders veren Dekanlık hesabının "kendi bölümü" bu fakültede olmalı
+        if (user.DepartmentId is int departmentId && await FacultyScope.OfDepartmentAsync(db, departmentId) != facultyId)
+            return Invalid(["Bu hesabın ders verdiği bölüm başka bir fakültede; önce Dekanlık Hesapları sayfasından bölümünü değiştirin."]);
 
         var oldName = faculty.DeanUser?.FullName;
         faculty.DeanUserId = userId;

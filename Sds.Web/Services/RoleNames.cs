@@ -14,8 +14,9 @@ public static class RoleNames
     // Görev 36: İşlem/Hata Kayıtları ve Fakülte Raporu (Dekanlık kendi fakültesi, Rektörlük tümü; kapsam serviste)
     public const string Viewers = Admin + "," + Rektorluk;
 
-    // Ders veren roller
-    public const string Instructors = BolumBaskani + "," + OgretimUyesi;
+    // Ders veren roller. Görev 31 (Not 15): Dekanlık hesabı da ders verebilir; ders sayfalarında sadece eğitmeni olduğu dersleri
+    // açar (CourseService.GetCourseForUserAsync, sunucuda).
+    public const string Instructors = BolumBaskani + "," + OgretimUyesi + "," + Admin;
 
     // Yönetim paneline girebilen roller (bölüm başkanı = Admin + Öğretim Üyesi)
     public const string Managers = Admin + "," + BolumBaskani;

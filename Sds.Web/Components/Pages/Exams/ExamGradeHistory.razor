@@ -70,7 +70,7 @@ else
     private bool _busy;
 
     private List<BreadcrumbItem> Breadcrumbs =>
-        _result is { Ok: true, CourseId: > 0 } r && _role != UserRole.Admin
+        _result is { Ok: true, CourseId: > 0 } r && (_role != UserRole.Admin || r.CanEdit)
             ? [new("Derslerim", "/derslerim"), new("Ders", $"/dersler/{r.CourseId}"), new("Not Değişiklik Geçmişi", null, disabled: true)]
             : [new("Not Değişiklik Geçmişi", null, disabled: true)];
 

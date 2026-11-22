@@ -26,46 +26,15 @@
                 @* Dar ekranda chip gizlenir, sadece Çıkış kalır *@
                 @{
                     var role = context.User.GetRole();
-                    var activeView = context.User.GetActiveRole();
-                    var multiRole = RoleViews.HasMultiple(role);
                 }
                 <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.Person" IconColor="Color.Secondary"
                          Class="sds-user-chip mr-3 d-none d-md-flex">
                     @context.User.Identity?.Name
-                    @if (!multiRole)
-                    {
-                        <span class="sds-user-role">· @role.ToDisplayName()</span>
-                    }
+                    <span class="sds-user-role">· @role.ToDisplayName()</span>
                 </MudChip>
-                @* Görev 35: rol değiştirme — sadece birden fazla rolü olan kullanıcıda (Bölüm Başkanı + Öğretim Elemanı).
-                   Seçim sadece menüyü ve ana sayfayı değiştirir; yetki sunucuda aynı kalır. Cookie'yi /rol-degistir yazar (form post). *@
-                @if (multiRole)
-                {
-                    <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Class="mr-3" Dense="true">
-                        @* MudBlazor 9: ActivatorContent tıklamayı kendisi bağlamaz; buton MenuContext.ToggleAsync ile menüyü açar (Görev 35 düzeltmesi) *@
-                        <ActivatorContent Context="menuContext">
-                            <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.SwapHoriz" EndIcon="@Icons.Material.Filled.ArrowDropDown"
-                                       OnClick="@menuContext.ToggleAsync" aria-label="Rol değiştir">Rol: @RoleViews.DisplayName(activeView)</MudButton>
-                        </ActivatorContent>
-                        <ChildContent>
-                            @foreach (var view in RoleViews.Available(role))
-                            {
-                                var current = view == activeView;
-                                <form method="post" action="/rol-degistir" style="margin: 0;">
-                                    <AntiforgeryToken />
-                                    <input type="hidden" name="rol" value="@view" />
-                                    <button type="submit" disabled="@current"
-                                            style="display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: @(current ? "default" : "pointer");">
-                                        <MudIcon Icon="@(current ? Icons.Material.Filled.Check : Icons.Material.Filled.SwapHoriz)" Size="Size.Small"
-                                                 Color="@(current ? Color.Primary : Color.Default)" />
-                                        <span style="@(current ? "font-weight: 600;" : "")">@RoleViews.DisplayName(view)</span>
-                                    </button>
-                                </form>
-                            }
-                        </ChildContent>
-                    </MudMenu>
-                }
+                @* Görev 31 (Not 18): "Rol: … ▾" menüsü yerine iki parçalı anahtar [Yönetim | Derslerim] (Bölüm Başkanı; bölümü olan Dekanlık).
+                   Seçim sadece menüyü ve ana sayfayı değiştirir; yetki sunucuda aynı kalır. *@
+                <RoleViewSwitch UserId="@context.User.GetUserId()" Role="role" ActiveView="@context.User.GetActiveRole()" />
                 @* Çıkış normal form post ile yapılır; cookie'yi /cikis endpoint'i siler *@
                 <form method="post" action="/cikis">
                     <AntiforgeryToken />

@@ -394,7 +394,11 @@ public sealed class UserManagementTests : IDisposable
         var adminForm = Form(UserRole.Admin, "yeniadmin@selcuk.edu.tr", "20002");
         adminForm.DepartmentId = _department.Id;
         var admin = await _service.CreateAsync(adminForm, RectorateId, UserRole.Rektorluk);   // Görev 36: Dekanlık hesabını Rektörlük oluşturur
-        Assert.Null((await ReloadAsync(admin.UserId)).DepartmentId);
+        // Görev 31 (Not 15): Dekanlık hesabının bölümü isteğe bağlıdır ("ders verdiği bölüm"; sadece Rektörlük verir)
+        Assert.Equal(_department.Id, (await ReloadAsync(admin.UserId)).DepartmentId);
+        var noDepartment = Form(UserRole.Admin, "yeniadmin2@selcuk.edu.tr", "20003");
+        var admin2 = await _service.CreateAsync(noDepartment, RectorateId, UserRole.Rektorluk);
+        Assert.Null((await ReloadAsync(admin2.UserId)).DepartmentId);
     }
 
     [Fact]

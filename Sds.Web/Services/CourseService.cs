@@ -52,7 +52,7 @@ public record InstructorUpdateResult(InstructorUpdateStatus Status, string? Erro
 
 /// <summary>Bir dönemin dersi (yönetim sayfasındaki ders listesi için).</summary>
 public record TermCourseRow(int Id, string Code, string Name, int ClassLevel, EducationType EducationType,
-    List<CourseInstructorInfo> Instructors, string DepartmentCode = "");
+    List<CourseInstructorInfo> Instructors, string DepartmentCode = "", int DepartmentId = 0);
 
 public record CourseAccessResult(CourseAccessStatus Status, CourseSummary? Course);
 
@@ -114,9 +114,13 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         return departmentId is null ? [] : await ActiveInstructorsOfAsync(departmentId.Value);
     }
 
+    /// <summary>
+    /// Bölümün ders verebilen aktif kullanıcıları. Görev 31 (Not 15): "kendi bölümü" bu bölüm olan Dekanlık hesabı da dahildir
+    /// (bölüm başkanı onu "Eğitmenleri Düzenle"de seçip derse atayabilir). Rektörlük hesabının bölümü yoktur.
+    /// </summary>
     private Task<List<InstructorOption>> ActiveInstructorsOfAsync(int departmentId) =>
         db.Users.AsNoTracking()
-            .Where(u => u.DepartmentId == departmentId && u.IsActive && u.Role != UserRole.Admin)
+            .Where(u => u.DepartmentId == departmentId && u.IsActive && u.Role != UserRole.Rektorluk)
             .OrderBy(u => u.FullName)
             .Select(u => new InstructorOption(u.Id, u.FullName))
             .ToListAsync();
@@ -163,7 +167,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         // Seçilen hoca aynı bölümün aktif öğretim elemanı olmalıdır
         var instructor = await db.Users.FirstOrDefaultAsync(u =>
             u.Id == instructorId && u.IsActive && u.DepartmentId == departmentId &&
-            (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));
+            (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani || u.Role == UserRole.Admin));
         if (instructor is null)
             errors.Add("Seçilen öğretim üyesi bulunamadı.");
 
@@ -202,13 +206,14 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
 
     /// <summary>
     /// Seçilen dönemin dersleri (termId null = aktif dönem): öğretim üyesi sadece kendi derslerini,
-    /// bölüm başkanı kendi bölümünün derslerini (ve kendi derslerini) görür. Admin (dekan) ders sayfalarını kullanmaz.
+    /// bölüm başkanı kendi bölümünün derslerini (ve kendi derslerini) görür. Görev 31 (Not 15): Dekanlık sadece eğitmeni olduğu
+    /// dersleri görür ("Derslerim" görünümü); Rektörlük ders görmez.
     /// ownOnly (Görev 35, Öğretim Elemanı görünümündeki bölüm başkanı): sadece sorumlu veya yardımcı olduğu dersler.
     /// Bu bir GÖRÜNÜM süzmesidir; ders sayfalarının yetkisi değişmez (GetCourseForUserAsync).
     /// </summary>
     public async Task<List<CourseSummary>> GetTermCoursesAsync(int? termId, int userId, UserRole role, bool ownOnly = false)
     {
-        if (role is UserRole.Admin or UserRole.Rektorluk)
+        if (role == UserRole.Rektorluk)
             return [];
 
         var query = db.Courses.AsNoTracking();
@@ -250,7 +255,8 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     /// <summary>
     /// Ders sayfası için sunucu tarafı yetki kontrolü (görüntüleme: kapalı dönem de açılır). Tüm sınav, puanlama,
     /// eşleştirme, analiz ve rapor yetkileri bu metottan geçer. Öğretim üyesi: dersin eğitmeni olmalı.
-    /// Bölüm başkanı: ders kendi bölümünde olmalı (veya dersin eğitmeni). Admin ders sayfalarını kullanmaz.
+    /// Bölüm başkanı: ders kendi bölümünde olmalı (veya dersin eğitmeni). Görev 31 (Not 15): Dekanlık sadece eğitmeni olduğu
+    /// derste (öğretim elemanı gibi); fakültesinin diğer derslerini ders sayfasından açamaz (yetkisi değişmedi).
     /// </summary>
     public async Task<CourseAccessResult> GetCourseForUserAsync(int courseId, int userId, UserRole role)
     {
@@ -271,7 +277,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
 
         var allowed = role switch
         {
-            UserRole.OgretimUyesi => row.IsOwn,
+            UserRole.OgretimUyesi or UserRole.Admin => row.IsOwn,
             UserRole.BolumBaskani => row.IsOwn || await DepartmentScope.HeadedDepartmentAsync(db, userId, role) == row.DepartmentId,
             _ => false
         };
@@ -405,7 +411,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             .OrderBy(c => c.ClassLevel).ThenBy(c => c.Code)
             .Select(c => new
             {
-                c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType, DepartmentCode = c.Department.Code,
+                c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType, DepartmentCode = c.Department.Code, c.DepartmentId,
                 Instructors = c.CourseInstructors
                     .Select(ci => new CourseInstructorInfo(ci.UserId, ci.User.FullName, ci.User.IsActive, ci.Role))
                     .ToList()
@@ -414,7 +420,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
 
         return courses
             .Select(c => new TermCourseRow(c.Id, c.Code, c.Name, c.ClassLevel, c.EducationType,
-                c.Instructors.OrderBy(i => i.Role).ThenBy(i => i.FullName).ToList(), c.DepartmentCode))
+                c.Instructors.OrderBy(i => i.Role).ThenBy(i => i.FullName).ToList(), c.DepartmentCode, c.DepartmentId))
             .ToList();
     }
 
@@ -444,7 +450,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         var added = ids.Where(id => !current.Contains(id)).ToList();
         var validCount = await db.Users.CountAsync(u => added.Contains(u.Id) && u.IsActive &&
             u.DepartmentId == course.DepartmentId &&
-            (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani));
+            (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani || u.Role == UserRole.Admin));
         if (validCount != added.Count)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Seçilen eğitmenlerden biri dersin bölümünde aktif bir öğretim elemanı değil.");
 
@@ -482,11 +488,12 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
     /// <summary>
     /// Yardımcı ekleyip kaldırabilir mi? Sadece dersin SORUMLU öğretim elemanı (Yönerge Bölüm 2: öğretim elemanı
     /// "dersine yardımcı atar"). Bölüm başkanı başkasının dersinde atayamaz (sorumlu ise kendi dersinde atar);
-    /// yardımcı başka yardımcı atayamaz; Admin ders sayfalarını kullanmaz. Kapalı dönem ayrıca kontrol edilir.
+    /// yardımcı başka yardımcı atayamaz. Görev 31 (Not 15): dersin sorumlusu olan Dekanlık hesabı da (öğretim elemanı gibi).
+    /// Kapalı dönem ayrıca kontrol edilir.
     /// </summary>
     public async Task<bool> CanManageAssistantsAsync(int courseId, int userId, UserRole role)
     {
-        if (role == UserRole.Admin)
+        if (role == UserRole.Rektorluk)
             return false;
         return await db.CourseInstructors.AnyAsync(ci =>
             ci.CourseId == courseId && ci.UserId == userId && ci.Role == InstructorRole.Sorumlu);
@@ -532,7 +539,7 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         if (course.CourseInstructors.Any(ci => ci.UserId == assistantUserId))
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Bu kişi zaten dersin eğitmenleri arasında.");
         var valid = await db.Users.AnyAsync(u => u.Id == assistantUserId && u.IsActive &&
-            u.DepartmentId == course.DepartmentId && u.Role != UserRole.Admin);
+            u.DepartmentId == course.DepartmentId && u.Role != UserRole.Rektorluk);
         if (!valid)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Yardımcı, dersin bölümünde aktif bir öğretim elemanı olmalıdır.");
 

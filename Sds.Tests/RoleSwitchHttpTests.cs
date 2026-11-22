@@ -12,7 +12,7 @@ namespace Sds.Tests;
 
 /// <summary>
 /// Görev 35: rol değiştirme gerçek HTTP isteğiyle (test sunucusu, ortam "Testing", geçici veritabanı; asıl sds.db'ye dokunulmaz).
-/// Giriş → üst çubukta "Rol: Bölüm Başkanı" → POST /rol-degistir → Derslerim; tekrar giriş yok, yetki aynı, işlem kaydı yazılır.
+/// Giriş → üst çubukta [Yönetim | Derslerim] anahtarı (Görev 31; önce "Rol: Bölüm Başkanı ▾") → POST /rol-degistir → Derslerim; tekrar giriş yok, yetki aynı, işlem kaydı yazılır.
 /// </summary>
 public sealed class RoleSwitchHttpTests : IDisposable
 {
@@ -99,7 +99,9 @@ public sealed class RoleSwitchHttpTests : IDisposable
         Assert.Equal("/yonetim", PathOf(signIn));                      // varsayılan görünüm: Bölüm Başkanı
 
         var management = await PageAsync(client, "/yonetim");
-        Assert.Contains("Rol: Bölüm Başkanı", management);
+        // Görev 31 (Not 18): iki parçalı anahtar; aktif parça "Yönetim"
+        Assert.Contains("sds-role-switch", management);
+        Assert.Contains("title=\"Şu an: Yönetim\"", management);
         Assert.Contains("Değerlendirme Durumu", management);
 
         // Rol değiştir → Öğretim Elemanı görünümü, ana sayfa Derslerim
@@ -107,7 +109,7 @@ public sealed class RoleSwitchHttpTests : IDisposable
         Assert.Equal(HttpStatusCode.Redirect, switched.StatusCode);
         Assert.Equal("/derslerim", PathOf(switched));
         var courses = await PageAsync(client, "/derslerim");
-        Assert.Contains("Rol: Öğretim Elemanı", courses);
+        Assert.Contains("title=\"Şu an: Derslerim\"", courses);
         Assert.DoesNotContain("href=\"/yonetim/kullanicilar\"", courses);     // menüde yönetim sayfaları yok
         Assert.DoesNotContain("href=\"/yonetim/degerlendirme-durumu\"", courses);
 
@@ -139,7 +141,7 @@ public sealed class RoleSwitchHttpTests : IDisposable
         var (client, signIn) = await LoginAsync("hoca@selcuk.edu.tr");
         Assert.Equal("/derslerim", PathOf(signIn));
         var page = await PageAsync(client, "/derslerim");
-        Assert.DoesNotContain("Rol: ", page);
+        Assert.DoesNotContain("sds-role-switch", page);
         Assert.DoesNotContain("/rol-degistir", page);
         Assert.Equal(HttpStatusCode.BadRequest, (await SwitchAsync(client, TokenOf(page), "BolumBaskani")).StatusCode);
         // Değerlendirme Durumu sayfası öğretim elemanına kapalı (sayfa yetkisi)

@@ -94,6 +94,19 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
     }
 
     /// <summary>
+    /// Görev 31 (Not 15): Rektörlük'ün Dekanlık hesabı formundaki "Ders verdiği bölüm" seçenekleri — tüm bölümler, adı
+    /// "Fakülte · Bölüm" biçiminde (fakülte, sonra bölüm adına göre).
+    /// </summary>
+    public async Task<List<DepartmentOption>> GetOptionsWithFacultyAsync()
+    {
+        var rows = await db.Departments.AsNoTracking()
+            .Select(d => new { d.Id, d.Name, d.Code, Faculty = d.Faculty.Name })
+            .ToListAsync();
+        return rows.OrderBy(r => r.Faculty).ThenBy(r => r.Name)
+            .Select(r => new DepartmentOption(r.Id, $"{r.Faculty} · {r.Name}", r.Code)).ToList();
+    }
+
+    /// <summary>
     /// İşlemi yapanın görebileceği bölümler (Görev 36): Dekanlık → kendi fakültesi; bölüm başkanı → kendi bölümü;
     /// Rektörlük ve tek fakülte uyumluluğu → tümü.
     /// </summary>

@@ -36,16 +36,44 @@
                           HelperText="@($"{UserManagementService.EmailDomain} uzantılı olmalıdır")" />
             <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                           Variant="Variant.Outlined" MaxLength="20" />
-            <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined"
-                       Disabled="@(IsSelf || IsHead)"
-                       HelperText="@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : IsHead ? UserManagementService.HeadRoleMessage : null)">
-                @foreach (var role in RoleOptions)
-                {
-                    <MudSelectItem T="UserRole" Value="role">@role.ToDisplayName()</MudSelectItem>
-                }
-            </MudSelect>
+            @* Görev 31 (Not 7): seçilebilecek tek rol varsa (veya rol değiştirilemiyorsa) seçim kutusu yok, sabit metin *@
+            @if (CanChooseRole)
+            {
+                <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined">
+                    @foreach (var role in RoleOptions)
+                    {
+                        <MudSelectItem T="UserRole" Value="role">@role.ToDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else
+            {
+                <div>
+                    <MudText Typo="Typo.body1"><span class="mud-text-secondary">Rol:</span> <b>@_form.Role.ToDisplayName()</b></MudText>
+                    @if (IsSelf || IsHead)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : UserManagementService.HeadRoleMessage)</MudText>
+                    }
+                </div>
+            }
             @* Bölüm: Dekanlık seçer (Admin için yok); bölüm başkanının eklediği kullanıcı sunucuda kendi bölümüne girer *@
-            @if (ActorRole == UserRole.Admin && _form.Role != UserRole.Admin)
+            @if (ActorRole == UserRole.Rektorluk && _form.Role == UserRole.Admin)
+            {
+                @* Görev 31 (Not 15): Dekanlık hesabı da ders verebilir — isteğe bağlı "kendi bölümü" (o bölümün başkanı onu derse atar) *@
+                <MudSelect T="int?" @bind-Value="_form.DepartmentId" Label="Ders verdiği bölüm (isteğe bağlı)" Variant="Variant.Outlined"
+                           Clearable="true" HelperText="Seçilirse bu bölümün başkanı hesabı derse atayabilir; hesap üst çubuktaki anahtarla Derslerim görünümüne geçer.">
+                    <MudSelectItem T="int?" Value="@((int?)null)">(Ders vermiyor)</MudSelectItem>
+                    @foreach (var department in _departments)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)department.Id)">@department.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (EditUser is null)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Dekanlık hesabı fakülteye Fakülteler sayfasından atanır.</MudText>
+                }
+            }
+            else if (ActorRole == UserRole.Admin && _form.Role != UserRole.Admin)
             {
                 <MudSelect T="int?" @bind-Value="_form.DepartmentId" Label="Bölüm" Variant="Variant.Outlined" Required="true"
                            Disabled="@IsHead" HelperText="@(IsHead ? UserManagementService.HeadRoleMessage : null)">
@@ -54,10 +82,6 @@
                         <MudSelectItem T="int?" Value="@((int?)department.Id)">@department.Name</MudSelectItem>
                     }
                 </MudSelect>
-            }
-            else if (ActorRole == UserRole.Rektorluk && EditUser is null)
-            {
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">Dekanlık hesabı bir bölüme bağlı değildir; fakülteye Fakülteler sayfasından atanır.</MudText>
             }
             else if (ActorRole == UserRole.BolumBaskani && EditUser is null)
             {
@@ -108,10 +132,15 @@
             .Distinct()
             .OrderBy(r => r);
 
+    // Görev 31 (Not 7): rol seçimi sadece birden fazla seçenek varsa ve rol değiştirilebiliyorsa
+    private bool CanChooseRole => !IsSelf && !IsHead && RoleOptions.Count() > 1;
+
     protected override async Task OnInitializedAsync()
     {
         if (ActorRole == UserRole.Admin)
             _departments = await Departments.GetOptionsForAsync(ActorUserId, ActorRole);
+        else if (ActorRole == UserRole.Rektorluk)
+            _departments = await Departments.GetOptionsWithFacultyAsync();
         _form = EditUser is null
             // Görev 36: Rektörlük sadece Dekanlık hesabı oluşturur
             ? new UserForm { Role = UserManagementService.AssignableRoles(ActorRole).FirstOrDefault(UserRole.OgretimUyesi) }

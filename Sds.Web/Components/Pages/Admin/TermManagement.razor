@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = RoleNames.Managers)]
 @inject TermService Terms
 @inject CourseService CourseService
+@inject DepartmentService Departments
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
@@ -147,8 +148,21 @@ else
 
     @if (_selectedTerm is not null)
     {
-        <MudText Typo="Typo.h6" Class="mb-2">@_selectedTerm.Name dersleri</MudText>
-        <MudTable Items="_courses" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-2">
+            <MudText Typo="Typo.h6">@_selectedTerm.Name dersleri</MudText>
+            @* Görev 31 (Not 17): Dekanlık fakültedeki bölümler arasında geçer (bölüm başkanı zaten sadece kendi bölümünü görür) *@
+            @if (_departments.Count > 1)
+            {
+                <MudSelect T="int?" Value="_departmentId" ValueChanged="OnDepartmentChanged" Label="Bölüm" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Style="min-width: 18rem;">
+                    @foreach (var department in _departments)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)department.Id)">@department.Name (@department.Code)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+        </MudStack>
+        <MudTable Items="VisibleCourses" Dense="true" Hover="true" Striped="true" Elevation="0" Breakpoint="Breakpoint.Sm" Class="sds-fit-table">
             <HeaderContent>
                 <MudTh>Ders Kodu</MudTh>
                 <MudTh>Ders Adı</MudTh>
@@ -171,7 +185,7 @@ else
                 </MudTd>
             </RowTemplate>
             <NoRecordsContent>
-                <MudText Typo="Typo.body2">Bu dönemde ders yok.</MudText>
+                <MudText Typo="Typo.body2">@(_departments.Count > 1 ? "Bu dönemde bu bölümün dersi yok." : "Bu dönemde ders yok.")</MudText>
             </NoRecordsContent>
         </MudTable>
     }
@@ -207,12 +221,25 @@ else
     private TermRow? _selectedTerm;
     private List<TermCourseRow> _courses = [];
 
+    // Görev 31 (Not 17): Dekanlık için bölüm seçimi (fakültedeki tüm bölümler; varsayılan ilk bölüm)
+    private List<DepartmentOption> _departments = [];
+    private int? _departmentId;
+    private IEnumerable<TermCourseRow> VisibleCourses =>
+        _departments.Count > 1 ? _courses.Where(c => c.DepartmentId == _departmentId) : _courses;
+
+    private void OnDepartmentChanged(int? departmentId) => _departmentId = departmentId;
+
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
         _canEditTerms = TermService.CanEditTerms(_role);
+        if (_role == UserRole.Admin)
+        {
+            _departments = await Departments.GetOptionsForAsync(_userId, _role);
+            _departmentId = _departments.FirstOrDefault()?.Id;
+        }
         await LoadAsync();
         _loading = false;
         // Varsayılan: hedef aktif dönem, liste aktif dönemin dersleri

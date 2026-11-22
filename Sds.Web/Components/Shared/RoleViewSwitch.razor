@@ -1,0 +1,47 @@
+@inject RoleSwitchService RoleSwitch
+
+@* Görev 31 (Not 18): üst çubukta iki parçalı görünüm anahtarı [Yönetim | Derslerim] — Bölüm Başkanı ve (kendi bölümü tanımlıysa)
+   Dekanlık için aynı bileşen. Aktif parça altın (Secondary) dolu, pasif parça sadece çerçeveli; tek tıkla geçiş.
+   Her parça normal bir form post'tur (/rol-degistir; Çıkış ile aynı yöntem) — açılır menü yok, MudMenu ActivatorContent sorunu da yok.
+   Seçim sadece menüyü ve ana sayfayı değiştirir; yetki sunucuda aynı kalır. *@
+@if (_views.Count > 1)
+{
+    <div class="sds-role-switch mr-3" role="group" aria-label="Görünüm değiştir">
+        @foreach (var view in _views)
+        {
+            var active = view == ActiveView;
+            <form method="post" action="/rol-degistir">
+                <AntiforgeryToken />
+                <input type="hidden" name="rol" value="@view" />
+                <button type="submit" class="@(active ? "sds-role-switch-active" : null)" disabled="@active" aria-pressed="@(active ? "true" : "false")"
+                        title="@(active ? $"Şu an: {RoleViews.SwitchLabel(view)}" : $"{RoleViews.SwitchLabel(view)} görünümüne geç")">
+                    <MudIcon Icon="@(view == UserRole.OgretimUyesi ? Icons.Material.Outlined.MenuBook : Icons.Material.Outlined.Business)" Size="Size.Small" />
+                    <span>@RoleViews.SwitchLabel(view)</span>
+                </button>
+            </form>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int UserId { get; set; }
+
+    /// <summary>Asıl (yetki) rolü.</summary>
+    [Parameter, EditorRequired]
+    public UserRole Role { get; set; }
+
+    /// <summary>Seçili görünüm (cookie).</summary>
+    [Parameter, EditorRequired]
+    public UserRole ActiveView { get; set; }
+
+    private IReadOnlyList<UserRole> _views = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _views = await RoleSwitch.ViewsAsync(UserId, Role);
+        // Bölümü sonradan kaldırılan Dekanlık hesabı ders görünümünde kaldıysa yönetime dönebilsin
+        if (!_views.Contains(ActiveView))
+            _views = [.. _views, ActiveView];
+    }
+}

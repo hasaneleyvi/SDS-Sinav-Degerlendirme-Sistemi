@@ -58,7 +58,10 @@ public static class SeedData
         }
         var bm = new Department { Name = "Bilgisayar Mühendisliği", Code = "BM", Faculty = faculty };
         var eem = new Department { Name = "Elektrik-Elektronik Mühendisliği", Code = "EEM", Faculty = faculty };
-        db.Departments.AddRange(bm, eem);
+        // Görev 31 (Not 16): Teknoloji Fakültesi'nin diğer iki bölümü — başkanı ve dersi yok (başkan Bölümler sayfasından atanır)
+        var mm = new Department { Name = "Makine Mühendisliği", Code = "MM", Faculty = faculty };
+        var mkt = new Department { Name = "Mekatronik Mühendisliği", Code = "MKT", Faculty = faculty };
+        db.Departments.AddRange(bm, eem, mm, mkt);
 
         // Şifre: SADECE Development ortamında appsettings.Development.json → "Demo:Sifre" (demo kolaylığı).
         // Başka ortamda sabit şifre yoktur: her hesap rastgele geçici şifre alır; ilk girişte değiştirme zorunludur.
@@ -90,8 +93,9 @@ public static class SeedData
         }
 
         // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla). Sicil no: uydurma 5 haneli.
-        // Dekanlık (Admin) bir bölüme bağlı değildir.
-        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin, null);
+        // Dekanlık (Admin) bir bölüme bağlı değildir; Görev 31 (Not 15): isteğe bağlı "kendi bölümü" ders verebilmek içindir —
+        // demo'da hkaplan BM'de ders verir (üst çubuktaki [Yönetim | Derslerim] anahtarıyla Derslerim'e geçer).
+        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin, bm);
         var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr.", "Murat", "Yıldırım", "10002", UserRole.BolumBaskani, bm);
         var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Şükrü", "Aydoğan", "10003", UserRole.OgretimUyesi, bm);
         var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Elif", "Karataş", "10004", UserRole.OgretimUyesi, bm);
@@ -147,6 +151,8 @@ public static class SeedData
             CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1),
             dataScience,
             CreateCourse(term, bm, "3301778", "Büyük Veri Analitiği", 4, head),
+            // Görev 31 (Not 15): Dekanlık hesabının verdiği YENİ demo ders (sınavı yok; mevcut derslere dokunulmadı)
+            CreateCourse(term, bm, "3301790", "Mühendislik Etiği", 4, dean),
             circuits,
             pastCloud,
             olderCloud);
@@ -180,10 +186,12 @@ public static class SeedData
         foreach (var t in new[] { olderTerm, pastTerm, term })
             await audit.LogAsync(AuditAction.TermCreated, dean.Id, $"Dönem eklendi: {TermLabels.Format(t.Year, t.Semester)} (demo verisi).", AuditTargets.Term, t.Id);
         await audit.LogAsync(AuditAction.TermActivated, dean.Id, $"Aktif dönem: {TermLabels.Format(term.Year, term.Semester)} (demo verisi).", AuditTargets.Term, term.Id);
-        foreach (var (department, departmentHead) in new[] { (bm, head), (eem, eemHead) })
+        foreach (var (department, departmentHead) in new (Department, User?)[] { (bm, head), (eem, eemHead), (mm, null), (mkt, null) })
         {
             await audit.LogAsync(AuditAction.DepartmentCreated, dean.Id, $"Bölüm eklendi: {department.Name} ({department.Code}) (demo verisi).",
                 AuditTargets.Department, department.Id, department.Id);
+            if (departmentHead is null)
+                continue;
             await audit.LogAsync(AuditAction.DepartmentHeadAssigned, dean.Id, $"{department.Name} bölüm başkanı: {departmentHead.FullName} (demo verisi).",
                 AuditTargets.Department, department.Id, department.Id);
         }

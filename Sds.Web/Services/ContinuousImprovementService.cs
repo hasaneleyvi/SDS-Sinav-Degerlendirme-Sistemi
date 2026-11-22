@@ -395,6 +395,10 @@ public partial class ContinuousImprovementService(AppDbContext db, CourseService
     {
         if (role == UserRole.Admin)
         {
+            // Görev 31 (Not 15): Dekanlık hesabı eğitmeni olduğu derste öğretim elemanı gibidir
+            var own = await courses.GetCourseForUserAsync(courseId, userId, role);
+            if (own.Status == CourseAccessStatus.Allowed)
+                return (own.Status, CourseService.EditAccess(own).Status);
             // Görev 36: Dekanlık sadece kendi fakültesinin derslerini görür
             var facultyId = await FacultyScope.OfCourseAsync(db, courseId);
             if (facultyId is null)

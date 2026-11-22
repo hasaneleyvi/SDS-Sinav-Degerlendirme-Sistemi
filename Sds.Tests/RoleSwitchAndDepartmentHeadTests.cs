@@ -102,7 +102,10 @@ public sealed class RoleSwitchAndDepartmentHeadTests : IDisposable
         Assert.True(RoleViews.HasMultiple(Head));
         // Tek rollü kullanıcıda menü yok
         Assert.False(RoleViews.HasMultiple(Instructor));
-        Assert.False(RoleViews.HasMultiple(UserRole.Admin));
+        // Görev 31 (Not 15): Dekanlık hesabı da ders verebilir → cookie düzeyinde iki görünüm; anahtarın gösterilmesi ve geçiş
+        // veritabanına bağlı (hesabın bölümü olmalı: RoleSwitchService.ViewsAsync)
+        Assert.Equal([UserRole.Admin, Instructor], RoleViews.Available(UserRole.Admin));
+        Assert.False(RoleViews.HasMultiple(UserRole.Rektorluk));
         Assert.Equal("Bölüm Başkanı", RoleViews.DisplayName(Head));
         Assert.Equal("Öğretim Elemanı", RoleViews.DisplayName(Instructor));
     }
@@ -134,7 +137,7 @@ public sealed class RoleSwitchAndDepartmentHeadTests : IDisposable
     public void Single_role_user_cannot_pick_other_view()
     {
         Assert.Null(Principal(_instructor).WithActiveRole(Head));
-        Assert.Null(Principal(_dean).WithActiveRole(Instructor));
+        Assert.Null(Principal(_dean).WithActiveRole(Head));
         Assert.Equal("/derslerim", Principal(_instructor).GetStartUrl());
         Assert.Equal("/yonetim", Principal(_dean).GetStartUrl());
     }

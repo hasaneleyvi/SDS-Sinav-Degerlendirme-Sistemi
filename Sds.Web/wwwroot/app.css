@@ -59,6 +59,57 @@ h1:focus {
     margin-left: 6px;
 }
 
+/* Görev 31 (Not 18): üst çubukta iki parçalı görünüm anahtarı [Yönetim | Derslerim]. Aktif parça altın dolu, pasif parça çerçeveli. */
+.sds-role-switch {
+    display: inline-flex;
+    flex-shrink: 0;
+    border: 1px solid #E8A317;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+    .sds-role-switch form {
+        margin: 0;
+        display: flex;
+    }
+
+    .sds-role-switch button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border: 0;
+        background: transparent;
+        color: #fff;
+        font: inherit;
+        font-size: 0.875rem;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .sds-role-switch form + form button {
+        border-left: 1px solid #E8A317;
+    }
+
+    .sds-role-switch button:hover:not(:disabled),
+    .sds-role-switch button:focus-visible {
+        background: rgba(232, 163, 23, 0.18);
+        outline: none;
+    }
+
+    .sds-role-switch button.sds-role-switch-active {
+        background: #E8A317;
+        color: #1B2A4A;
+        font-weight: 600;
+        cursor: default;
+    }
+
+@media (max-width: 600px) {
+    .sds-role-switch button span {
+        display: none;
+    }
+}
+
 /* Sol menü: aktif öğe altın sol kenarlık + açık arka plan */
 .sds-drawer .mud-nav-link {
     border-left: 4px solid transparent;

@@ -188,7 +188,8 @@ public sealed class ExamServicesTests : IDisposable
     [Fact]
     public async Task Admin_role_has_no_access()
     {
-        var result = await _files.UploadAsync(_examId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _ownerId, UserRole.Admin);
+        // Görev 31 (Not 15): Dekanlık hesabı sadece eğitmeni OLDUĞU derste çalışır; eğitmeni olmadığı derse erişemez
+        var result = await _files.UploadAsync(_examId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _strangerId, UserRole.Admin);
 
         Assert.Equal(ExamFileStatus.Forbidden, result.Status);
     }

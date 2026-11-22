@@ -216,7 +216,8 @@ public record QuestionBankResult(QuestionBankStatus Status, string? Error = null
 public class QuestionBankService(AppDbContext db, CourseService courses, IExamReportService reports, IAuditService audit)
 {
     /// <summary>Dekanlık soru bankasını görmez (soru metinleri gizli).</summary>
-    public static bool CanView(UserRole role) => role is UserRole.OgretimUyesi or UserRole.BolumBaskani;
+    // Görev 31 (Not 15): ders veren Dekanlık hesabı da (ders erişimi ayrıca AccessAsync ile kontrol edilir)
+    public static bool CanView(UserRole role) => role is UserRole.OgretimUyesi or UserRole.BolumBaskani or UserRole.Admin;
 
     // Bir kullanım (istatistiksiz): banka kimliği hesaplanmış soru
     private sealed record RawUsage(

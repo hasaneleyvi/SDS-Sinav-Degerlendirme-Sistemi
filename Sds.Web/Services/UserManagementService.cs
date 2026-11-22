@@ -83,8 +83,9 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         var query = db.Users.AsNoTracking();
         // Bölüm başkanı sadece kendi bölümünü, Dekanlık sadece kendi fakültesini (+ kendini), Rektörlük sadece Dekanlık hesaplarını
         // (+ kendini) görür; Dekanlık isterse bölüme göre süzer
+        // Görev 31: bölümü bu bölüm olan (ders veren) Dekanlık hesabı başkanın listesinde görünmez
         if (actorRole == UserRole.BolumBaskani)
-            query = query.Where(u => u.DepartmentId == actorDepartment);
+            query = query.Where(u => u.DepartmentId == actorDepartment && u.Role != UserRole.Admin);
         else if (actorRole == UserRole.Rektorluk)
             query = query.Where(u => u.Role == UserRole.Admin || u.Id == actorUserId);
         else
@@ -132,6 +133,10 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         // Başkanın eklediği kullanıcı otomatik olarak başkanın bölümüne girer; Dekanlık bölümü formdan seçer (sadece kendi fakültesi)
         var department = actorRole == UserRole.BolumBaskani ? actorDepartment : form.DepartmentId;
         errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
+        // Görev 31 (Not 15): Dekanlık hesabının isteğe bağlı "kendi bölümü" (ders verebilmesi için); sadece Rektörlük verir
+        int? deanDepartment = form.Role == UserRole.Admin && actorRole == UserRole.Rektorluk ? form.DepartmentId : null;
+        if (form.Role == UserRole.Admin)
+            errors.AddRange(await DeanDepartmentErrorsAsync(null, deanDepartment));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: null));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -141,7 +146,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
             Title = title, FirstName = first, LastName = last,
             FullName = User.BuildFullName(title, first, last),
             Email = email, EmployeeNumber = number, Role = form.Role,
-            DepartmentId = form.Role == UserRole.Admin ? null : department,
+            DepartmentId = form.Role == UserRole.Admin ? deanDepartment : department,
             IsActive = true, MustChangePassword = true
         };
         // Rastgele geçici şifre: sadece bir kez (sonuçta) döner, veritabanında sadece hash saklanır
@@ -185,7 +190,11 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
         // Bölüm: başkan kullanıcıyı başka bölüme taşıyamaz; bölüm başkanının bölümü değiştirilemez
         int? department = actorRole == UserRole.BolumBaskani ? user.DepartmentId : form.DepartmentId;
-        if (form.Role is UserRole.Admin or UserRole.Rektorluk)
+        // Görev 31 (Not 15): Dekanlık hesabının "kendi bölümü" isteğe bağlıdır ve sadece Rektörlük değiştirir (Dekanlık kendini
+        // düzenlerken aynı kalır); Rektörlük hesabının bölümü yoktur
+        if (form.Role == UserRole.Admin)
+            department = actorRole == UserRole.Rektorluk ? form.DepartmentId : user.Role == UserRole.Admin ? user.DepartmentId : null;
+        else if (form.Role == UserRole.Rektorluk)
             department = null;
         if (user.Role == UserRole.BolumBaskani && department != user.DepartmentId)
             return Invalid("Bölüm başkanının bölümü değiştirilemez. " + HeadRoleMessage);
@@ -194,6 +203,8 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         var errors = Validate(title, first, last, email, number);
         if (actorRole is UserRole.Admin or UserRole.Rektorluk)
             errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
+        if (form.Role == UserRole.Admin && department != user.DepartmentId)
+            errors.AddRange(await DeanDepartmentErrorsAsync(user.Id, department));
         errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: user.Id));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
@@ -295,6 +306,24 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         var departmentFaculty = await FacultyScope.OfDepartmentAsync(db, departmentId.Value);
         if (departmentFaculty is null || (faculty.Allowed && !faculty.Includes(departmentFaculty)))
             return ["Seçilen bölüm bulunamadı."];
+        return [];
+    }
+
+    /// <summary>
+    /// Görev 31 (Not 15): Dekanlık hesabının isteğe bağlı "kendi bölümü" (boş olabilir). Verilmişse bölüm kayıtlı olmalı; hesap bir
+    /// fakültenin Dekanlığıysa bölüm o fakültede olmalıdır.
+    /// </summary>
+    private async Task<List<string>> DeanDepartmentErrorsAsync(int? deanUserId, int? departmentId)
+    {
+        if (departmentId is null)
+            return [];
+        var departmentFaculty = await FacultyScope.OfDepartmentAsync(db, departmentId.Value);
+        if (departmentFaculty is null)
+            return ["Seçilen bölüm bulunamadı."];
+        if (deanUserId is int id
+            && await db.Faculties.AsNoTracking().Where(f => f.DeanUserId == id).Select(f => (int?)f.Id).FirstOrDefaultAsync() is int deanFaculty
+            && deanFaculty != departmentFaculty)
+            return ["Dekanlık hesabının bölümü, Dekanlığı olduğu fakültenin bir bölümü olmalıdır."];
         return [];
     }
 

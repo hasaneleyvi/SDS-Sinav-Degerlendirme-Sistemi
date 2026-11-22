@@ -82,10 +82,16 @@ public static class UserClaims
 /// </summary>
 public static class RoleViews
 {
-    /// <summary>Kullanıcının seçebileceği görünümler (ilk = varsayılan). Tek elemanlıysa rol menüsü gösterilmez.</summary>
+    /// <summary>
+    /// Kullanıcının seçebileceği görünümler (ilk = varsayılan). Tek elemanlıysa rol anahtarı gösterilmez.
+    /// Görev 31 (Not 15): Dekanlık hesabı da ders verebilir → Dekanlık + Öğretim Elemanı. Bu liste sadece cookie'deki görünümün
+    /// geçerliliği içindir; Dekanlığın "Derslerim"e geçebilmesi için hesabın bir bölümü olmalıdır (veritabanından,
+    /// <see cref="RoleSwitchService.ViewsAsync"/>).
+    /// </summary>
     public static IReadOnlyList<UserRole> Available(UserRole role) => role switch
     {
         UserRole.BolumBaskani => [UserRole.BolumBaskani, UserRole.OgretimUyesi],
+        UserRole.Admin => [UserRole.Admin, UserRole.OgretimUyesi],
         _ => [role]
     };
 
@@ -105,5 +111,8 @@ public static class RoleViews
     /// dersler). Bölüm Başkanı görünümü: bölümün tüm dersleri (eğitmeni olmadıkları salt okunur, Görev 23-D).
     /// </summary>
     public static bool OwnCoursesOnly(UserRole role, UserRole view) =>
-        role == UserRole.BolumBaskani && view == UserRole.OgretimUyesi;
+        (role is UserRole.BolumBaskani or UserRole.Admin) && view == UserRole.OgretimUyesi;
+
+    /// <summary>Görev 31 (Not 18): üst çubuktaki iki parçalı anahtarın etiketi — yönetim görünümü "Yönetim", ders görünümü "Derslerim".</summary>
+    public static string SwitchLabel(UserRole view) => view == UserRole.OgretimUyesi ? "Derslerim" : "Yönetim";
 }

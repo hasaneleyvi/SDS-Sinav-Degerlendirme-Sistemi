@@ -511,7 +511,7 @@ public sealed class TermAnalysisTests : IDisposable
         Assert.True((await AnalyzeAsync(userId: _headId, role: UserRole.BolumBaskani)).Ok);            // kendi bölümünün başkanı
         Assert.Equal(TermAnalysisStatus.Forbidden, (await AnalyzeAsync(userId: _otherId)).Status);     // başkasının dersi
         Assert.Equal(TermAnalysisStatus.Forbidden, (await AnalyzeAsync(userId: _otherHeadId, role: UserRole.BolumBaskani)).Status);   // başka bölümün başkanı
-        Assert.Equal(TermAnalysisStatus.Forbidden, (await AnalyzeAsync(userId: _ownerId, role: UserRole.Admin)).Status);              // Dekanlık ders sayfalarını kullanmaz
+        Assert.Equal(TermAnalysisStatus.Forbidden, (await AnalyzeAsync(userId: _otherId, role: UserRole.Admin)).Status);              // Dekanlık eğitmeni olmadığı dersi açamaz (Görev 31)
         Assert.Equal(TermAnalysisStatus.NotFound, (await AnalyzeAsync(courseId: 9999)).Status);
     }
 }
