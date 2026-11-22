@@ -4,6 +4,7 @@
    Görev 36: Dekanlık sadece kendi fakültesi; Rektörlük tüm fakülteler (fakülte seçimiyle). Hesap ve yetki DepartmentReportService'te
    (sunucuda). İndirilen rapor aynı nesneden. *@
 @inject DepartmentReportService Departments
+@inject NavigationManager Navigation
 
 <PageTitle>Fakülte Raporu - SDS</PageTitle>
 
@@ -92,29 +93,48 @@ else
     private List<FacultyOption> _faculties = [];
     private int? _facultyId;
 
+    /// <summary>Görev 31 (Not 6): seçimler adreste tutulur (?fakulte=…&donem=…); fakülte değişince dönem, sayfa yenilenince ikisi de korunur.</summary>
+    [SupplyParameterFromQuery(Name = "fakulte")]
+    public int? RequestedFacultyId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "donem")]
+    public int? RequestedTermId { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
         _userId = user.GetUserId();
         _role = user.GetRole();
         _faculties = await Departments.GetFacultyOptionsAsync(_userId, _role);
-        _facultyId = _faculties.FirstOrDefault()?.Id;
+        _facultyId = _faculties.Any(f => f.Id == RequestedFacultyId) ? RequestedFacultyId : _faculties.FirstOrDefault()?.Id;
         _terms = await Departments.GetTermOptionsAsync();
-        _termId = _terms.FirstOrDefault(t => t.IsActive)?.Id ?? _terms.FirstOrDefault()?.Id;
+        _termId = _terms.Any(t => t.Id == RequestedTermId)
+            ? RequestedTermId
+            : _terms.FirstOrDefault(t => t.IsActive)?.Id ?? _terms.FirstOrDefault()?.Id;
         await LoadAsync();
     }
 
+    // Sadece değişen seçim güncellenir; diğeri (fakülte değişince dönem) olduğu gibi kalır
     private async Task OnTermChangedAsync(int? termId)
     {
         _termId = termId;
         await LoadAsync();
+        RememberSelection();
     }
 
     private async Task OnFacultyChangedAsync(int? facultyId)
     {
         _facultyId = facultyId;
         await LoadAsync();
+        RememberSelection();
     }
+
+    private void RememberSelection() =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["fakulte"] = _role == UserRole.Rektorluk ? _facultyId : null,
+            ["donem"] = _termId
+        }), replace: true);
 
     // Dekanlık için fakülte seçimi gönderilmez: sunucu kendi fakültesini kullanır
     private async Task LoadAsync() => _report = await Departments.GetFacultyReportAsync(_termId, _userId, _role,

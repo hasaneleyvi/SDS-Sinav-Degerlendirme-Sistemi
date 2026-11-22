@@ -81,7 +81,7 @@ else
             {
                 <MudAlert Severity="Severity.Error" Dense="true">@_formError</MudAlert>
             }
-            <MudTextField T="string" @bind-Value="_name" Label="Fakülte Adı" Required="true" Variant="Variant.Outlined"
+            <MudTextField T="string" @bind-Value="_name" Label="Fakülte Adı" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false" Variant="Variant.Outlined"
                           MaxLength="@FacultyService.MaxNameLength" />
             @if (_editing is null)
             {

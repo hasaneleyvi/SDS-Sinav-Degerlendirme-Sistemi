@@ -23,16 +23,18 @@
                     <MudSelectItem T="string" Value="title">@(title.Length == 0 ? "(Unvansız)" : title)</MudSelectItem>
                 }
             </MudSelect>
+            @* Görev 31 (Not 5): ad alanlarında tarayıcının otomatik doldurma / yazma önerisi / yazım denetimi kapalı — yazılan metni
+               tarayıcı değiştirmesin (başka bir kişinin adı girilir). Sunucu sadece baş/son boşluğu kırpar. *@
             <MudStack Row="true" Spacing="2">
-                <MudTextField T="string" @bind-Value="_form.FirstName" Label="Ad" Required="true"
+                <MudTextField T="string" @bind-Value="_form.FirstName" Label="Ad" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                               Variant="Variant.Outlined" MaxLength="100" />
-                <MudTextField T="string" @bind-Value="_form.LastName" Label="Soyad" Required="true"
+                <MudTextField T="string" @bind-Value="_form.LastName" Label="Soyad" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                               Variant="Variant.Outlined" MaxLength="100" />
             </MudStack>
-            <MudTextField T="string" @bind-Value="_form.Email" Label="E-posta" Required="true"
+            <MudTextField T="string" @bind-Value="_form.Email" Label="E-posta" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                           Variant="Variant.Outlined" MaxLength="150" InputType="InputType.Email"
                           HelperText="@($"{UserManagementService.EmailDomain} uzantılı olmalıdır")" />
-            <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true"
+            <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                           Variant="Variant.Outlined" MaxLength="20" />
             <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined"
                        Disabled="@(IsSelf || IsHead)"

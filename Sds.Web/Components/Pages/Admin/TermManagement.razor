@@ -159,8 +159,8 @@ else
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Ders Kodu">@context.Code</MudTd>
-                <MudTd DataLabel="Bölüm">@context.DepartmentCode</MudTd>
                 <MudTd DataLabel="Ders Adı">@context.Name@(context.EducationType == EducationType.IkinciOgretim ? " (İÖ)" : "")</MudTd>
+                <MudTd DataLabel="Bölüm">@context.DepartmentCode</MudTd>
                 <MudTd DataLabel="Sınıf">@context.ClassLevel. sınıf</MudTd>
                 <MudTd DataLabel="Eğitmenler">
                     @(context.Instructors.Count == 0 ? "-" : string.Join(", ", context.Instructors.Select(i => i.FullName + (i.IsAssistant ? " (Yardımcı)" : "") + (i.IsActive ? "" : " (pasif)"))))

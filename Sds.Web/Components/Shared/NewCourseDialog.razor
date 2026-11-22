@@ -21,9 +21,9 @@
                         }
                     </MudAlert>
                 }
-                <MudTextField T="string" @bind-Value="_form.Code" Label="Ders Kodu" Required="true"
+                <MudTextField T="string" @bind-Value="_form.Code" Label="Ders Kodu" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                               Variant="Variant.Outlined" MaxLength="20" />
-                <MudTextField T="string" @bind-Value="_form.Name" Label="Ders Adı" Required="true"
+                <MudTextField T="string" @bind-Value="_form.Name" Label="Ders Adı" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                               Variant="Variant.Outlined" MaxLength="150" />
                 <MudSelect T="EducationType" @bind-Value="_form.EducationType" Label="Öğretim Türü" Variant="Variant.Outlined">
                     <MudSelectItem T="EducationType" Value="EducationType.Normal">Normal</MudSelectItem>
