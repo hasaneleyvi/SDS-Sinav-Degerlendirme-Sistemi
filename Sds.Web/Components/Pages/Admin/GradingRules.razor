@@ -86,10 +86,18 @@ else
                             <tr>
                                 <td><LetterChip Letter="@letter.Letter" /></td>
                                 <td style="max-width: 140px;">
-                                    @* FF her zaman 0'dan başlar *@
-                                    <MudNumericField T="int" @bind-Value="letter.MinScore" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                                     Min="0" Max="100" ReadOnly="@(Locked || isLast)" Disabled="isLast"
-                                                     aria-label="@($"{letter.Letter} alt sınırı")" />
+                                    @* Görev 31 (Not 14): salt okunur görünümde (bölüm başkanı, kapalı dönem) sayı kutusu yerine düz metin *@
+                                    @if (Locked)
+                                    {
+                                        @letter.MinScore
+                                    }
+                                    else
+                                    {
+                                        @* FF her zaman 0'dan başlar *@
+                                        <MudNumericField T="int" @bind-Value="letter.MinScore" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                         Min="0" Max="100" ReadOnly="isLast" Disabled="isLast"
+                                                         aria-label="@($"{letter.Letter} alt sınırı")" />
+                                    }
                                 </td>
                                 <td>@ExamLabels.Points(GradeRules.UpperBound(Bounds, index))</td>
                             </tr>
@@ -108,9 +116,16 @@ else
             <MudPaper Outlined="true" Class="pa-4">
                 <MudText Typo="Typo.h6" Class="mb-2">Öğrenme Çıktısı Başarı Eşiği</MudText>
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
-                    <MudNumericField T="int" @bind-Value="_outcomeThreshold" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="1" Max="100" ReadOnly="Locked" Label="Eşik (%)" Style="max-width: 140px;"
-                                     aria-label="Öğrenme çıktısı başarı eşiği" />
+                    @if (Locked)
+                    {
+                        <MudText Typo="Typo.body1" Style="white-space: nowrap;"><span class="mud-text-secondary">Eşik:</span> <b>%@_outcomeThreshold</b></MudText>
+                    }
+                    else
+                    {
+                        <MudNumericField T="int" @bind-Value="_outcomeThreshold" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Min="1" Max="100" Label="Eşik (%)" Style="max-width: 140px;"
+                                         aria-label="Öğrenme çıktısı başarı eşiği" />
+                    }
                     <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="max-width: 48rem;">
                         Öğrencinin bir çıktıdaki puanı = Σ (soru puanı × ağırlık) / Σ (soru tam puanı × ağırlık). Bu puan eşiğin altında
                         değilse öğrenci o çıktıda başarılıdır. Sınav analiz raporunda geçici olarak değiştirilip görülebilir; raporlar
@@ -125,9 +140,16 @@ else
             <MudPaper Outlined="true" Class="pa-4">
                 <MudText Typo="Typo.h6" Class="mb-2">Tekrarlanan Soru Başarı Düşüşü Eşiği</MudText>
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
-                    <MudNumericField T="int" @bind-Value="_repeatDropThreshold" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     Min="1" Max="100" ReadOnly="Locked" Label="Eşik (puan)" Style="max-width: 140px;"
-                                     aria-label="Tekrarlanan soru düşüş eşiği" />
+                    @if (Locked)
+                    {
+                        <MudText Typo="Typo.body1" Style="white-space: nowrap;"><span class="mud-text-secondary">Eşik:</span> <b>@_repeatDropThreshold puan</b></MudText>
+                    }
+                    else
+                    {
+                        <MudNumericField T="int" @bind-Value="_repeatDropThreshold" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Min="1" Max="100" Label="Eşik (puan)" Style="max-width: 140px;"
+                                         aria-label="Tekrarlanan soru düşüş eşiği" />
+                    }
                     <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="max-width: 48rem;">
                         Soru bankasında önceki kullanımı olan bir sorunun başarısı, önceki sınavlardaki başarı ortalamasından en az bu kadar
                         puan düşükse sınav analiz sayfasında "↓ belirgin düşüş" olarak gösterilir (örn. %81,6 → %65,8 = 15,8 puan).

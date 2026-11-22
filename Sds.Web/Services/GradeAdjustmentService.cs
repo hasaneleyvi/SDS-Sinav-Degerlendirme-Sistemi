@@ -5,8 +5,11 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 public class GradeAdjustmentService(AppDbContext db, IExamService examService, IClassListReader reader,
-    IGradeHistoryService? history = null) : IGradeAdjustmentService
+    IGradeHistoryService? history = null, IAuditService? audit = null) : IGradeAdjustmentService
 {
+    // Görev 31 (Not 19): bonus, tekil not değişikliği ve proje Excel'i işlem kaydına yazılır (taslak sınav dahil; gerekçe varsa)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
     private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
 
@@ -49,6 +52,8 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
             a.Bonus += amount;
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.Bonus, userId);
+        await _audit.LogExamAsync(AuditAction.BonusChanged, userId, examId, ExamAudit.WithReason(
+            $"bonus {(amount > 0 ? "+" : "")}{ExamLabels.Points(amount)} puan uygulandı ({(studentNumbers is null ? "tüm girenler" : "seçili öğrenciler")}: {targets.Count} öğrenci).", reason));
         return Done(targets.Count);
     }
 
@@ -70,6 +75,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
             a.Bonus = 0;
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.Bonus, userId);
+        await _audit.LogExamAsync(AuditAction.BonusChanged, userId, examId, ExamAudit.WithReason($"bonus kaldırıldı ({adjustments.Count} öğrenci).", reason));
         return Done(adjustments.Count);
     }
 
@@ -100,6 +106,8 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         adjustment.ManualNote = note;
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.ManualScore, userId);
+        await _audit.LogExamAsync(AuditAction.ManualScoreChanged, userId, examId, ExamAudit.WithReason(
+            $"{studentNumber} öğrencisinin puanı elle {ExamLabels.Points(score)} yapıldı" + (note is null ? "." : $" (açıklama: {note})."), reason));
         return Done(1);
     }
 
@@ -122,6 +130,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         adjustment.ManualNote = null;
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.ManualScore, userId);
+        await _audit.LogExamAsync(AuditAction.ManualScoreChanged, userId, examId, ExamAudit.WithReason($"{studentNumber} öğrencisinin elle verilen puanı kaldırıldı.", reason));
         return Done(1);
     }
 
@@ -182,6 +191,8 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         exam.ProjectWeightPercent = projectPercent;
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.ProjectScores, userId);
+        await _audit.LogExamAsync(AuditAction.GradeFileImported, userId, examId, ExamAudit.WithReason(
+            $"proje notu Excel'i yüklendi ({file.FileName}; {matched.Count} öğrenci; sınav %{examPercent} – proje %{projectPercent}).", reason));
 
         var withProject = matched.Select(e => e.StudentNumber).ToHashSet();
         var missing = (await AttendedTargetsAsync(examId, null)).Where(n => !withProject.Contains(n)).ToList();

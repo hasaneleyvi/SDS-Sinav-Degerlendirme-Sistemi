@@ -179,9 +179,25 @@ else
                 <MudTd DataLabel="Eğitmenler">
                     @(context.Instructors.Count == 0 ? "-" : string.Join(", ", context.Instructors.Select(i => i.FullName + (i.IsAssistant ? " (Yardımcı)" : "") + (i.IsActive ? "" : " (pasif)"))))
                 </MudTd>
-                <MudTd DataLabel="İşlem" Style="text-align: right;">
-                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Group"
-                               OnClick="() => EditInstructorsAsync(context)">Eğitmenleri Düzenle</MudButton>
+                <MudTd DataLabel="İşlem">
+                    <div class="sds-cell-actions" style="justify-content: flex-end;">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Group"
+                                   OnClick="() => EditInstructorsAsync(context)">Eğitmenleri Düzenle</MudButton>
+                        @* Görev 31 (Not 12): sadece bölüm başkanı; derste bu dönem sınav varsa kapalı ve nedeni gösterilir (kural sunucuda) *@
+                        @if (_role == UserRole.BolumBaskani)
+                        {
+                            var blocked = _removalReasons.GetValueOrDefault(context.Id);
+                            <MudTooltip Text="@(blocked ?? "Dersi bu dönemden kaldır (sınavı yok)")">
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="@(_busy || blocked is not null)"
+                                           StartIcon="@Icons.Material.Outlined.RemoveCircleOutline"
+                                           OnClick="() => RemoveFromTermAsync(context)">Dönemden Kaldır</MudButton>
+                            </MudTooltip>
+                            @if (blocked is not null)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="flex-basis: 100%; text-align: right;">@blocked</MudText>
+                            }
+                        }
+                    </div>
                 </MudTd>
             </RowTemplate>
             <NoRecordsContent>
@@ -272,6 +288,32 @@ else
     {
         _selectedTerm = term;
         _courses = await CourseService.GetTermCourseRowsAsync(term.Id, _userId, _role);
+        _removalReasons = _role == UserRole.BolumBaskani
+            ? await CourseService.TermRemovalReasonsAsync(_courses.Select(c => c.Id).ToList())
+            : [];
+    }
+
+    // Görev 31 (Not 12): ders başına "Dönemden Kaldır" engeli (null = kaldırılabilir)
+    private Dictionary<int, string?> _removalReasons = [];
+
+    private async Task RemoveFromTermAsync(TermCourseRow course)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            "Dersi dönemden kaldır",
+            $"{course.Code} {course.Name} dersi {_selectedTerm?.Name} döneminden kaldırılacak. Dersin eğitmen atamaları ve öğrenme çıktıları da silinir; bu işlem geri alınamaz. Emin misiniz?",
+            yesText: "Dönemden Kaldır", cancelText: "Vazgeç");
+        if (confirmed != true) return;
+
+        _busy = true;
+        var result = await CourseService.RemoveFromTermAsync(course.Id, _userId, _role);
+        _busy = false;
+        if (result.Ok)
+            Snackbar.Add($"{course.Code} {course.Name} dönemden kaldırıldı.", Severity.Success);
+        else
+            Snackbar.Add(result.Error ?? "Bu işlem için yetkiniz yok.", Severity.Warning);
+        await LoadAsync();
+        if (_selectedTerm is not null)
+            await SelectTermAsync(_selectedTerm);
     }
 
     private async Task AddTermAsync()

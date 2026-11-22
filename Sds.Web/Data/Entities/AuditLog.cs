@@ -74,7 +74,19 @@ public enum AuditAction
     // Görev 36: fakülte yönetimi (Rektörlük)
     FacultyCreated,
     FacultyUpdated,
-    FacultyDeanAssigned
+    FacultyDeanAssigned,
+    // Görev 31 (Not 12, 19): dersi dönemden kaldırma; sınav işlemleri denetim kaydı (taslak sınav dahil)
+    CourseRemovedFromTerm,
+    OptikFileUploaded,
+    ClassListUploaded,
+    GradeFileImported,
+    AnswerKeySaved,
+    AnswerKeyReset,
+    AnswerKeySettingsChanged,
+    CancelledQuestionsChanged,
+    BonusChanged,
+    ManualScoreChanged,
+    OutcomeMappingSaved
 }
 
 /// <summary>

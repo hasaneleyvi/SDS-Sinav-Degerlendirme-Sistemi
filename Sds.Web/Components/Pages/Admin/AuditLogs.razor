@@ -1,9 +1,10 @@
 @page "/yonetim/islem-kayitlari"
-@attribute [Authorize(Roles = RoleNames.Viewers)]
+@attribute [Authorize(Roles = RoleNames.Viewers + "," + RoleNames.BolumBaskani)]
 @inject IAuditService Audit
 @inject DepartmentService Departments
 @inject FacultyService Faculties
 
+@* Görev 31 (Not 19): bölüm başkanı sadece kendi bölümündeki kullanıcıların kayıtlarını görür (Bölüm filtresi yok; sunucuda süzülür). *@
 @* Dekanlık (sadece kendi fakültesi) ve Rektörlük (tümü, fakülte filtresiyle; Görev 36). [Authorize] sayfayı korur; servis rolü ve
    fakülte kapsamını ayrıca kontrol eder (URL ile girişe karşı iki kat). *@
 
@@ -13,6 +14,10 @@
 <MudText Typo="Typo.h4" Class="sds-page-title mb-1">İşlem Kayıtları</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Kim, ne zaman, ne yaptı. Kayıtlar silinmez ve değiştirilmez; şifreler kayda yazılmaz. En yeni kayıt en üsttedir.
+    @if (_role == UserRole.BolumBaskani)
+    {
+        <span>Sadece bölümünüzdeki kullanıcıların (öğretim elemanları, yardımcılar ve sizin) kayıtları gösterilir.</span>
+    }
 </MudText>
 
 @if (_users is null && _loaded)
@@ -55,6 +60,8 @@ else
                     }
                 </MudSelect>
             </MudItem>
+            @if (_role != UserRole.BolumBaskani)
+            {
             <MudItem xs="12" sm="6" md="3">
                 <MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                     @foreach (var department in _departments)
@@ -63,6 +70,7 @@ else
                     }
                 </MudSelect>
             </MudItem>
+            }
         </MudGrid>
         <MudStack Row="true" Spacing="2" Class="mt-3">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="ApplyAsync">Filtrele</MudButton>
@@ -141,7 +149,7 @@ else
         _actorId = user.GetUserId();
         _breadcrumbs = [new(_role == UserRole.Rektorluk ? "Rektörlük" : "Yönetim", _role.GetHomeUrl()), new("İşlem Kayıtları", null, disabled: true)];
         _users = await Audit.GetUserOptionsAsync(_role, _actorId);
-        if (_users is not null)
+        if (_users is not null && _role != UserRole.BolumBaskani)
             _departments = await Departments.GetOptionsForAsync(_actorId, _role);
         if (_role == UserRole.Rektorluk)
             _faculties = await Faculties.GetChoicesAsync();

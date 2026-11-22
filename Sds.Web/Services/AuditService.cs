@@ -96,6 +96,17 @@ public static class AuditLabels
         AuditAction.FacultyCreated => "Fakülte ekleme",
         AuditAction.FacultyUpdated => "Fakülte düzenleme",
         AuditAction.FacultyDeanAssigned => "Dekanlık hesabı atama",
+        AuditAction.CourseRemovedFromTerm => "Dersi dönemden kaldırma",
+        AuditAction.OptikFileUploaded => "Optik ve öğrenci listesi yükleme",
+        AuditAction.ClassListUploaded => "Öğrenci listesi yükleme",
+        AuditAction.GradeFileImported => "Not Excel'i yükleme",
+        AuditAction.AnswerKeySaved => "Cevap anahtarı kaydetme",
+        AuditAction.AnswerKeyReset => "Cevap anahtarını sıfırlama",
+        AuditAction.AnswerKeySettingsChanged => "Cevap anahtarı ayarı",
+        AuditAction.CancelledQuestionsChanged => "İptal soru",
+        AuditAction.BonusChanged => "Bonus",
+        AuditAction.ManualScoreChanged => "Tekil not değişikliği",
+        AuditAction.OutcomeMappingSaved => "ÖÇ / soru eşleştirme kaydı",
         _ => action.ToString()
     };
 
@@ -162,6 +173,24 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
     /// </summary>
     public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.Rektorluk;
 
+    /// <summary>
+    /// Görev 31 (Not 19): İşlem Kayıtları sayfası — Dekanlık, Rektörlük ve bölüm başkanı. Başkan SADECE kendi bölümündeki kullanıcıların
+    /// (öğretim elemanları, yardımcılar, kendisi) kayıtlarını görür; Dekanlık, Rektörlük ve diğer bölümler görünmez (sunucuda,
+    /// <see cref="HeadScopeAsync"/>). Hata kayıtları başkana kapalı kalır (<see cref="CanView"/>).
+    /// </summary>
+    public static bool CanViewAuditLogs(UserRole role) => CanView(role) || role == UserRole.BolumBaskani;
+
+    /// <summary>Başkanın göreceği kullanıcılar: başkanı olduğu bölümün Dekanlık/Rektörlük olmayan kullanıcıları (veritabanından). Yoksa null.</summary>
+    private async Task<IQueryable<int>?> HeadScopeAsync(int? actorUserId, UserRole role)
+    {
+        if (role != UserRole.BolumBaskani || actorUserId is not int id)
+            return null;
+        var department = await DepartmentScope.HeadedDepartmentAsync(db, id, role);
+        if (department is null)
+            return null;
+        return db.Users.Where(u => u.DepartmentId == department && u.Role != UserRole.Admin && u.Role != UserRole.Rektorluk).Select(u => u.Id);
+    }
+
     public async Task LogAsync(AuditAction action, int? userId, string description,
         string? targetType = null, int? targetId = null, int? departmentId = null, string? userName = null)
     {
@@ -219,15 +248,23 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
 
     public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null)
     {
-        if (!CanView(role))
+        if (!CanViewAuditLogs(role))
             return null;
-        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
-        if (!scope.Allowed)
-            return null;
-
         var query = db.AuditLogs.AsNoTracking();
+        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
+        if (role == UserRole.BolumBaskani)
+        {
+            // Görev 31: başkan sadece kendi bölümündeki kullanıcıların kayıtları (bölüm filtresi yok)
+            var users = await HeadScopeAsync(actorUserId, role);
+            if (users is null)
+                return null;
+            query = query.Where(a => a.UserId != null && users.Contains(a.UserId.Value));
+            filter = filter with { DepartmentId = null, FacultyId = null };
+        }
+        else if (!scope.Allowed)
+            return null;
         // Dekanlık: sadece kendi fakültesi (sunucuda); Rektörlük: isterse fakülte filtresi
-        if (!scope.Unrestricted)
+        else if (!scope.Unrestricted)
             query = query.Where(a => a.FacultyId == scope.FacultyId);
         else if (filter.FacultyId is int facultyId)
             query = query.Where(a => a.FacultyId == facultyId);
@@ -264,6 +301,12 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
 
     public async Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role, int? actorUserId = null)
     {
+        if (role == UserRole.BolumBaskani)
+        {
+            var ids = await HeadScopeAsync(actorUserId, role);
+            return ids is null ? null : await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
+                .OrderBy(u => u.FullName).Select(u => new AuditUserOption(u.Id, u.FullName)).ToListAsync();
+        }
         if (!CanView(role))
             return null;
         var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
@@ -284,4 +327,21 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
 
     private static string? Truncate(string? value, int max) =>
         value is null || value.Length <= max ? value : value[..max];
+}
+
+/// <summary>
+/// Görev 31 (Not 19): sınav işlemlerini tek satırla işlem kaydına yazar — açıklama "{ders} · {sınav}: {ne yapıldı}", hedef = sınav,
+/// bölüm = dersin bölümü. ŞİFRE veya öğrenci notu dışında kişisel veri yazılmaz.
+/// </summary>
+public static class ExamAudit
+{
+    public static async Task LogExamAsync(this IAuditService audit, AuditAction action, int userId, int examId, string what)
+    {
+        var (label, department) = await audit.DescribeExamAsync(examId);
+        await audit.LogAsync(action, userId, $"{label}: {what}", AuditTargets.Exam, examId, department);
+    }
+
+    /// <summary>Gerekçe varsa açıklamanın sonuna eklenir ("Gerekçe: Kopya").</summary>
+    public static string WithReason(string text, string? reason) =>
+        string.IsNullOrWhiteSpace(reason) ? text : $"{text} Gerekçe: {reason.Trim()}";
 }

@@ -6,8 +6,11 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 public class OpenEndedExamService(AppDbContext db, IExamService examService, IClassListReader reader,
-    IGradeHistoryService? history = null) : IOpenEndedExamService
+    IGradeHistoryService? history = null, IAuditService? audit = null) : IOpenEndedExamService
 {
+    // Görev 31 (Not 19): öğrenci listesi ve not Excel'i yüklemesi işlem kaydına yazılır
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
     private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
 
@@ -197,6 +200,8 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         ExamFileService.SetClassListLayout(tracked, list);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await _audit.LogExamAsync(AuditAction.ClassListUploaded, userId, examId,
+            $"öğrenci listesi yüklendi ({tracked.ClassListFileNames}, {list.Students.Count} öğrenci).");
 
         return new ExamFileUploadResult
         {
@@ -443,6 +448,8 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
             .Select(x => new OutOfRangeCell(x.Entry.RowNumber, x.Entry.StudentNumber, questions[x.Q].QuestionNo, x.Value!.Value, questions[x.Q].MaxPoints))
             .ToList();
         var inFile = matched.Select(e => e.StudentNumber).ToHashSet();
+        await _audit.LogExamAsync(AuditAction.GradeFileImported, userId, examId,
+            $"açık uçlu not Excel'i yüklendi ({file.FileName}; {matched.Count} öğrenci eşleşti, {unmatched.Count} eşleşmedi). Notlar Kaydet ile yazılır.");
 
         return new GradeImportResult
         {

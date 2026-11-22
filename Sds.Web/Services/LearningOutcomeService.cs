@@ -547,10 +547,14 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     }
 
     // Tamamlanmış sınavda (Sınavı Düzenle) yapılan değişiklik "Sınav düzenleme" olarak kaydedilir; taslakta kayıt yok
+    // Görev 31 (Not 19): taslak sınavda da "ÖÇ / soru eşleştirme kaydı" olarak yazılır (önce taslakta kayıt yoktu)
     private async Task LogEditAsync(int examId, ExamStatus status, int userId, string what)
     {
         if (status != ExamStatus.Tamamlandi)
+        {
+            await _audit.LogExamAsync(AuditAction.OutcomeMappingSaved, userId, examId, what + ".");
             return;
+        }
         var (label, department) = await _audit.DescribeExamAsync(examId);
         await _audit.LogAsync(AuditAction.ExamEdited, userId, $"Sınav düzenlendi: {label} — {what}.", AuditTargets.Exam, examId, department);
     }

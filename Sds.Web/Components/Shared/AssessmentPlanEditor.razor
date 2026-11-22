@@ -43,10 +43,18 @@
                     }
                 </td>
                 <td>
-                    <MudNumericField T="int" Value="item.WeightPercent" ValueChanged="v => ChangeWeightAsync(index, v)"
-                                     Immediate="true" Min="0" Max="100" ReadOnly="ReadOnly"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense"
-                                     aria-label="@($"{item.Label} ağırlığı")" />
+                    @* Görev 31 (Not 14): salt okunur görünümde sayı kutusu yerine düz metin *@
+                    @if (ReadOnly)
+                    {
+                        @($"%{item.WeightPercent}")
+                    }
+                    else
+                    {
+                        <MudNumericField T="int" Value="item.WeightPercent" ValueChanged="v => ChangeWeightAsync(index, v)"
+                                         Immediate="true" Min="0" Max="100"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         aria-label="@($"{item.Label} ağırlığı")" />
+                    }
                 </td>
                 @if (!ReadOnly)
                 {

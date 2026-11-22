@@ -9,8 +9,11 @@ namespace Sds.Web.Services;
 /// yöntem Exam.CancelMethod'da tutulur. Her işlemde sunucuda ders eğitmeni kontrolü yapılır.
 /// </summary>
 public class CancelledQuestionService(AppDbContext db, IExamService examService, IScoringService scoring,
-    IGradeHistoryService? history = null) : ICancelledQuestionService
+    IGradeHistoryService? history = null, IAuditService? audit = null) : ICancelledQuestionService
 {
+    // Görev 31 (Not 19): iptal soru değişikliği işlem kaydına yazılır (taslak sınav dahil)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
     private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
 
@@ -115,6 +118,10 @@ public class CancelledQuestionService(AppDbContext db, IExamService examService,
             rescored = true;
         }
         var changed = await _history.CompleteAsync(scope, GradeChangeKind.CancelledQuestions, userId);
+        var cancelledText = string.Join("; ", cancelled.Where(c => c.Value.Count > 0).OrderBy(c => c.Key)
+            .Select(c => $"Kitapçık {c.Key}: {string.Join(", ", c.Value.Order())}"));
+        await _audit.LogExamAsync(AuditAction.CancelledQuestionsChanged, userId, examId, ExamAudit.WithReason(
+            cancelledText.Length == 0 ? "iptal edilen soru kalmadı." : $"iptal edilen sorular ({(method == CancelMethod.Redistribute ? "puan diğer sorulara dağıtılır" : "herkese tam puan")}): {cancelledText}.", reason));
 
         var map =(await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
             .GroupBy(m => m.Booklet)

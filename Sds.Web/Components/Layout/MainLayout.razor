@@ -100,6 +100,11 @@
                     <MudNavLink Href="/yonetim/surekli-iyilestirme" Icon="@Icons.Material.Outlined.TrendingUp">Sürekli İyileştirme</MudNavLink>
                     @* Yedekleme Görev 36'da Rektörlük'e taşındı (tüm veritabanını etkiler) *@
                 }
+                @* Görev 31 (Not 19): bölüm başkanı kendi bölümünün işlem kayıtlarını görür (sunucuda süzülür) *@
+                @if (navView == UserRole.BolumBaskani)
+                {
+                    <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
+                }
                 @* Bölüm Başkanı görünümünde aynı sayfa bölümün tüm derslerini (eğitmeni olmadıkları salt okunur) gösterir;
                    Öğretim Elemanı görünümünde sadece kendi dersleri + yardımcı olduğu dersler *@
                 @if (navView == UserRole.BolumBaskani)

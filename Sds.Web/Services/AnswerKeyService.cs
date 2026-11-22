@@ -5,8 +5,10 @@ using Sds.Web.Data.Entities;
 namespace Sds.Web.Services;
 
 public class AnswerKeyService(AppDbContext db, IExamService examService, IScoringService? scoring = null,
-    IGradeHistoryService? history = null) : IAnswerKeyService
+    IGradeHistoryService? history = null, IAuditService? audit = null) : IAnswerKeyService
 {
+    // Görev 31 (Not 19): cevap anahtarı oluşturma / değiştirme / sıfırlama ve "birden fazla doğru şık" ayarı işlem kaydına yazılır
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
     // Testlerde verilmezse aynı veritabanıyla oluşturulur
     private readonly IScoringService _scoring = scoring ?? new ScoringService(db, examService);
     private readonly IGradeHistoryService _history = history ?? new GradeHistoryService(db, examService);
@@ -109,6 +111,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             ? DistributePoints(settings.MaxScore, questionCount)
             : points!.ToList();
 
+        var isChange = saved.Contains(booklet);
         // İptal işaretleri ayrı kaydedilir (CancelledQuestionService); anahtar yeniden kaydedilince korunur
         var cancelled = await db.AnswerKeyItems
             .Where(k => k.ExamId == examId && k.Booklet == booklet && k.IsCancelled)
@@ -156,6 +159,12 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
+        // Görev 31 (Not 19): oluşturma / değiştirme (birden fazla doğru şıklı sorular ayrıca belirtilir)
+        var multiple = answers.Count(a => NormalizeAnswer(a).Length > 1);
+        await _audit.LogExamAsync(AuditAction.AnswerKeySaved, userId, examId, ExamAudit.WithReason(
+            $"cevap anahtarı {(isChange ? "değiştirildi" : "oluşturuldu")} — Kitapçık {booklet} ({questionCount} soru" +
+            (settings.AllowMultipleCorrect ? $"; birden fazla doğru şık açık, {multiple} soruda birden çok doğru" : "") + ").", reason));
+
         // Düzenleme modu: yeni anahtarla yeniden puanla. ScoreAdjustment ayrı tabloda olduğu için
         // bonus, manuel puan ve proje notu korunur (iptal edilen soruyla aynı mantık).
         if (completed && await db.ExamScores.AnyAsync(s => s.ExamId == examId))
@@ -187,11 +196,16 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         if (settings.MaxScore <= 0 || settings.BookletCount is < 1 or > MaxBooklets)
             return Invalid("Geçersiz ayar.");
 
+        var multipleChanged = exam.AllowMultipleCorrect != settings.AllowMultipleCorrect;
         SetMultipleChoiceMax(exam, settings.MaxScore);
         exam.BookletCount = settings.BookletCount;
         exam.DynamicScoring = settings.DynamicScoring;
         exam.AllowMultipleCorrect = settings.AllowMultipleCorrect;
         await db.SaveChangesAsync();
+        // Görev 31 (Not 19): "Birden fazla şıkkı doğru kabul et" değişikliği kayda yazılır (diğer ayarlar anahtarla birlikte yazılır)
+        if (multipleChanged)
+            await _audit.LogExamAsync(AuditAction.AnswerKeySettingsChanged, userId, examId,
+                $"birden fazla doğru şık {(settings.AllowMultipleCorrect ? "açıldı" : "kapatıldı")}.");
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 
@@ -213,6 +227,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         // Yapay zekâ önerisinden onaylanan satırlar taslağa döner (anahtar artık yok)
         await AiAnswerKeyService.ClearApprovalsAsync(db, examId);
         await tx.CommitAsync();
+        await _audit.LogExamAsync(AuditAction.AnswerKeyReset, userId, examId, "cevap anahtarı sıfırlandı (tüm kitapçıklar).");
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 

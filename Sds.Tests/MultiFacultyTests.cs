@@ -241,7 +241,8 @@ public sealed class MultiFacultyTests : IDisposable
 
         Assert.Equal(3, (await audit.SearchAsync(new AuditLogFilter(), UserRole.Rektorluk, _rector.Id))!.TotalCount);
         Assert.Equal(1, (await audit.SearchAsync(new AuditLogFilter(FacultyId: _tech.Id), UserRole.Rektorluk, _rector.Id))!.TotalCount);
-        Assert.Null(await audit.SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmHead.Id));
+        // Görev 31 (Not 19): bölüm başkanı artık sadece kendi bölümündeki kullanıcıların kayıtlarını görür (Dekanlık kayıtları yok)
+        Assert.Equal(0, (await audit.SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmHead.Id))!.TotalCount);
 
         // Hata kayıtları: kullanıcının fakültesine göre
         var errors = new ErrorLogService(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);

@@ -8,8 +8,12 @@ public class ExamFileService(
     AppDbContext db,
     IExamService examService,
     IOptikParser optikParser,
-    IClassListReader classListReader) : IExamFileService
+    IClassListReader classListReader,
+    IAuditService? audit = null) : IExamFileService
 {
+    // Görev 31 (Not 19): yükleme işlem kaydına yazılır (testlerde verilmezse aynı veritabanıyla)
+    private readonly IAuditService _audit = audit ?? new AuditService(db);
+
     public const long MaxFileSize = 5 * 1024 * 1024;
 
     public const int StepPreviewRowCount = 5;
@@ -149,6 +153,9 @@ public class ExamFileService(
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+
+        await _audit.LogExamAsync(AuditAction.OptikFileUploaded, userId, examId,
+            $"optik dosyası ({optik.FileName}, {optikResult.Records.Count} kayıt) ve öğrenci listesi ({exam.ClassListFileNames}, {listResult.Students.Count} öğrenci) yüklendi.");
 
         return new ExamFileUploadResult
         {

@@ -74,8 +74,9 @@ else
                                         }
                                         else if (_isDepartmentHead && course.IsOwnCourse)
                                         {
-                                            <MudChip T="string" Color="Color.Secondary" Size="Size.Small" Class="ma-0"
-                                                     Icon="@Icons.Material.Filled.Person">Sizin dersiniz</MudChip>
+                                            @* Görev 31 (Not 11): altın (Secondary) dolu etiket; kart tıklanınca dersin öğretim elemanı ekranı açılır *@
+                                            <MudChip T="string" Color="Color.Secondary" Variant="Variant.Filled" Size="Size.Small" Class="ma-0"
+                                                     Icon="@Icons.Material.Filled.Star">Sizin dersiniz</MudChip>
                                         }
                                     </div>
                                     <MudText Typo="Typo.h6" Class="course-name">@course.Name</MudText>
@@ -132,8 +133,12 @@ else
 
     private bool SelectedTermClosed => _terms.FirstOrDefault(t => t.Id == _termId) is { IsActive: false };
 
-    private async Task LoadCoursesAsync() =>
-        _courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role, _ownOnly);
+    // Görev 31 (Not 11): Bölüm Dersleri'nde başkanın kendi dersleri her zaman en üstte (sıralama kararlı: içeride sınıf, kod)
+    private async Task LoadCoursesAsync()
+    {
+        var courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role, _ownOnly);
+        _courses = _isDepartmentHead ? CourseService.OwnCoursesFirst(courses) : courses;
+    }
 
     private async Task OnTermChangedAsync(int? termId)
     {

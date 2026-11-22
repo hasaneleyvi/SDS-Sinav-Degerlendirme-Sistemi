@@ -242,6 +242,13 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             .ToList();
     }
 
+    /// <summary>
+    /// Görev 31 (Not 11): Bölüm Dersleri'nde başkanın SORUMLU olduğu dersler en üstte, sonra yardımcı olduğu dersler, sonra bölümün
+    /// diğer dersleri. Grup içinde gelen sıra (sınıf, kod) korunur (OrderBy kararlıdır).
+    /// </summary>
+    public static List<CourseSummary> OwnCoursesFirst(IEnumerable<CourseSummary> courses) =>
+        courses.OrderBy(c => !c.IsOwnCourse ? 2 : c.IsAssistant ? 1 : 0).ToList();
+
     /// <summary>Dönem seçici için tüm dönemler (en yeni önce).</summary>
     public async Task<List<TermOption>> GetTermOptionsAsync()
     {
@@ -480,6 +487,60 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
                     $"Sorumlu öğretim elemanı kaldırıldı: {names.GetValueOrDefault(id)} ← {label}.",
                     AuditTargets.Course, courseId, department);
         }
+        return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
+    }
+
+    // ---------- Dersi dönemden kaldırma (Görev 31, Not 12) ----------
+
+    /// <summary>
+    /// "Dönemden Kaldır" neden kapalı? Kural tek yerde (ekran ve sunucu aynı): dönem kapalıysa, derste o dönem HERHANGİ bir sınav
+    /// varsa (taslak dahil) veya ders kaydına bağlı iyileştirme eylemi varsa kaldırılamaz. Kaldırılabiliyorsa null.
+    /// </summary>
+    public static string? TermRemovalBlockedReason(bool termActive, int examCount, int improvementActionCount) =>
+        !termActive ? "Dönem kapalı; ders kaldırılamaz."
+        : examCount > 0 ? $"Bu derste bu dönem {examCount} sınav kaydı var; sınavı olan ders dönemden kaldırılamaz."
+        : improvementActionCount > 0 ? "Bu ders kaydına bağlı iyileştirme eylemi var; ders dönemden kaldırılamaz."
+        : null;
+
+    /// <summary>Dönemler sayfası satırları için: her dersin kaldırma engeli (null = kaldırılabilir).</summary>
+    public async Task<Dictionary<int, string?>> TermRemovalReasonsAsync(IReadOnlyCollection<int> courseIds)
+    {
+        var rows = await db.Courses.AsNoTracking().Where(c => courseIds.Contains(c.Id))
+            .Select(c => new
+            {
+                c.Id, c.AcademicTerm.IsActive,
+                Exams = db.Exams.Count(e => e.CourseId == c.Id),
+                Actions = db.ImprovementActions.Count(a => a.CourseId == c.Id)
+            })
+            .ToListAsync();
+        return rows.ToDictionary(r => r.Id, r => TermRemovalBlockedReason(r.IsActive, r.Exams, r.Actions));
+    }
+
+    /// <summary>
+    /// Dersi dönemden kaldırır (ders kaydı, eğitmen atamaları, ÖÇ'leri ve derse özel planı silinir). Sadece dersin bölümünün başkanı;
+    /// sınavı olan ders kaldırılamaz (<see cref="TermRemovalBlockedReason"/>). İşlem kaydına yazılır. Yetki sunucuda.
+    /// </summary>
+    public async Task<InstructorUpdateResult> RemoveFromTermAsync(int courseId, int actorUserId, UserRole role)
+    {
+        if (role != UserRole.BolumBaskani)
+            return new InstructorUpdateResult(InstructorUpdateStatus.Forbidden);
+        var course = await db.Courses.Include(c => c.AcademicTerm).FirstOrDefaultAsync(c => c.Id == courseId);
+        if (course is null)
+            return new InstructorUpdateResult(InstructorUpdateStatus.NotFound);
+        if (await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role) != course.DepartmentId)
+            return new InstructorUpdateResult(InstructorUpdateStatus.Forbidden);
+
+        var reason = TermRemovalBlockedReason(course.AcademicTerm.IsActive,
+            await db.Exams.CountAsync(e => e.CourseId == courseId),
+            await db.ImprovementActions.CountAsync(a => a.CourseId == courseId));
+        if (reason is not null)
+            return new InstructorUpdateResult(course.AcademicTerm.IsActive ? InstructorUpdateStatus.Invalid : InstructorUpdateStatus.TermClosed, reason);
+
+        var (label, department) = await _audit.DescribeCourseAsync(courseId);
+        db.Courses.Remove(course);   // eğitmenler, ÖÇ'ler ve derse özel plan ilişki üzerinden birlikte silinir (cascade)
+        await db.SaveChangesAsync();
+        await _audit.LogAsync(AuditAction.CourseRemovedFromTerm, actorUserId, $"Ders dönemden kaldırıldı: {label} (sınavı yoktu).",
+            AuditTargets.Course, courseId, department);
         return new InstructorUpdateResult(InstructorUpdateStatus.Ok);
     }
 
