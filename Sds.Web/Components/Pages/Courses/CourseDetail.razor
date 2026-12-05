@@ -288,12 +288,13 @@ else
                     @if (TermEvaluationEnabled)
                     {
                         @* Kapalı dönemde de görüntülenebilir (sadece okuma) *@
-                        <MudCardActions Class="px-4 pb-4">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Outlined.Visibility"
+                        @* Görev 31-B (Not 22): iki buton aynı boyut ve stilde, alt alta tam genişlik; metin tek satır *@
+                        <MudCardActions Class="px-4 pb-4 d-flex flex-column align-stretch gap-2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" FullWidth="true" Class="ma-0"
+                                       Style="white-space: nowrap;" StartIcon="@Icons.Material.Outlined.Visibility"
                                        Href="@($"/dersler/{Id}/donem-degerlendirme")">Görüntüle</MudButton>
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Outlined.Assessment"
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" FullWidth="true" Class="ma-0"
+                                       Style="white-space: nowrap;" StartIcon="@Icons.Material.Outlined.Assessment"
                                        Href="@($"/dersler/{Id}/donem-analiz")">Dönem Analiz Raporu</MudButton>
                         </MudCardActions>
                     }

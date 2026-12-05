@@ -56,8 +56,38 @@ else
         {
             <MudItem xs="12" sm="6" md="4">
                 @* Tüm kart tek bağlantı; sol kenarda lacivert şerit *@
-                <a href="@($"/dersler/{course.Id}")" class="course-link">
-                    <MudCard Elevation="0" Class="course-card">
+                @if (SwitchesToTeaching(course))
+                {
+                    @* Görev 31-B (Not 21): Bölüm Dersleri'nde (Yönetim görünümü) kendi dersine tıklayan başkan önce "Derslerim"e
+                       geçer (aynı /rol-degistir form post'u, İşlem Kayıtları'na yazılır), sonra dersin sayfası açılır.
+                       Başka hocanın dersi düz bağlantı kalır (sadece görüntüleme). *@
+                    <form method="post" action="/rol-degistir" class="course-link-form">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="rol" value="@UserRole.OgretimUyesi" />
+                        <input type="hidden" name="donus" value="@($"/dersler/{course.Id}")" />
+                        <button type="submit" class="course-link" title="Derslerim görünümüne geçip dersi aç">
+                            @CourseCard(course)
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <a href="@($"/dersler/{course.Id}")" class="course-link">
+                        @CourseCard(course)
+                    </a>
+                }
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    // Görev 31-B (Not 21): Yönetim görünümündeki başkanın kendi (sorumlu) dersi → tıklayınca Derslerim'e geçer
+    private bool SwitchesToTeaching(CourseSummary course) => _isDepartmentHead && course.IsOwnCourse && !course.IsAssistant;
+
+    // Ders kartının içeriği (bağlantı veya rol değiştirme formu içinde aynı)
+    private RenderFragment CourseCard(CourseSummary course) =>
+                    @<MudCard Elevation="0" Class="course-card">
                         <MudCardContent>
                             <div class="d-flex align-start gap-3">
                                 <MudAvatar Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Medium">
@@ -92,14 +122,7 @@ else
                                 <MudText Typo="Typo.body2">Dönem: @course.TermName</MudText>
                             </div>
                         </MudCardContent>
-                    </MudCard>
-                </a>
-            </MudItem>
-        }
-    </MudGrid>
-}
-
-@code {
+                    </MudCard>;
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 

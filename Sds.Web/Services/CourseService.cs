@@ -583,8 +583,28 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             .Where(c => c.Id == courseId)
             .Select(c => new { c.DepartmentId, Members = c.CourseInstructors.Select(ci => ci.UserId).ToList() })
             .FirstAsync();
-        var candidates = await ActiveInstructorsOfAsync(course.DepartmentId);
-        return candidates.Where(c => !course.Members.Contains(c.Id)).ToList();
+        // Görev 31-B (Not 23): Dekanlık (Admin) hesapları yardımcı olamaz (ders verdiği bölümü olsa da);
+        // sıralama: önce "Arş. Gör." unvanlılar, sonra diğerleri, her grup içinde ada göre alfabetik. Unvana göre başka kısıtlama yok.
+        var candidates = await db.Users.AsNoTracking()
+            .Where(u => u.DepartmentId == course.DepartmentId && u.IsActive
+                && u.Role != UserRole.Rektorluk && u.Role != UserRole.Admin
+                && !course.Members.Contains(u.Id))
+            .Select(u => new { u.Id, u.FullName, u.Title, u.FirstName, u.LastName })
+            .ToListAsync();
+        // Alfabetik: unvandan bağımsız Ad + Soyad (eski kayıtta ad alanları boşsa tam ad), Türkçe sıralama
+        var turkish = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), ignoreCase: true);
+        return candidates
+            .OrderBy(u => IsResearchAssistant(u.Title) ? 0 : 1)
+            .ThenBy(u => string.IsNullOrWhiteSpace(u.FirstName) ? u.FullName : $"{u.FirstName} {u.LastName}", turkish)
+            .Select(u => new InstructorOption(u.Id, u.FullName))
+            .ToList();
+    }
+
+    /// <summary>Unvan "Arş. Gör." mü (boşluk/nokta/büyük-küçük harf farkı önemsiz: "Arş.Gör.", "ARŞ. GÖR.").</summary>
+    public static bool IsResearchAssistant(string? title)
+    {
+        var compact = new string((title ?? string.Empty).Where(char.IsLetter).ToArray()).ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+        return compact.StartsWith("arşgör", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -603,6 +623,9 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             u.DepartmentId == course.DepartmentId && u.Role != UserRole.Rektorluk);
         if (!valid)
             return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Yardımcı, dersin bölümünde aktif bir öğretim elemanı olmalıdır.");
+        // Görev 31-B (Not 23): Dekanlık hesabı yardımcı olarak atanamaz (sorumlu olarak atanabilir; Görev 31 Not 15)
+        if (await db.Users.AnyAsync(u => u.Id == assistantUserId && u.Role == UserRole.Admin))
+            return new InstructorUpdateResult(InstructorUpdateStatus.Invalid, "Dekanlık hesabı derse yardımcı olarak atanamaz.");
 
         course.CourseInstructors.Add(new CourseInstructor { CourseId = courseId, UserId = assistantUserId, Role = InstructorRole.Yardimci });
         await db.SaveChangesAsync();

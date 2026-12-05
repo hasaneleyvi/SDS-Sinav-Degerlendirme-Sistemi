@@ -237,7 +237,9 @@ app.MapPost("/rol-degistir", async (HttpContext context, IAntiforgery antiforger
         return Results.BadRequest();
     await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
         new AuthenticationProperties { IsPersistent = false });
-    return Results.LocalRedirect(principal.GetStartUrl());
+    // Görev 31-B (Not 21): Bölüm Dersleri'nde kendi dersine tıklayınca Derslerim'e geçip o dersin sayfasına dönülür
+    // (sadece /dersler/{id} biçimi kabul edilir; dersin yetki kontrolü ders sayfasında aynen yapılır)
+    return Results.LocalRedirect(RoleSwitchService.SafeReturnUrl(form["donus"], principal.GetActiveRole()) ?? principal.GetStartUrl());
 }).RequireAuthorization();
 
 // OBİS Excel indirme: interaktif bileşen dosya indiremediği için (JavaScript yerine) normal GET isteği.

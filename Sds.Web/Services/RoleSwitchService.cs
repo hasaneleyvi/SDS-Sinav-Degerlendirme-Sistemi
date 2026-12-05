@@ -29,6 +29,16 @@ public class RoleSwitchService(AppDbContext db, IAuditService audit)
     private Task<bool> CanTeachAsync(int userId) =>
         db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.DepartmentId != null);
 
+    /// <summary>
+    /// Görev 31-B (Not 21): rol değiştirdikten sonra dönülecek adres. Sadece Öğretim Elemanı (Derslerim) görünümüne geçişte ve
+    /// sadece "/dersler/{sayı}" biçiminde kabul edilir (açık yönlendirme yok); aksi halde null → görünümün ana sayfası.
+    /// </summary>
+    public static string? SafeReturnUrl(string? url, UserRole view) =>
+        view == UserRole.OgretimUyesi && url is not null
+            && System.Text.RegularExpressions.Regex.IsMatch(url, @"\A/dersler/[0-9]{1,9}\z")
+            ? url
+            : null;
+
     public async Task<ClaimsPrincipal?> SwitchAsync(ClaimsPrincipal user, string? requested)
     {
         if (user.Identity?.IsAuthenticated != true || user.MustChangePassword()
