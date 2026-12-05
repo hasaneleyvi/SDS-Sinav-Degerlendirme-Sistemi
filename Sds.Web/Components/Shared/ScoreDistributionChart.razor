@@ -3,23 +3,11 @@
    Görev 33 (Not 27): MudChart yerine sade HTML + CSS (yeni kütüphane yok) — kartın tüm genişliği, geniş ve üstü yuvarlak sütunlar,
    SİSTEM tema renkleri (50 altı Error, 50 ve üstü Success, ortalama çizgisi Secondary/altın), üstte "Geçen · Kalan · Ortalama"
    etiketleri ve fareyle "20-29: 6 öğrenci (%40)" ipucu. Değerler (aralık sayıları) önceki grafikle aynı.
-   Görev 33-B (Not 27): iki tasarım karşılaştırılıyor — Tasarım 1 "Yumuşak" (varsayılan; açık dolgu + üst kenarda koyu çizgi)
-   ve Tasarım 2 "Lacivert ve altın" (50 altı Primary, 50 ve üstü Secondary, gri ortalama). Sağ üstteki anahtar GEÇİCİ ve sadece
-   Development'ta görünür (ChartDesignPreview); seçim yapılınca diğer tasarım ve anahtar kaldırılacak. *@
-@inject IWebHostEnvironment Env
-@inject ChartDesignPreview Preview
+   Görev 33-B / Faz 4 (Not 27): tek tasarım "Yumuşak" (açık dolgu + üst kenarda koyu çizgi, ortalama altın kesikli). *@
 
-<div class="sds-dist sds-dist--d@(Preview.Design)">
+<div class="sds-dist">
     @* Üst etiketler: değerler aralık sayılarından hesaplanır; geçme eşiği StatisticsService.PassingScore (rapordaki "Başarı Oranı (≥ 50)") *@
     <div class="sds-dist__summary">
-        @if (Env.IsDevelopment())
-        {
-            @* GEÇİCİ: tasarım karşılaştırma anahtarı (sadece Development) *@
-            <div class="sds-dist__design" role="group" aria-label="Grafik tasarımı (geçici)">
-                <button type="button" class="@(Preview.Design == 1 ? "active" : null)" @onclick="() => Preview.Design = 1">Tasarım 1</button>
-                <button type="button" class="@(Preview.Design == 2 ? "active" : null)" @onclick="() => Preview.Design = 2">Tasarım 2</button>
-            </div>
-        }
         <span class="sds-dist__tag sds-dist__tag--pass"><span class="sds-dist__dot"></span>@PassLabel: @PassCount</span>
         <span class="sds-dist__sep">·</span>
         <span class="sds-dist__tag sds-dist__tag--fail"><span class="sds-dist__dot"></span>Kalan: @FailCount</span>

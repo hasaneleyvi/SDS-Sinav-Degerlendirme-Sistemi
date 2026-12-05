@@ -378,7 +378,7 @@ h1:focus {
 
 
 /* ---------- Görev 33 (Not 27): Puan Dağılımı grafiği (ScoreDistributionChart) ----------
-   Sadece tema değişkenleri. Renkler tasarıma göre (Görev 33-B): .sds-dist--d1 "Yumuşak", .sds-dist--d2 "Lacivert ve altın" (aşağıda). */
+   Sadece tema değişkenleri. Renkler: tek tasarım "Yumuşak" (aşağıda; Faz 4). */
 .sds-dist { width: 100%; }
 
 .sds-dist__summary {
@@ -490,44 +490,14 @@ h1:focus {
 
 .sds-dist__xaxis span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip; }
 
-/* Görev 33-B (Not 27): iki tasarım (GEÇİCİ karşılaştırma; seçilmeyen tasarım ve anahtar sonra kaldırılacak) */
-/* Tasarım 1 "Yumuşak": açık/yarı saydam dolgu, sadece üst kenarda 3px koyu çizgi; ortalama altın kesikli */
-.sds-dist--d1 .sds-dist__bar--fail { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 3px solid var(--mud-palette-error-darken); }
-.sds-dist--d1 .sds-dist__bar--pass { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 3px solid var(--mud-palette-success-darken); }
-.sds-dist--d1 .sds-dist__tag--fail .sds-dist__dot { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 2px solid var(--mud-palette-error-darken); }
-.sds-dist--d1 .sds-dist__tag--pass .sds-dist__dot { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 2px solid var(--mud-palette-success-darken); }
-.sds-dist--d1 .sds-dist__mean, .sds-dist--d1 .sds-dist__dash { border-color: var(--mud-palette-secondary); }
-.sds-dist--d1 .sds-dist__meanlabel { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); }
+/* Görev 33-B / Faz 4 (Not 27): tek tasarım "Yumuşak": açık/yarı saydam dolgu, sadece üst kenarda 3px koyu çizgi; ortalama altın kesikli */
+.sds-dist .sds-dist__bar--fail { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 3px solid var(--mud-palette-error-darken); }
+.sds-dist .sds-dist__bar--pass { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 3px solid var(--mud-palette-success-darken); }
+.sds-dist .sds-dist__tag--fail .sds-dist__dot { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 2px solid var(--mud-palette-error-darken); }
+.sds-dist .sds-dist__tag--pass .sds-dist__dot { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 2px solid var(--mud-palette-success-darken); }
+.sds-dist .sds-dist__mean, .sds-dist .sds-dist__dash { border-color: var(--mud-palette-secondary); }
+.sds-dist .sds-dist__meanlabel { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); }
 
-/* Tasarım 2 "Lacivert ve altın": 50 altı Primary (üst çubuk laciverti), 50 ve üstü Secondary (altın); ortalama gri kesikli */
-.sds-dist--d2 .sds-dist__bar--fail, .sds-dist--d2 .sds-dist__tag--fail .sds-dist__dot { background: var(--mud-palette-primary); }
-.sds-dist--d2 .sds-dist__bar--pass, .sds-dist--d2 .sds-dist__tag--pass .sds-dist__dot { background: var(--mud-palette-secondary); }
-.sds-dist--d2 .sds-dist__mean, .sds-dist--d2 .sds-dist__dash { border-color: var(--mud-palette-text-secondary); }
-.sds-dist--d2 .sds-dist__meanlabel { background: var(--mud-palette-text-secondary); color: var(--mud-palette-surface); }
-
-/* GEÇİCİ: [ Tasarım 1 | Tasarım 2 ] anahtarı (sadece Development); özet satırının sağ üstünde */
-.sds-dist__design {
-    order: 99;
-    margin-left: auto;
-    display: inline-flex;
-    border: 1px solid var(--mud-palette-secondary);
-    border-radius: 6px;
-    overflow: hidden;
-}
-
-.sds-dist__design button {
-    border: 0;
-    padding: 2px 10px;
-    font: inherit;
-    font-size: 0.72rem;
-    cursor: pointer;
-    background: transparent;
-    color: var(--mud-palette-text-secondary);
-}
-
-.sds-dist__design button.active { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); font-weight: 600; }
-
-@media print { .sds-dist__design { display: none; } }
 
 /* ---------- Görev 33 (Not 29): Kitapçık Soru Eşleştirme ızgarası (yatay kaydırma yok) ----------
    En fazla 5 sütun; hücre en az 8,5rem → dar ekranda otomatik 4, 3, 2, 1 sütun. */
@@ -635,11 +605,3 @@ h1:focus {
     }
 }
 
-/* Görev 33-B (Not 30): üst çubukta [? Hızlı Tur] düğmesi (tur kendiliğinden açılmaz; tek giriş). Dar ekranda sadece ikon. */
-.sds-tour-btn { border-color: rgba(255, 255, 255, 0.6) !important; text-transform: none !important; white-space: nowrap; flex-shrink: 0; }
-.sds-tour-btn:hover { border-color: var(--mud-palette-secondary) !important; }
-
-@media (max-width: 599.98px) {
-    .sds-tour-btn__text { display: none; }
-    .sds-tour-btn .mud-button-icon-start { margin: 0; }
-}

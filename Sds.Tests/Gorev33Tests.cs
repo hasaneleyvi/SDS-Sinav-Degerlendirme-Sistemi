@@ -121,9 +121,11 @@ public sealed class Gorev33Tests : IDisposable
         var source = File.ReadAllText(WebFile("Components", "Shared", "QuickTour.razor"));
         Assert.DoesNotContain("OnAfterRenderAsync", source);
         Assert.DoesNotContain("IsSeenAsync", source);
-        // Tek giriş noktası: üst çubuktaki "Hızlı Tur" düğmesi (ikon + yazı)
+        // Tek giriş noktası: üst çubuktaki "?" düğmesi (Faz 4, Not 32: yazı yok, ipucu "Hızlı Tur")
         var layout = File.ReadAllText(WebFile("Components", "Layout", "MainLayout.razor"));
-        Assert.Contains("OnClick=\"StartTourAsync\"><span class=\"sds-tour-btn__text\">Hızlı Tur</span>", layout);
+        Assert.Contains("<MudTooltip Text=\"Hızlı Tur\">", layout);
+        Assert.Contains("data-tour=\"help\" OnClick=\"StartTourAsync\" />", layout);
+        Assert.DoesNotContain("sds-tour-btn__text", layout);
     }
 
     [Fact]
