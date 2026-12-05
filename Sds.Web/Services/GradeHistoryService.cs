@@ -58,16 +58,20 @@ public class GradeRevertResult
 
 /// <summary>
 /// Not değişikliği geçmişi (Yönerge Bölüm 3 madde 4 ve Bölüm 6) — TEK yer.
-/// Kural: sınav Taslak iken yapılan girişler "değişiklik" sayılmaz. Sınav Tamamlandı olduktan sonra yapılan HER not
+/// Kural: sınav Taslak iken yapılan otomatik girişler (anahtar, eşleştirme, ilk not girişi) "değişiklik" sayılmaz; elle yapılan
+/// değişiklikler (bonus, manuel puan, proje notu, geri alma) Taslak dahil hep sayılır (Görev 33). Sınav Tamamlandı olduktan sonra yapılan HER not
 /// değişikliğinde gerekçe zorunludur (sunucuda kontrol) ve öğrenci × alan başına bir satır yazılır.
 /// </summary>
 public interface IGradeHistoryService
 {
     /// <summary>
     /// İşlemden ÖNCE çağrılır (yetki kontrolünden sonra). Sınav Tamamlandı ise gerekçeyi doğrular ve mevcut notları saklar.
+    /// Görev 33 (Not 28, Yönerge §3): manual = elle yapılan not değişikliği (bonus, manuel puan, proje notu, geri alma)
+    /// → Taslak dahil HER durumda gerekçe zorunlu ve değişiklik not geçmişine yazılır. Otomatik puanlama
+    /// (cevap anahtarı, eşleştirme, ilk not girişi) manual=false ile eski kuralda kalır (sadece Tamamlandı'da).
     /// Dönen Error doluysa işlem yapılmamalıdır.
     /// </summary>
-    Task<GradeChangeScope> BeginAsync(int examId, string? reason);
+    Task<GradeChangeScope> BeginAsync(int examId, string? reason, bool manual = false);
 
     /// <summary>
     /// İşlem kaydedildikten SONRA çağrılır: önce/sonra karşılaştırılır, değişen her öğrenci için satır yazılır
@@ -135,9 +139,10 @@ public class GradeHistoryService(AppDbContext db, IExamService examService, IAud
 
     // ---------- Kayıt ----------
 
-    public async Task<GradeChangeScope> BeginAsync(int examId, string? reason)
+    public async Task<GradeChangeScope> BeginAsync(int examId, string? reason, bool manual = false)
     {
-        var completed = await db.Exams.AsNoTracking().AnyAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
+        var completed = manual
+            || await db.Exams.AsNoTracking().AnyAsync(e => e.Id == examId && e.Status == ExamStatus.Tamamlandi);
         if (!completed)
             return new GradeChangeScope { ExamId = examId, Tracking = false };
         if (ValidateReason(reason) is string error)
@@ -381,11 +386,10 @@ public class GradeHistoryService(AppDbContext db, IExamService examService, IAud
         if (RevertBlockedReason(log, reverted, current) is string blocked)
             return Fail(ExamFileStatus.Invalid, blocked);
 
-        var scope = await BeginAsync(log.ExamId, reason);
+        // Geri alma da elle yapılan değişikliktir: taslakta da gerekçe zorunlu (Görev 33, Not 28)
+        var scope = await BeginAsync(log.ExamId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
-        if (!scope.Tracking)
-            return Fail(ExamFileStatus.Invalid, "Sadece tamamlanmış sınavda geri alma yapılır.");
 
         await ApplyOldValueAsync(log);
 

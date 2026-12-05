@@ -146,26 +146,27 @@ public sealed partial class Gorev31Tests
         }
         await _db.SaveChangesAsync();
         var adjustments = new GradeAdjustmentService(_db, examService, new ClassListReader());
-        Assert.True((await adjustments.AddBonusAsync(exam.Id, 5, null, _bmInstructor.Id, UserRole.OgretimUyesi)).Ok);
+        Assert.True((await adjustments.AddBonusAsync(exam.Id, 5, null, _bmInstructor.Id, UserRole.OgretimUyesi, "Bonus gerekçesi")).Ok);
         Assert.True((await adjustments.SetManualScoreAsync(exam.Id, "233011001", 0, null, _bmInstructor.Id, UserRole.OgretimUyesi, "Kopya")).Ok);
         Assert.True((await keys.ResetAsync(exam.Id, _bmInstructor.Id, UserRole.OgretimUyesi)).Ok);
 
         var logs = await _db.AuditLogs.AsNoTracking().OrderBy(a => a.Id).ToListAsync();
         Assert.Equal(
             [AuditAction.AnswerKeySettingsChanged, AuditAction.AnswerKeySaved, AuditAction.AnswerKeySaved, AuditAction.CancelledQuestionsChanged,
-             AuditAction.BonusChanged, AuditAction.ManualScoreChanged, AuditAction.AnswerKeyReset],
+             // Görev 33 (Not 28): taslakta da elle değişiklik not geçmişine yazılır → her birinin önünde GradeChanged özeti
+             AuditAction.GradeChanged, AuditAction.BonusChanged, AuditAction.GradeChanged, AuditAction.ManualScoreChanged, AuditAction.AnswerKeyReset],
             logs.Select(l => l.Action));
         Assert.All(logs, l => Assert.Equal((AuditTargets.Exam, exam.Id, _bm.Id, _bmInstructor.Id), (l.TargetType!, l.TargetId!.Value, l.DepartmentId!.Value, l.UserId!.Value)));
         Assert.Contains("cevap anahtarı oluşturuldu — Kitapçık A (5 soru; birden fazla doğru şık açık, 1 soruda birden çok doğru)", logs[1].Description);
         Assert.Contains("cevap anahtarı değiştirildi", logs[2].Description);
         Assert.Contains("iptal edilen sorular (herkese tam puan): Kitapçık A: 2.", logs[3].Description);
-        Assert.Contains("bonus +5 puan uygulandı (tüm girenler: 2 öğrenci)", logs[4].Description);
-        Assert.EndsWith("233011001 öğrencisinin puanı elle 0 yapıldı. Gerekçe: Kopya", logs[5].Description);
+        Assert.Contains("bonus +5 puan uygulandı (tüm girenler: 2 öğrenci)", logs[5].Description);
+        Assert.EndsWith("233011001 öğrencisinin puanı elle 0 yapıldı. Gerekçe: Kopya", logs[7].Description);
         // Şifre asla yazılmaz
         Assert.DoesNotContain(logs, l => l.Description.Contains("şifre", StringComparison.OrdinalIgnoreCase) || l.Description.Contains("password", StringComparison.OrdinalIgnoreCase));
 
         // Bölüm başkanı bu kayıtları kendi İşlem Kayıtları'nda görür
-        Assert.Equal(7, (await new AuditService(_db).SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmHead.Id))!.TotalCount);
+        Assert.Equal(9, (await new AuditService(_db).SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmHead.Id))!.TotalCount);
         Assert.Equal("Bonus", AuditLabels.ActionName(AuditAction.BonusChanged));
         Assert.Equal("Tekil not değişikliği", AuditLabels.ActionName(AuditAction.ManualScoreChanged));
     }

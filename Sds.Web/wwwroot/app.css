@@ -375,6 +375,152 @@ h1:focus {
     margin-top: 6px;
 }
 
+
+
+/* ---------- Görev 33 (Not 27): Puan Dağılımı grafiği (ScoreDistributionChart) ----------
+   Sadece tema değişkenleri: 50 altı Error (Reddet), 50 ve üstü Success (Tamamlandı), ortalama Secondary (altın, "Sizin dersiniz"). */
+.sds-dist { width: 100%; }
+
+.sds-dist__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--mud-palette-text-secondary);
+    margin-bottom: 10px;
+}
+
+.sds-dist__tag { display: inline-flex; align-items: center; gap: 5px; color: var(--mud-palette-text-primary); }
+.sds-dist__sep { color: var(--mud-palette-text-disabled); }
+.sds-dist__dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.sds-dist__tag--pass .sds-dist__dot { background: var(--mud-palette-success); }
+.sds-dist__tag--fail .sds-dist__dot { background: var(--mud-palette-error); }
+.sds-dist__dash { width: 14px; height: 0; border-top: 2px dashed var(--mud-palette-secondary); display: inline-block; }
+
+.sds-dist__body { display: flex; width: 100%; }
+
+.sds-dist__yaxis {
+    position: relative;
+    width: 28px;
+    flex: 0 0 28px;
+    font-size: 0.72rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.sds-dist__ytick { position: absolute; right: 6px; transform: translateY(50%); line-height: 1; }
+
+.sds-dist__plot {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    border-left: 1px solid var(--mud-palette-lines-default);
+    border-bottom: 1px solid var(--mud-palette-text-secondary);
+}
+
+.sds-dist__grid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--mud-palette-lines-default);
+    pointer-events: none;
+}
+
+.sds-dist__bars { position: absolute; inset: 0; display: flex; align-items: stretch; }
+
+/* MudTooltip kökü: her aralık eşit genişlikte bir sütun */
+.sds-dist__col { flex: 1 1 0; min-width: 0; height: 100%; display: block !important; }
+.sds-dist__colinner { position: relative; height: 100%; padding: 0 9%; display: flex; align-items: flex-end; }
+
+.sds-dist__bar {
+    width: 100%;
+    border-radius: 6px 6px 0 0;
+    transition: filter 0.15s;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.sds-dist__bar--pass { background: var(--mud-palette-success); }
+.sds-dist__bar--fail { background: var(--mud-palette-error); }
+.sds-dist__col:hover .sds-dist__bar { filter: brightness(0.88); }
+
+.sds-dist__value {
+    position: absolute;
+    left: 0;
+    right: 0;
+    margin-bottom: 2px;
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--mud-palette-text-primary);
+    transform: translateY(-2px);
+}
+
+.sds-dist__mean {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 2px dashed var(--mud-palette-secondary);
+    pointer-events: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.sds-dist__meanlabel {
+    position: absolute;
+    top: 0;
+    left: 6px;
+    white-space: nowrap;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--mud-palette-secondary);
+    color: var(--mud-palette-secondary-text);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.sds-dist__meanlabel--left { left: auto; right: 6px; }
+
+.sds-dist__xaxis {
+    display: flex;
+    margin-left: 28px;
+    margin-top: 4px;
+    font-size: 0.72rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.sds-dist__xaxis span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+/* ---------- Görev 33 (Not 29): Kitapçık Soru Eşleştirme ızgarası (yatay kaydırma yok) ----------
+   En fazla 5 sütun; hücre en az 8,5rem → dar ekranda otomatik 4, 3, 2, 1 sütun. */
+.sds-booklet-grid {
+    --sds-booklet-gap: 8px;
+    display: grid;
+    gap: var(--sds-booklet-gap);
+    grid-template-columns: repeat(auto-fill, minmax(max(8.5rem, calc((100% - 4 * var(--sds-booklet-gap)) / 5)), 1fr));
+}
+
+.sds-booklet-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 6px;
+    background: var(--mud-palette-surface);
+    min-width: 0;
+}
+
+.sds-booklet-cell--empty { border-color: var(--mud-palette-warning); }
+.sds-booklet-cell__label { font-weight: 600; white-space: nowrap; font-size: 0.85rem; }
+.sds-booklet-cell .mud-input-control { margin: 0 !important; min-width: 0; }
+
+.sds-quickfill { display: flex; align-items: center; gap: 6px; }
+.sds-quickfill .mud-input-control { margin: 0 !important; }
+
 /* Yazdırırken menü, butonlar ve öğrenci seçme kutusu gizlenir; sadece rapor basılır */
 @media print {
     .mud-appbar,

@@ -336,14 +336,14 @@ public sealed class OpenEndedExamTests : IDisposable
         var scoring = new ScoringService(_db, _exams);
         var adjustments = new GradeAdjustmentService(_db, _exams, new ClassListReader());
 
-        Assert.True((await adjustments.AddBonusAsync(_examId, 5, null, _ownerId, Role)).Ok);
-        Assert.True((await adjustments.SetManualScoreAsync(_examId, "233011004", 30, "İtiraz", _ownerId, Role)).Ok);
+        Assert.True((await adjustments.AddBonusAsync(_examId, 5, null, _ownerId, Role, "Bonus gerekçesi")).Ok);
+        Assert.True((await adjustments.SetManualScoreAsync(_examId, "233011004", 30, "İtiraz", _ownerId, Role, "İtiraz kabul edildi")).Ok);
         var project = Workbook("proje.xlsx", ws =>
         {
             ws.Cell(1, 1).Value = "OGRENCINO"; ws.Cell(1, 2).Value = "ADSOYAD"; ws.Cell(1, 3).Value = "SINAVNOTU";
             ws.Cell(2, 1).Value = "233011001"; ws.Cell(2, 2).Value = "Öğrenci 1"; ws.Cell(2, 3).Value = 100;
         });
-        Assert.True((await adjustments.ImportProjectScoresAsync(_examId, project, 80, 20, _ownerId, Role)).Ok);
+        Assert.True((await adjustments.ImportProjectScoresAsync(_examId, project, 80, 20, _ownerId, Role, "Proje notları eklendi")).Ok);
 
         var rows = (await scoring.GetScoresAsync(_examId, _ownerId, Role)).Rows.ToDictionary(r => r.StudentNumber);
         Assert.Equal(50, rows["233011001"].RawScore);

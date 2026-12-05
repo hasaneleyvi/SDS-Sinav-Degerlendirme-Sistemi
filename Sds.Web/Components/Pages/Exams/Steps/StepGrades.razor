@@ -68,7 +68,7 @@ else
 
     <MudText Typo="Typo.h6" Class="mb-2">Puan Dağılımı</MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-6">
-        <ScoreDistributionChart Bins="_distribution" />
+        <ScoreDistributionChart Bins="_distribution" Mean="@(_stats.Count > 0 ? _stats.Mean : null)" />
     </MudPaper>
 
     @if (Mixed && _result.MultipleChoiceMaxScore is decimal mcMax)
@@ -313,7 +313,7 @@ else
     // Karma: bölüm puanı; eksik bölüm 0 sayıldı
     private static string PartText(decimal? value) => ExamLabels.Points(value ?? 0);
 
-    /// <summary>Sınav Tamamlandı (Sınavı Düzenle): her not değişikliğinde gerekçe sorulur ve geçmiş ikonları gösterilir.</summary>
+    /// <summary>Sınav Tamamlandı (Sınavı Düzenle). Görev 33: gerekçe ve geçmiş ikonları artık taslakta da var.</summary>
     [Parameter]
     public bool EditMode { get; set; }
 
@@ -364,14 +364,11 @@ else
         var attended = _result.Rows.Where(r => r.Attended).Select(r => r.StudentNumber).ToHashSet();
         _selected.IntersectWith(attended);
 
-        // Not geçmişi sadece tamamlanmış sınavda oluşur
+        // Not geçmişi: Görev 33 (Not 28) sonrası taslakta da elle yapılan değişiklikler kaydedilir
         _history = [];
-        if (EditMode)
-        {
-            var history = await History.GetHistoryAsync(ExamId, null, _userId, _role);
-            if (history.Ok)
-                _history = history.Rows.GroupBy(r => r.StudentNumber).ToDictionary(g => g.Key, g => g.ToList());
-        }
+        var history = await History.GetHistoryAsync(ExamId, null, _userId, _role);
+        if (history.Ok)
+            _history = history.Rows.GroupBy(r => r.StudentNumber).ToDictionary(g => g.Key, g => g.ToList());
     }
 
     private async Task OpenHistoryAsync(ScoreRow row, List<GradeHistoryRow> rows)
@@ -388,13 +385,11 @@ else
     }
 
     /// <summary>
-    /// Tamamlanmış sınavda gerekçe sorar (değişen satırlar eski → yeni). Taslakta sorulmaz: "" döner.
+    /// Gerekçe sorar (değişen satırlar eski → yeni). Görev 33 (Not 28, Yönerge §3): Taslak dahil HER sınavda zorunlu.
     /// Vazgeç → null (işlem yapılmaz).
     /// </summary>
     private async Task<string?> AskReasonAsync(IReadOnlyList<ChangeReasonDialog.Line> lines)
     {
-        if (!EditMode)
-            return string.Empty;
         return await ChangeReasonDialog.AskAsync(DialogService, lines);
     }
 
@@ -420,7 +415,7 @@ else
                 .Select(r => Line(r, "Bonus", ExamLabels.SignedPoints(r.Bonus), "0")).ToList()
             : targetRows.Select(r => Line(r, "Bonus", ExamLabels.SignedPoints(r.Bonus),
                 ExamLabels.SignedPoints(Math.Round(r.Bonus + choice.Amount, 2, MidpointRounding.AwayFromZero)))).ToList();
-        if (EditMode && lines.Count == 0)
+        if (lines.Count == 0)
         {
             Snackbar.Add("Değişiklik yok.", Severity.Info);
             return;
@@ -453,10 +448,8 @@ else
         if (await dialog.Result is not { Canceled: false, Data: ManualScoreDialog.Result choice })
             return;
 
-        var newManual = choice.Reset ? "Yok" : ExamLabels.Points(Math.Round(choice.Score, 2, MidpointRounding.AwayFromZero));
-        var reason = await AskReasonAsync([Line(row, "Manuel puan", row.ManualScore is decimal oldManual ? ExamLabels.Points(oldManual) : "Yok", newManual)]);
-        if (reason is null)
-            return;
+        // Görev 33 (Not 28): gerekçe puan penceresinin içinde zorunlu (ikinci pencere yok)
+        var reason = choice.Reason;
 
         var result = choice.Reset
             ? await Adjustments.ResetManualScoreAsync(ExamId, row.StudentNumber, _userId, _role, reason)
@@ -474,7 +467,7 @@ else
             { d => d.HasProject, _result!.Project is not null },
             { d => d.ExamPercent, _result.Project?.ExamPercent ?? 80 },
             { d => d.ProjectPercent, _result.Project?.ProjectPercent ?? 20 },
-            { d => d.RequireReason, EditMode }
+            { d => d.RequireReason, true }
         };
         var dialog = await DialogService.ShowAsync<ProjectScoresDialog>("Proje Notları Yükle", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });

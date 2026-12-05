@@ -139,17 +139,25 @@ public sealed class GradeChangeLogTests : IDisposable
 
     private static readonly AnswerKeySettings Settings = new(100, 1, true, false);
 
-    // ---------- Taslak: değişiklik sayılmaz ----------
+    // ---------- Taslak: Görev 33 (Not 28, Yönerge §3) — elle değişiklikte de gerekçe zorunlu ----------
 
     [Fact]
-    public async Task Draft_exam_changes_need_no_reason_and_write_no_history()
+    public async Task Draft_exam_manual_change_requires_reason_and_writes_history()
     {
-        var result = await _adjustments.AddBonusAsync(_draftExamId, 5, null, _owner.Id, Instructor);
+        // Gerekçesiz: sunucu reddeder, hiçbir şey değişmez
+        var rejected = await _adjustments.AddBonusAsync(_draftExamId, 5, null, _owner.Id, Instructor);
+        Assert.Equal(ExamFileStatus.Invalid, rejected.Status);
+        Assert.Contains(GradeHistoryService.ReasonRequiredMessage, rejected.Errors);
+        Assert.Equal(70m, (await RowAsync("233011002", _draftExamId)).DisplayScore);
+
+        // Gerekçeyle: uygulanır ve eski/yeni değer, kullanıcı, gerekçe not geçmişine yazılır
+        var result = await _adjustments.AddBonusAsync(_draftExamId, 5, null, _owner.Id, Instructor, Reason);
 
         Assert.True(result.Ok);
         Assert.Equal(75m, (await RowAsync("233011002", _draftExamId)).DisplayScore);
-        Assert.Empty(await _db.GradeChangeLogs.ToListAsync());
-        Assert.False(await _db.AuditLogs.AnyAsync(a => a.Action == AuditAction.GradeChanged));
+        var log = Assert.Single(await _db.GradeChangeLogs.Where(l => l.StudentNumber == "233011002").ToListAsync());
+        Assert.Equal((0m, 5m, Reason, _owner.Id), (log.OldValue!.Value, log.NewValue!.Value, log.Reason, log.UserId));
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == AuditAction.GradeChanged));
     }
 
     // ---------- Tamamlandı: gerekçe zorunlu (sunucu) ----------

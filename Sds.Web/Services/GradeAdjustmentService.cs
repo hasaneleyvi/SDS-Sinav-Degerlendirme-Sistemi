@@ -7,7 +7,8 @@ namespace Sds.Web.Services;
 public class GradeAdjustmentService(AppDbContext db, IExamService examService, IClassListReader reader,
     IGradeHistoryService? history = null, IAuditService? audit = null) : IGradeAdjustmentService
 {
-    // Görev 31 (Not 19): bonus, tekil not değişikliği ve proje Excel'i işlem kaydına yazılır (taslak sınav dahil; gerekçe varsa)
+    // Görev 31 (Not 19): bonus, tekil not değişikliği ve proje Excel'i işlem kaydına yazılır (taslak sınav dahil).
+    // Görev 33 (Not 28): bu servisteki tüm işlemler elle yapılan değişikliktir → Taslak dahil gerekçe zorunlu + not geçmişi.
     private readonly IAuditService _audit = audit ?? new AuditService(db);
 
     // Not geçmişi (testlerde verilmezse aynı veritabanıyla oluşturulur)
@@ -43,7 +44,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
             return Fail(ExamFileStatus.Invalid, "Bonus uygulanacak, sınava giren öğrenci yok.");
 
         // Tamamlanmış sınavda gerekçe zorunlu (sunucu kontrolü); değişiklikten önceki notlar saklanır
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
 
@@ -63,7 +64,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (status != ExamFileStatus.Ok)
             return Fail(status);
 
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
 
@@ -97,7 +98,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (targets.Count == 0)
             return Fail(ExamFileStatus.Invalid, "Sınava girmeyen öğrencinin puanı düzeltilemez.");
 
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
 
@@ -122,7 +123,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (adjustment is null)
             return Done(0);
 
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
 
@@ -174,7 +175,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
             };
 
         // Proje dosyası toplu işlemdir: tek gerekçe, nihai puanı değişen her öğrenci için satır
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return new ProjectImportResult { Status = ExamFileStatus.Invalid, Errors = [scope.Error] };
 
@@ -213,7 +214,7 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         if (status != ExamFileStatus.Ok)
             return Fail(status);
 
-        var scope = await _history.BeginAsync(examId, reason);
+        var scope = await _history.BeginAsync(examId, reason, manual: true);
         if (scope.Error is not null)
             return Fail(ExamFileStatus.Invalid, scope.Error);
 

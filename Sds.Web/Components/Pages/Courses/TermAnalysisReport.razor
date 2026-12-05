@@ -97,7 +97,7 @@ else
         </MudItem>
         <MudItem xs="12" md="7">
             <MudPaper Outlined="true" Class="pa-3">
-                <ScoreDistributionChart Bins="LetterBins" AxisTitle="Harf Notu" Height="260px" />
+                <ScoreDistributionChart Bins="LetterBins" AxisTitle="Harf Notu" Height="260px" IsPassing="LetterPassing" PassLabel="Geçen" />
             </MudPaper>
         </MudItem>
     </MudGrid>
@@ -297,6 +297,8 @@ else
             : [new("Derslerim", "/derslerim")];
 
     private IReadOnlyList<ScoreBin> LetterBins => _report!.Letters.Select(l => new ScoreBin(l.Letter, l.Count)).ToList();
+    // Görev 33 (Not 27): harf sütunu rengi geçme kuralıyla (FF kırmızı, diğerleri yeşil; Dönem Değerlendirme ile aynı)
+    private static bool LetterPassing(ScoreBin bin) => GradeRules.IsPassing(bin.Label);
 
     private IEnumerable<(string Label, string Value)> SummaryCards
     {

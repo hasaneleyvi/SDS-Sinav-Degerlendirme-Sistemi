@@ -1,10 +1,70 @@
-@* Puan dağılımı grafiği (Not Düzenleme adımı ve analiz raporu aynı bileşeni kullanır).
-   Aralıklar StatisticsService.CalculateDistribution'dan gelir; burada hesap yok.
-   "Puan Aralığı" başlığı X ekseninin altında ayrı metin olarak gösterilir. *@
+@* Puan dağılımı grafiği (Not Düzenleme adımı, analiz raporu ve Dönem Analiz Raporu harf dağılımı aynı bileşeni kullanır).
+   Aralıklar StatisticsService.CalculateDistribution'dan gelir; burada hesap yok (sadece yükseklik / yüzde / geçen-kalan toplamı).
+   Görev 33 (Not 27): MudChart yerine sade HTML + CSS (yeni kütüphane yok) — kartın tüm genişliği, geniş ve üstü yuvarlak sütunlar,
+   SİSTEM tema renkleri (50 altı Error, 50 ve üstü Success, ortalama çizgisi Secondary/altın), üstte "Geçen · Kalan · Ortalama"
+   etiketleri ve fareyle "20-29: 6 öğrenci (%40)" ipucu. Değerler (aralık sayıları) önceki grafikle aynı. *@
 
-<MudChart ChartType="ChartType.Bar" ChartSeries="_series" ChartLabels="_labels"
-          ChartOptions="_options" Height="@Height" />
-<MudText Typo="Typo.caption" Align="Align.Center" Class="d-block mud-text-secondary">@AxisTitle</MudText>
+<div class="sds-dist">
+    @* Üst etiketler: değerler aralık sayılarından hesaplanır; geçme eşiği StatisticsService.PassingScore (rapordaki "Başarı Oranı (≥ 50)") *@
+    <div class="sds-dist__summary">
+        <span class="sds-dist__tag sds-dist__tag--pass"><span class="sds-dist__dot"></span>@PassLabel: @PassCount</span>
+        <span class="sds-dist__sep">·</span>
+        <span class="sds-dist__tag sds-dist__tag--fail"><span class="sds-dist__dot"></span>Kalan: @FailCount</span>
+        @if (Mean is decimal summaryMean)
+        {
+            <span class="sds-dist__sep">·</span>
+            <span class="sds-dist__tag sds-dist__tag--mean"><span class="sds-dist__dash"></span>Ortalama @ExamLabels.Points(summaryMean)</span>
+        }
+    </div>
+
+    <div class="sds-dist__body" style="height: @Height;">
+        @* Y ekseni (öğrenci sayısı) *@
+        <div class="sds-dist__yaxis" aria-hidden="true">
+            @foreach (var tick in _ticks)
+            {
+                <span class="sds-dist__ytick" style="bottom: @Pct(tick, _top);">@tick</span>
+            }
+        </div>
+        <div class="sds-dist__plot" role="img" aria-label="@AriaLabel">
+            @foreach (var tick in _ticks)
+            {
+                <div class="sds-dist__grid" style="bottom: @Pct(tick, _top);"></div>
+            }
+            <div class="sds-dist__bars">
+                @foreach (var bin in Bins)
+                {
+                    <MudTooltip Text="@TooltipText(bin)" Placement="Placement.Top" Arrow="true" RootClass="sds-dist__col">
+                        <div class="sds-dist__colinner">
+                            @if (bin.Count > 0)
+                            {
+                                <span class="sds-dist__value" style="bottom: @Pct(bin.Count, _top);">@bin.Count</span>
+                            }
+                            <div class="sds-dist__bar @(Passing(bin) ? "sds-dist__bar--pass" : "sds-dist__bar--fail")"
+                                 style="height: @Pct(bin.Count, _top);"></div>
+                        </div>
+                    </MudTooltip>
+                }
+            </div>
+            @* Ortalama: kesikli dikey çizgi (aralıklar 0–100'ü eşit böler → konum = ortalama / 100) *@
+            @if (Mean is decimal mean)
+            {
+                var left = Math.Clamp(mean, 0, 100);
+                <div class="sds-dist__mean" style="left: @Pct(left, 100);">
+                    <span class="sds-dist__meanlabel @(left > 70 ? "sds-dist__meanlabel--left" : null)">Ortalama @ExamLabels.Points(mean)</span>
+                </div>
+            }
+        </div>
+    </div>
+
+    @* X ekseni etiketleri *@
+    <div class="sds-dist__xaxis" aria-hidden="true">
+        @foreach (var bin in Bins)
+        {
+            <span>@bin.Label</span>
+        }
+    </div>
+    <MudText Typo="Typo.caption" Align="Align.Center" Class="d-block mud-text-secondary mt-1">@AxisTitle · Y: Öğrenci Sayısı</MudText>
+</div>
 
 @code {
     [Parameter, EditorRequired]
@@ -17,22 +77,56 @@
     [Parameter]
     public string Height { get; set; } = "300px";
 
-    private string[] _labels = [];
-    private List<ChartSeries<double>> _series = [];
+    /// <summary>Sınıf ortalaması (ekrandaki "Ortalama" ile aynı değer). Null → çizgi ve etiket yok (harf dağılımı).</summary>
+    [Parameter]
+    public decimal? Mean { get; set; }
 
-    // Tek seri olduğu için lejant gizli; Y ekseni başlığı yeterli
-    private readonly BarChartOptions _options = new()
-    {
-        YAxisTitle = "Öğrenci Sayısı",
-        YAxisTicks = 1,
-        YAxisFormat = "0",
-        ShowValues = true,
-        ShowLegend = false
-    };
+    /// <summary>
+    /// Sütun "geçen" mi? Varsayılan: puan aralığının alt sınırı ≥ StatisticsService.PassingScore (50).
+    /// Harf dağılımında GradeRules.IsPassing verilir.
+    /// </summary>
+    [Parameter]
+    public Func<ScoreBin, bool>? IsPassing { get; set; }
+
+    /// <summary>Üst etiketteki "geçen" metni.</summary>
+    [Parameter]
+    public string PassLabel { get; set; } = $"Geçen (≥{ExamLabels.Points(StatisticsService.PassingScore)})";
+
+    private int _top = 1;
+    private List<int> _ticks = [];
+    private int _total;
+
+    private int PassCount => Bins.Where(Passing).Sum(b => b.Count);
+    private int FailCount => _total - PassCount;
+
+    private string AriaLabel =>
+        $"{AxisTitle} dağılımı: " + string.Join(", ", Bins.Select(b => $"{b.Label} {b.Count}"));
 
     protected override void OnParametersSet()
     {
-        _labels = Bins.Select(b => b.Label).ToArray();
-        _series = [new ChartSeries<double> { Name = "Öğrenci Sayısı", Data = Bins.Select(b => (double)b.Count).ToArray() }];
+        _total = Bins.Sum(b => b.Count);
+        // Y ekseni: en fazla ~5 tam sayı çizgisi
+        var max = Math.Max(1, Bins.Count == 0 ? 1 : Bins.Max(b => b.Count));
+        var step = (int)Math.Ceiling(max / 5.0);
+        _top = step * (int)Math.Ceiling(max / (double)step);
+        _ticks = Enumerable.Range(0, _top / step + 1).Select(i => i * step).ToList();
     }
+
+    private bool Passing(ScoreBin bin) => IsPassing?.Invoke(bin) ?? LowerBound(bin) >= StatisticsService.PassingScore;
+
+    // "50-59" → 50; "90-100" → 90 (CalculateDistribution etiketleri)
+    private static decimal LowerBound(ScoreBin bin)
+    {
+        var head = bin.Label.Split('-')[0];
+        return int.TryParse(head, out var value) ? value : 0;
+    }
+
+    private string TooltipText(ScoreBin bin)
+    {
+        var percent = _total == 0 ? 0 : Math.Round(bin.Count * 100m / _total, 1, MidpointRounding.AwayFromZero);
+        return $"{bin.Label}: {bin.Count} öğrenci (%{ExamLabels.Points(percent)})";
+    }
+
+    private static string Pct(decimal value, decimal top) =>
+        (top == 0 ? 0 : value * 100 / top).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
 }

@@ -38,12 +38,17 @@
             }
         }
 
-        @* Tamamlanmış sınav: proje dosyası toplu değişikliktir, tek gerekçe sorulur (yükleme ve kaldırma için) *@
+        @* Proje dosyası toplu değişikliktir, tek gerekçe sorulur (yükleme ve kaldırma için).
+           Görev 33 (Not 28): Taslak dahil her sınavda zorunlu (StepGrades RequireReason=true verir). *@
         @if (RequireReason && _result is not { Ok: true })
         {
             <MudTextField T="string" @bind-Value="_reason" Label="Değişiklik gerekçesi (zorunlu)" Variant="Variant.Outlined"
                           Lines="2" Immediate="true" Class="mt-3" MaxLength="GradeHistoryService.MaxReasonLength"
                           HelperText="En az 5 karakter. Nihai puanı değişen her öğrenci için not geçmişine yazılır." />
+            @if (ReasonMissing)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">Gerekçe yazmadan kaydedilemez.</MudAlert>
+            }
         }
 
         @if (_errors.Count > 0)

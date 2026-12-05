@@ -11,6 +11,8 @@ namespace Sds.Tests;
 public sealed class GradeAdjustmentTests : IDisposable
 {
     private const UserRole Role = UserRole.OgretimUyesi;
+    // Görev 33 (Not 28): elle yapılan not değişikliğinde taslakta da gerekçe zorunlu
+    private const string R = "Test gerekçesi";
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly AppDbContext _db;
@@ -112,7 +114,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Bonus_for_all_applies_to_attended_only()
     {
-        var result = await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role);
+        var result = await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role, R);
 
         Assert.True(result.Ok);
         Assert.Equal(38, result.AffectedCount);
@@ -128,7 +130,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Bonus_for_selected_students_only()
     {
-        var result = await _service.AddBonusAsync(_examId, 10, ["233011001", "233011002"], _ownerId, Role);
+        var result = await _service.AddBonusAsync(_examId, 10, ["233011001", "233011002"], _ownerId, Role, R);
 
         Assert.Equal(2, result.AffectedCount);
         var rows = await RowsAsync();
@@ -140,7 +142,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Bonus_for_selected_absent_student_is_not_applied()
     {
-        var result = await _service.AddBonusAsync(_examId, 10, ["233011008"], _ownerId, Role);
+        var result = await _service.AddBonusAsync(_examId, 10, ["233011008"], _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
         Assert.Empty(await _db.ScoreAdjustments.ToListAsync());
@@ -149,8 +151,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Bonuses_accumulate_and_negative_bonus_is_allowed()
     {
-        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role);
-        await _service.AddBonusAsync(_examId, -2, ["233011001"], _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role, R);
+        await _service.AddBonusAsync(_examId, -2, ["233011001"], _ownerId, Role, R);
 
         var row = (await RowsAsync())["233011001"];
         Assert.Equal(3m, row.Bonus);
@@ -160,7 +162,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Zero_bonus_is_rejected()
     {
-        var result = await _service.AddBonusAsync(_examId, 0, null, _ownerId, Role);
+        var result = await _service.AddBonusAsync(_examId, 0, null, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
     }
@@ -168,9 +170,9 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Remove_bonus_then_add_again_starts_from_zero()
     {
-        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role);
-        var removed = await _service.RemoveBonusAsync(_examId, null, _ownerId, Role);
-        await _service.AddBonusAsync(_examId, 3, ["233011001"], _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role, R);
+        var removed = await _service.RemoveBonusAsync(_examId, null, _ownerId, Role, R);
+        await _service.AddBonusAsync(_examId, 3, ["233011001"], _ownerId, Role, R);
 
         Assert.Equal(38, removed.AffectedCount);
         var rows = await RowsAsync();
@@ -181,8 +183,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Remove_bonus_for_selected_keeps_others()
     {
-        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role);
-        await _service.RemoveBonusAsync(_examId, ["233011001"], _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role, R);
+        await _service.RemoveBonusAsync(_examId, ["233011001"], _ownerId, Role, R);
 
         var rows = await RowsAsync();
         Assert.Equal(50m, rows["233011001"].DisplayScore);
@@ -194,8 +196,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Manual_score_overrides_bonus_and_reset_restores_it()
     {
-        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role);
-        var set = await _service.SetManualScoreAsync(_examId, "233011001", 80, "  İtiraz: 12. soru  ", _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, null, _ownerId, Role, R);
+        var set = await _service.SetManualScoreAsync(_examId, "233011001", 80, "  İtiraz: 12. soru  ", _ownerId, Role, R);
 
         Assert.True(set.Ok);
         var row = (await RowsAsync())["233011001"];
@@ -203,7 +205,7 @@ public sealed class GradeAdjustmentTests : IDisposable
         Assert.Equal(80m, row.ManualScore);
         Assert.Equal("İtiraz: 12. soru", row.ManualNote);
 
-        await _service.ResetManualScoreAsync(_examId, "233011001", _ownerId, Role);
+        await _service.ResetManualScoreAsync(_examId, "233011001", _ownerId, Role, R);
         row = (await RowsAsync())["233011001"];
         Assert.Null(row.ManualScore);
         Assert.Null(row.ManualNote);
@@ -215,7 +217,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [InlineData(100.5)]
     public async Task Manual_score_out_of_range_is_rejected(decimal score)
     {
-        var result = await _service.SetManualScoreAsync(_examId, "233011001", score, null, _ownerId, Role);
+        var result = await _service.SetManualScoreAsync(_examId, "233011001", score, null, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
     }
@@ -223,7 +225,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Manual_score_for_absent_student_is_rejected()
     {
-        var result = await _service.SetManualScoreAsync(_examId, "233011008", 50, null, _ownerId, Role);
+        var result = await _service.SetManualScoreAsync(_examId, "233011008", 50, null, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
         Assert.Null((await RowsAsync())["233011008"].DisplayScore);
@@ -234,7 +236,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Sample_project_file_reports_unmatched_and_missing_students()
     {
-        var result = await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), 80, 20, _ownerId, Role);
+        var result = await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), 80, 20, _ownerId, Role, R);
 
         Assert.True(result.Ok, string.Join("; ", result.Errors));
         Assert.Equal(39, result.ImportedCount);
@@ -253,8 +255,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Project_score_is_weighted_with_bonus_and_exam_ratio()
     {
-        await _service.AddBonusAsync(_examId, 10, ["233011001"], _ownerId, Role);
-        var result = await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 90), ("233011002", "85,5")), 70, 30, _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 10, ["233011001"], _ownerId, Role, R);
+        var result = await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 90), ("233011002", "85,5")), 70, 30, _ownerId, Role, R);
 
         Assert.True(result.Ok);
         var page = await _scoring.GetScoresAsync(_examId, _ownerId, Role);
@@ -270,7 +272,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [InlineData(90, 20)]
     public async Task Weights_not_summing_to_100_are_rejected(int examPercent, int projectPercent)
     {
-        var result = await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), examPercent, projectPercent, _ownerId, Role);
+        var result = await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), examPercent, projectPercent, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
         Assert.Contains("100", Assert.Single(result.Errors));
@@ -281,7 +283,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     public async Task Invalid_and_out_of_range_project_scores_are_skipped_with_warning()
     {
         var result = await _service.ImportProjectScoresAsync(_examId,
-            ProjectFile(("233011001", 90), ("233011002", "abc"), ("233011003", 120)), 80, 20, _ownerId, Role);
+            ProjectFile(("233011001", 90), ("233011002", "abc"), ("233011003", 120)), 80, 20, _ownerId, Role, R);
 
         Assert.True(result.Ok);
         Assert.Equal(1, result.ImportedCount);
@@ -291,7 +293,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task File_without_any_matching_student_is_rejected()
     {
-        var result = await _service.ImportProjectScoresAsync(_examId, ProjectFile(("999999999", 90)), 80, 20, _ownerId, Role);
+        var result = await _service.ImportProjectScoresAsync(_examId, ProjectFile(("999999999", 90)), 80, 20, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.Invalid, result.Status);
         Assert.Single(result.Unmatched);
@@ -300,8 +302,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task New_project_file_replaces_previous_scores()
     {
-        await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 90), ("233011002", 80)), 80, 20, _ownerId, Role);
-        await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 40)), 80, 20, _ownerId, Role);
+        await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 90), ("233011002", 80)), 80, 20, _ownerId, Role, R);
+        await _service.ImportProjectScoresAsync(_examId, ProjectFile(("233011001", 40)), 80, 20, _ownerId, Role, R);
 
         var rows = await RowsAsync();
         Assert.Equal(40m, rows["233011001"].ProjectScore);
@@ -312,8 +314,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Remove_project_restores_exam_score()
     {
-        await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), 80, 20, _ownerId, Role);
-        var removed = await _service.RemoveProjectScoresAsync(_examId, _ownerId, Role);
+        await _service.ImportProjectScoresAsync(_examId, SampleProjectFile(), 80, 20, _ownerId, Role, R);
+        var removed = await _service.RemoveProjectScoresAsync(_examId, _ownerId, Role, R);
 
         Assert.True(removed.Ok);
         var page = await _scoring.GetScoresAsync(_examId, _ownerId, Role);
@@ -328,8 +330,8 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Adjustments_survive_new_context_and_rescoring()
     {
-        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role);
-        await _service.SetManualScoreAsync(_examId, "233011002", 90, null, _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role, R);
+        await _service.SetManualScoreAsync(_examId, "233011002", 90, null, _ownerId, Role, R);
 
         // Yeni DbContext = sayfa yenilendi / uygulama yeniden başladı
         using var db = NewContext();
@@ -342,7 +344,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Obis_export_uses_adjusted_score()
     {
-        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role);
+        await _service.AddBonusAsync(_examId, 5, ["233011001"], _ownerId, Role, R);
         var file = await new ExcelExportService(_scoring).ExportObisAsync(_examId, _ownerId, Role);
 
         var sheet = new XLWorkbook(new MemoryStream(file.Content)).Worksheet(1);
@@ -367,7 +369,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     [Fact]
     public async Task Missing_exam_returns_not_found()
     {
-        var result = await _service.AddBonusAsync(9999, 5, null, _ownerId, Role);
+        var result = await _service.AddBonusAsync(9999, 5, null, _ownerId, Role, R);
 
         Assert.Equal(ExamFileStatus.NotFound, result.Status);
     }

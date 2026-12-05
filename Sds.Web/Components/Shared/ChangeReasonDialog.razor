@@ -1,4 +1,4 @@
-@* Tamamlanmış sınavda not değişikliği / geri alma öncesi gerekçe penceresi.
+@* Not değişikliği / geri alma öncesi gerekçe penceresi (Görev 33: Taslak dahil her sınavda).
    Tekil değişiklikte değişen satırlar eski → yeni listelenir; toplu yeniden puanlamada sadece açıklama gösterilir.
    Gerekçe kuralı sunucuyla aynı: GradeHistoryService.ValidateReason (en az 5 karakter). *@
 
@@ -39,6 +39,11 @@
                       Counter="GradeHistoryService.MaxReasonLength"
                       Placeholder="Örn. 12. sorunun cevap anahtarı hatalıydı; itiraz kabul edildi"
                       HelperText="En az 5 karakter. Gerekçe, kullanıcı adınız ve tarihle birlikte not geçmişine kaydedilir." />
+        @if (GradeHistoryService.ValidateReason(_reason) is not null)
+        {
+            @* Görev 33 (Not 28): boş gerekçede Kaydet pasif + uyarı *@
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">Gerekçe yazmadan kaydedilemez.</MudAlert>
+        }
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Vazgeç</MudButton>

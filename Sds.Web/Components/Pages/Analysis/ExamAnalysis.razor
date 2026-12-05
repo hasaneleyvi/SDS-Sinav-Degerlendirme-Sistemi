@@ -194,7 +194,7 @@ else
     @* 3. Puan dağılımı *@
     <MudText Typo="Typo.h6" Class="mb-2">Puan Dağılımı</MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-6 report-block">
-        <ScoreDistributionChart Bins="r.Distribution" />
+        <ScoreDistributionChart Bins="r.Distribution" Mean="@(r.Statistics.Count > 0 ? r.Statistics.Mean : null)" />
     </MudPaper>
 
     @* 4. Soru bazlı başarı *@

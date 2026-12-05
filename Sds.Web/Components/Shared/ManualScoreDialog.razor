@@ -1,4 +1,6 @@
-@* Manuel puan düzeltme (itiraz). Sadece seçimi döner; kaydetmeyi sayfa servis üzerinden yapar. *@
+@* Manuel puan düzeltme (itiraz). Sadece seçimi döner; kaydetmeyi sayfa servis üzerinden yapar.
+   Görev 33 (Not 28, Yönerge §3): gerekçe Taslak dahil HER sınavda zorunlu; boşsa Kaydet / Sıfırla pasif.
+   Kural sunucuyla aynı: GradeHistoryService.ValidateReason (en az 5 karakter); sunucu da ayrıca reddeder. *@
 <MudDialog>
     <TitleContent>
         <MudText Typo="Typo.h6">Puan Düzelt · @StudentNumber</MudText>
@@ -10,24 +12,35 @@
                          HelperText="@($"0 ile {ExamLabels.Points(MaxScore)} arası. Bonus yerine bu puan kullanılır.")" />
         <MudTextField T="string" @bind-Value="_note" Label="Açıklama (isteğe bağlı)" Variant="Variant.Outlined"
                       MaxLength="GradeAdjustmentService.ManualNoteMaxLength" Counter="GradeAdjustmentService.ManualNoteMaxLength"
-                      Placeholder="Örn. itiraz sonrası 12. soru düzeltildi" />
+                      Placeholder="Örn. itiraz sonrası 12. soru düzeltildi" Class="mb-3" />
+        <MudTextField T="string" @bind-Value="_reason" Label="Değişiklik gerekçesi (zorunlu)" Variant="Variant.Outlined"
+                      Lines="2" Immediate="true" MaxLength="GradeHistoryService.MaxReasonLength"
+                      Counter="GradeHistoryService.MaxReasonLength" Error="@(_touched && ReasonError is not null)"
+                      Placeholder="Örn. itiraz kabul edildi; 12. soru yeniden okundu"
+                      HelperText="En az 5 karakter. Eski/yeni değer, kullanıcı adınız ve tarihle birlikte not geçmişine kaydedilir."
+                      TextChanged="@(_ => _touched = true)" />
+        @if (ReasonError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">Gerekçe yazmadan kaydedilemez.</MudAlert>
+        }
     </DialogContent>
     <DialogActions>
         @if (CurrentManualScore.HasValue)
         {
             <MudButton Color="Color.Error" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Restore"
-                       OnClick="Reset">Sıfırla</MudButton>
+                       Disabled="@(ReasonError is not null)" OnClick="Reset">Sıfırla</MudButton>
         }
         <MudSpacer />
         <MudButton OnClick="Cancel">Vazgeç</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_score < 0 || _score > MaxScore)"
+        <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                   Disabled="@(_score < 0 || _score > MaxScore || ReasonError is not null)"
                    OnClick="Save">Kaydet</MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
-    /// <summary>Dialog sonucu: Reset true ise manuel puan kaldırılır.</summary>
-    public record Result(bool Reset, decimal Score, string? Note);
+    /// <summary>Dialog sonucu: Reset true ise manuel puan kaldırılır. Reason her zaman dolu (Görev 33).</summary>
+    public record Result(bool Reset, decimal Score, string? Note, string Reason);
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -41,6 +54,10 @@
 
     private decimal _score;
     private string? _note;
+    private string? _reason;
+    private bool _touched;
+
+    private string? ReasonError => GradeHistoryService.ValidateReason(_reason);
 
     protected override void OnInitialized()
     {
@@ -48,9 +65,9 @@
         _note = CurrentNote;
     }
 
-    private void Save() => MudDialog.Close(DialogResult.Ok(new Result(false, _score, _note)));
+    private void Save() => MudDialog.Close(DialogResult.Ok(new Result(false, _score, _note, _reason!.Trim())));
 
-    private void Reset() => MudDialog.Close(DialogResult.Ok(new Result(true, 0, null)));
+    private void Reset() => MudDialog.Close(DialogResult.Ok(new Result(true, 0, null, _reason!.Trim())));
 
     private void Cancel() => MudDialog.Cancel();
 }
