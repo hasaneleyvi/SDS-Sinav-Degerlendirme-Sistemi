@@ -160,6 +160,47 @@ public sealed class GradeChangeLogTests : IDisposable
         Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == AuditAction.GradeChanged));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abcd")]
+    public async Task Draft_exam_manual_score_and_bonus_removal_without_reason_are_rejected(string? reason)
+    {
+        var manual = await _adjustments.SetManualScoreAsync(_draftExamId, "233011002", 90, null, _owner.Id, Instructor, reason);
+        var remove = await _adjustments.RemoveBonusAsync(_draftExamId, null, _owner.Id, Instructor, reason);
+
+        Assert.All([manual, remove], r => Assert.Equal(ExamFileStatus.Invalid, r.Status));
+        Assert.Equal(70m, (await RowAsync("233011002", _draftExamId)).DisplayScore);
+        Assert.Empty(await LogsAsync(_draftExamId));
+    }
+
+    [Fact]
+    public async Task Automatic_scoring_in_draft_needs_no_reason_but_manual_change_does()
+    {
+        // İlk otomatik hesaplama (anahtar, eşleştirme, ilk not girişi): taslakta gerekçe istenmez
+        var automatic = await _history.BeginAsync(_draftExamId, null);
+        Assert.Null(automatic.Error);
+        Assert.False(automatic.Tracking);
+
+        // Elle değişiklik: taslakta da gerekçe zorunlu ve izlenir
+        var manual = await _history.BeginAsync(_draftExamId, null, manual: true);
+        Assert.Equal(GradeHistoryService.ReasonRequiredMessage, manual.Error);
+        var withReason = await _history.BeginAsync(_draftExamId, Reason, manual: true);
+        Assert.Null(withReason.Error);
+        Assert.True(withReason.Tracking);
+    }
+
+    [Fact]
+    public async Task Draft_exam_manual_change_can_be_reverted_with_reason()
+    {
+        Assert.True((await _adjustments.SetManualScoreAsync(_draftExamId, "233011002", 90, null, _owner.Id, Instructor, Reason)).Ok);
+        var log = Assert.Single(await LogsAsync(_draftExamId));
+
+        Assert.Equal(ExamFileStatus.Invalid, (await _history.RevertAsync(log.Id, null, _owner.Id, Instructor)).Status);
+        Assert.True((await _history.RevertAsync(log.Id, "Yanlış öğrenciye girildi", _owner.Id, Instructor)).Ok);
+        Assert.Equal(70m, (await RowAsync("233011002", _draftExamId)).DisplayScore);
+    }
+
     // ---------- Tamamlandı: gerekçe zorunlu (sunucu) ----------
 
     [Theory]

@@ -398,7 +398,7 @@ h1:focus {
 .sds-dist__tag--fail .sds-dist__dot { background: var(--mud-palette-error); }
 .sds-dist__dash { width: 14px; height: 0; border-top: 2px dashed var(--mud-palette-secondary); display: inline-block; }
 
-.sds-dist__body { display: flex; width: 100%; }
+.sds-dist__body { display: flex; width: 100%; padding-top: 18px; box-sizing: border-box; }
 
 .sds-dist__yaxis {
     position: relative;
@@ -520,6 +520,57 @@ h1:focus {
 
 .sds-quickfill { display: flex; align-items: center; gap: 6px; }
 .sds-quickfill .mud-input-control { margin: 0 !important; }
+
+/* ---------- Görev 33: Hızlı Tur (QuickTour) ----------
+   Sadece tema değişkenleri. Tur açıkken arka plan karartılır ve tıklamalar engellenir; vurgu çerçevesi altın (Secondary). */
+.sds-tour-blocker { position: fixed; inset: 0; z-index: 2000; background: transparent; }
+.sds-tour-dim { position: fixed; inset: 0; z-index: 2001; background: rgba(15, 23, 42, 0.55); pointer-events: none; }
+
+.sds-tour-spot {
+    position: fixed;
+    z-index: 2001;
+    border-radius: 8px;
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55);
+    outline: 3px solid var(--mud-palette-secondary);
+    pointer-events: none;
+    transition: all 0.2s ease;
+}
+
+.sds-tour-card {
+    position: fixed;
+    z-index: 2002;
+    max-width: calc(100vw - 32px);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    border-radius: 10px;
+    border-top: 4px solid var(--mud-palette-secondary);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    padding: 14px 16px 12px;
+}
+
+.sds-tour-head { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; margin-bottom: 6px; }
+
+.sds-tour-count {
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+}
+
+.sds-tour-title { font-size: 1.05rem; font-weight: 600; margin-bottom: 4px; }
+.sds-tour-text { font-size: 0.9rem; line-height: 1.45; }
+
+.sds-tour-where {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.sds-tour-actions { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 
 /* Yazdırırken menü, butonlar ve öğrenci seçme kutusu gizlenir; sadece rapor basılır */
 @media print {

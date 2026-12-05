@@ -112,14 +112,8 @@
         _ticks = Enumerable.Range(0, _top / step + 1).Select(i => i * step).ToList();
     }
 
-    private bool Passing(ScoreBin bin) => IsPassing?.Invoke(bin) ?? LowerBound(bin) >= StatisticsService.PassingScore;
-
-    // "50-59" → 50; "90-100" → 90 (CalculateDistribution etiketleri)
-    private static decimal LowerBound(ScoreBin bin)
-    {
-        var head = bin.Label.Split('-')[0];
-        return int.TryParse(head, out var value) ? value : 0;
-    }
+    // Sınıflandırma tek yerde (StatisticsService.IsPassingBin); harf dağılımında sayfa kendi kuralını verir
+    private bool Passing(ScoreBin bin) => IsPassing?.Invoke(bin) ?? StatisticsService.IsPassingBin(bin);
 
     private string TooltipText(ScoreBin bin)
     {

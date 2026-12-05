@@ -80,7 +80,8 @@ else
 
     @* Çoktan seçmeli ve açık uçlu aynı sihirbazı kullanır; Adım 1-3 biçime göre farklı, Adım 4-5 ortak bileşen *@
     @* NonLinear: ulaşılmış adımların başlığına tıklanarak geri dönülebilir; ulaşılmamış adımlar Disabled *@
-    <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" NonLinear="true" Class="mb-4">
+    @* Görev 33: Hızlı Tur hedefi (sihirbaz adımları) *@
+    <MudStepper ActiveIndex="_activeIndex" ActiveIndexChanged="OnStepChanged" NonLinear="true" Class="mb-4" data-tour="wizard">
         <ChildContent>
             <MudStep Title="@steps[0]" Completed="_filesReady">
                 @if (_openEnded)

@@ -50,6 +50,16 @@ public class StatisticsService : IStatisticsService
             .ToList();
     }
 
+    /// <summary>
+    /// Görev 33 (Not 27): puan aralığı "geçen" mi? Aralığın alt sınırı ≥ <see cref="PassingScore"/> (CalculateDistribution
+    /// aralıkları 10'ar puan ve 50'den bölündüğü için "Geçen" sayısı CalculatePassRate'teki ≥ 50 sayısıyla aynıdır).
+    /// </summary>
+    public static bool IsPassingBin(ScoreBin bin, decimal passingScore = PassingScore)
+    {
+        var head = bin.Label.Split('-')[0];
+        return int.TryParse(head, out var lower) && lower >= passingScore;
+    }
+
     /// <summary>Analiz raporundaki başarı eşiği (puan ≥ 50).</summary>
     public const decimal PassingScore = 50;
 
