@@ -47,54 +47,58 @@ else
                 <div>@string.Join(" · ", _map.KeyConflicts.Take(8))@(_map.KeyConflicts.Count > 8 ? " …" : "")</div>
             </MudAlert>
         }
-        <MudPaper Outlined="true" Class="pa-2 mb-2" Style="overflow-x: auto;">
-            <MudSimpleTable Dense="true" Bordered="true" Elevation="0">
-                <thead>
-                    <tr>
-                        <th style="min-width: 7rem;">Kitapçık</th>
-                        @for (var q = 1; q <= _map.QuestionCount; q++)
-                        {
-                            <th style="text-align: center;">@q</th>
-                        }
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td><b>A</b> (sabit)</td>
-                        @for (var q = 1; q <= _map.QuestionCount; q++)
-                        {
-                            <td style="text-align: center;">@q</td>
-                        }
-                    </tr>
-                    @foreach (var (booklet, row) in _mapRows)
+        @* Görev 33 (Not 29): her kitapçık için ızgara, yatay kaydırma yok (geniş ekranda 5 sütun, daralınca daha az).
+           Her hücre: "A1 →" + seçim kutusu. Kayıt / doğrulama aynı (SaveBookletMapAsync); sadece görünüm değişti. *@
+        @foreach (var (booklet, row) in _mapRows)
+        {
+            var filled = BookletMapQuickFill.FilledCount(row);
+            <MudPaper Outlined="true" Class="pa-3 mb-2">
+                <div class="d-flex align-center flex-wrap gap-2 mb-2">
+                    <MudText Typo="Typo.subtitle1"><b>Kitapçık @booklet</b> <span class="mud-text-secondary">(A sorusu → @booklet soru no)</span></MudText>
+                    @if (!MapLocked)
                     {
-                        <tr>
-                            <td><b>@booklet</b></td>
-                            @for (var i = 0; i < row.Length; i++)
-                            {
-                                var index = i;
-                                <td style="text-align: center; min-width: 4.5rem;">
-                                    @if (MapLocked)
-                                    {
-                                        @row[index]
-                                    }
-                                    else
-                                    {
-                                        <MudSelect T="int?" Value="row[index]" ValueChanged="@(v => SetCell(booklet, index, v))"
-                                                   Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true">
-                                            @foreach (var option in AvailableOptions(row, index))
-                                            {
-                                                <MudSelectItem T="int?" Value="@option">@option</MudSelectItem>
-                                            }
-                                        </MudSelect>
-                                    }
-                                </td>
-                            }
-                        </tr>
+                        <MudSpacer />
+                        @* İsteğe bağlı hızlı doldurma: alan varsayılan BOŞ; "Uygula"ya basılmadıkça hiçbir hücre değişmez *@
+                        <div class="sds-quickfill">
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">Hızlı doldur: @booklet = A +</MudText>
+                            <MudNumericField T="int?" Value="ShiftOf(booklet)" ValueChanged="@(v => _shift[booklet] = v)"
+                                             Min="0" Max="@(_map.QuestionCount - 1)" Immediate="true" HideSpinButtons="true"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="k"
+                                             aria-label="@($"Kitapçık {booklet} kaydırma miktarı")" Style="width: 4.5rem;" />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                                       Disabled="@(ShiftOf(booklet) is null || _busy)" OnClick="@(() => ApplyShift(booklet))">Uygula</MudButton>
+                        </div>
                     }
-                </tbody>
-            </MudSimpleTable>
-        </MudPaper>
+                </div>
+                <div class="sds-booklet-grid">
+                    @for (var i = 0; i < row.Length; i++)
+                    {
+                        var index = i;
+                        <div class="sds-booklet-cell @(row[index] is null ? "sds-booklet-cell--empty" : null)">
+                            <span class="sds-booklet-cell__label">A@(index + 1) →</span>
+                            @if (MapLocked)
+                            {
+                                <b>@row[index]</b>
+                            }
+                            else
+                            {
+                                <MudSelect T="int?" Value="row[index]" ValueChanged="@(v => SetCell(booklet, index, v))"
+                                           Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true"
+                                           aria-label="@($"A{index + 1} sorusunun {booklet} kitapçığındaki numarası")">
+                                    @foreach (var option in AvailableOptions(row, index))
+                                    {
+                                        <MudSelectItem T="int?" Value="@option">@option</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                        </div>
+                    }
+                </div>
+                <MudText Typo="Typo.caption" Class="d-block mt-2" Color="@(filled == row.Length ? Color.Success : Color.Default)">
+                    @filled/@row.Length dolduruldu
+                </MudText>
+            </MudPaper>
+        }
         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-6">
             @if (MapLocked)
             {
@@ -478,6 +482,17 @@ else
     }
 
     private void SetCell(string booklet, int index, int? value) => _mapRows[booklet][index] = value;
+
+    // Görev 33 (Not 29): kitapçık başına "Hızlı doldur" kaydırma alanı (boş = Uygula pasif)
+    private readonly Dictionary<string, int?> _shift = [];
+    private int? ShiftOf(string booklet) => _shift.GetValueOrDefault(booklet);
+
+    private void ApplyShift(string booklet)
+    {
+        if (ShiftOf(booklet) is not int k)
+            return;
+        _mapRows[booklet] = BookletMapQuickFill.Shift(_mapRows[booklet].Length, k);
+    }
 
     private void ResetMap()
     {
