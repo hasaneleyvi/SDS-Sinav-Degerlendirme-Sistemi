@@ -224,6 +224,9 @@ public class OpenEndedExamService(AppDbContext db, IExamService examService, ICl
         var errors = mixed
             ? MixedExam.ValidateParts(maxScore, MixedExam.MultipleChoiceMax(exam), rounded)
             : ValidateQuestions(maxScore, rounded);
+        // Görev 31-B (26a): sınavın maksimum puanı (karmada toplam) sabit 100
+        if (ExamMaxScore.Validate(maxScore, exam.MaxScore) is string maxError)
+            errors.Insert(0, maxError);
         if (errors.Count > 0)
             return Fail(ExamFileStatus.Invalid, [.. errors]);
 

@@ -144,6 +144,10 @@ public class ExamFileService(
             await db.QuestionScores.Where(s => s.ExamId == examId && !numbers.Contains(s.StudentNumber)).ExecuteDeleteAsync();
         }
         exam.KeyBookletsSaved = string.Empty;
+        // Görev 31-B: optik dosyasında birden fazla cevap anahtarı satırı (örn. A ve B) varsa "Kitapçık Sayısı" varsayılanı
+        // satır sayısı olur (2 satır → "2 kitapçık (A, B)"); Adım 2'de her kitapçıkta kendi satırı seçili gelir, kullanıcı değiştirebilir.
+        if (BookletCountFromKeyLines(optikResult.KeyLines.Count) is int bookletCount)
+            exam.BookletCount = bookletCount;
         exam.QuestionCount = answerLength;
         exam.OptikFileName = optik.FileName;
         exam.OptikFormSettingId = setting.Id;
@@ -196,6 +200,13 @@ public class ExamFileService(
         var headers = string.Join(";", list.Headers);
         exam.ClassListHeaders = headers.Length is > 0 and <= 500 ? headers : null;
     }
+
+    /// <summary>
+    /// Görev 31-B: optikteki cevap anahtarı satırı sayısından varsayılan kitapçık sayısı (2–4 satır → o sayı);
+    /// 0 veya 1 satırda null (mevcut ayar korunur), 4'ten fazlası 4.
+    /// </summary>
+    public static int? BookletCountFromKeyLines(int keyLineCount) =>
+        keyLineCount >= 2 ? Math.Min(keyLineCount, AnswerKeyService.MaxBooklets) : null;
 
     /// <summary>Dosya adlarını virgülle birleştirir (sütun sınırı 2000 karakter).</summary>
     internal static string JoinFileNames(IEnumerable<ExamUploadFile> files)

@@ -92,6 +92,9 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         var questionCount = exam.QuestionCount;
 
         var errors = Validate(settings, booklet, answers, points, questionCount);
+        // Görev 31-B (26a): çoktan seçmelide maksimum puan sabit 100 (karmada bu ayar ÇS bölüm puanıdır)
+        if (!MixedExam.IsMixed(exam.Format) && ExamMaxScore.Validate(settings.MaxScore, exam.MaxScore) is string maxError)
+            errors.Insert(0, maxError);
         var saved = SplitSaved(exam.KeyBookletsSaved);
 
         // Kitapçık kaydedildikten sonra ayarlar değişirse eski anahtarlar tutarsız olur
@@ -195,6 +198,9 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             return Invalid("Kaydedilmiş kitapçık varken ayarlar değiştirilemez; önce Sıfırla'yı kullanın.");
         if (settings.MaxScore <= 0 || settings.BookletCount is < 1 or > MaxBooklets)
             return Invalid("Geçersiz ayar.");
+        // Görev 31-B (26a): çoktan seçmelide maksimum puan sabit 100 (karmada bu ayar ÇS bölüm puanıdır)
+        if (!MixedExam.IsMixed(exam.Format) && ExamMaxScore.Validate(settings.MaxScore, exam.MaxScore) is string maxError)
+            return Invalid(maxError);
 
         var multipleChanged = exam.AllowMultipleCorrect != settings.AllowMultipleCorrect;
         SetMultipleChoiceMax(exam, settings.MaxScore);

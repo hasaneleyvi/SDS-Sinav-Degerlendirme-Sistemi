@@ -116,13 +116,14 @@ public sealed class OpenEndedExamTests : IDisposable
     [Fact]
     public async Task Saving_questions_stores_points_and_updates_exam()
     {
-        var result = await _service.SaveQuestionsAsync(_examId, 50, [10, 15, 25], _ownerId, Role);
+        // Görev 31-B (26a): maksimum puan sabit 100 (önceden bu test 50 kullanıyordu; 50 artık reddedilir, ayrı test)
+        var result = await _service.SaveQuestionsAsync(_examId, 100, [20, 30, 50], _ownerId, Role);
 
         Assert.True(result.Ok);
         var state = await _service.GetStateAsync(_examId, _ownerId, Role);
         Assert.True(state.QuestionsSaved);
-        Assert.Equal(50, state.MaxScore);
-        Assert.Equal([10m, 15m, 25m], state.Questions.Select(q => q.MaxPoints));
+        Assert.Equal(100, state.MaxScore);
+        Assert.Equal([20m, 30m, 50m], state.Questions.Select(q => q.MaxPoints));
         Assert.Equal(3, _db.Exams.AsNoTracking().Single(e => e.Id == _examId).QuestionCount);
     }
 

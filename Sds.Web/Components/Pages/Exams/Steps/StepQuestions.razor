@@ -27,9 +27,9 @@ else
                              Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
         <MudItem xs="12" sm="4">
-            <MudNumericField T="decimal" Value="_maxScore" ValueChanged="OnMaxScoreChanged"
-                             Label="@(Mixed ? "Sınavın Maksimum Puanı (toplam)" : "Maksimum Puan")"
-                             Min="1" Max="OpenEndedExamService.MaxExamScore" Format="0.##" Variant="Variant.Outlined" Disabled="Locked" />
+            @* Görev 31-B (26a): Maksimum Puan sabit 100, sadece gösterilir (sunucu da 100 dışını reddeder) *@
+            <MudTextField T="string" Value="@ExamLabels.Points(_maxScore)" ReadOnly="true" Variant="Variant.Outlined"
+                          Label="@(Mixed ? "Sınavın Maksimum Puanı (toplam)" : "Maksimum Puan")" HelperText="Sabit: 100 (değiştirilemez)" />
         </MudItem>
         <MudItem xs="12" sm="4" Class="d-flex align-center flex-wrap gap-2">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
@@ -184,12 +184,6 @@ else
     private void OnCountChanged(int value)
     {
         _count = Math.Clamp(value, 1, OpenEndedExamService.MaxQuestionCount);
-        Distribute();
-    }
-
-    private void OnMaxScoreChanged(decimal value)
-    {
-        _maxScore = value;
         Distribute();
     }
 

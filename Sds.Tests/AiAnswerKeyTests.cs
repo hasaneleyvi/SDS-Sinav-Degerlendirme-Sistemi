@@ -318,7 +318,8 @@ public sealed class AiAnswerKeyTests : IDisposable
         var service = Service();
 
         Assert.Contains("soru dosyası yüklenmedi", (await service.ParseAsync(_examId, "A", _ownerId, Role)).Errors.Single());
-        Assert.Contains("Geçersiz kitapçık", (await service.ParseAsync(_examId, "B", _ownerId, Role)).Errors.Single());   // 1 kitapçık
+        // Görev 31-B: optikte A ve B anahtar satırı var → kitapçık sayısı otomatik 2; C geçersiz (önceden 1 kitapçıkla B denenirdi)
+        Assert.Contains("Geçersiz kitapçık", (await service.ParseAsync(_examId, "C", _ownerId, Role)).Errors.Single());   // 2 kitapçık
         Assert.Contains("önce soru dosyasını ayrıştırın", (await service.ApproveAsync(_examId, Settings, "A", [], _ownerId, Role)).Errors.Single());
     }
 
