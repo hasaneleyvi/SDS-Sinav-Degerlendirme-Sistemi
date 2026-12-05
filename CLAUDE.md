@@ -28,7 +28,7 @@ Teslim: 9 Aralık 2026 · Hedef: 25 Kasım 2026 · Vize demosu: 30 Ekim 2026.
 - Sds.Web/Data/Entities/ → veritabanı sınıfları
 - Sds.Web/Data/AppDbContext.cs, Data/SeedData.cs
 - Sds.Web/Services/ → tüm iş mantığı (hesaplama sayfalarda YOK)
-- Sds.Web/SampleFiles/ → sahte optik .txt ve Excel dosyaları; `SampleFiles/Hoca/` = hocanın gönderdiği gerçek biçimdeki örnek (Görev 34)
+- Sds.Web/SampleFiles/ → Faz 4 düzeni: `Hoca/` (hocanın gerçek biçimdeki örneği, sunumda canlı giriş), `Demo-Veri/` (demo veritabanının kaynağı), `Ozel-Durumlar/` (çift işaret, karma, klasik, proje), `Yapay-Zeka/`, `Bologna/`; dosya → kabul kriteri tablosu SampleFiles/README.md başında. Tüm optik .txt = "Fakülte Formu (2026)"
 - Sds.Web/App_Data/GidenEpostalar/ → Development'ta "gönderilen" e-postalar (.eml, git'e girmez)
 - Sds.Tests/ → xUnit testleri
 
@@ -124,7 +124,7 @@ Bölüm başkanı ve Dekanlık, eğitmeni (sorumlu/yardımcı) OLMADIKLARI derst
 
 ## Demo Hesapları
 Şifre: SADECE Development ortamında `appsettings.Development.json` → `Demo:Sifre` = `Sds12345*` (ilk girişte şifre değişimi zorunlu). Production'da sabit şifre yoktur: hesaplar rastgele geçici şifre alır, sadece ilk Dekanlık ve Rektörlük hesaplarının şifresi konsola bir kez yazılır.
-Dönem: 2026-2027 Güz. Geçmiş (kapalı) dönemler: 2025-2026 Bahar ve 2024-2025 Güz (Görev 23-C; Bulut Bilişim iki dönemde de var, saydogan@ verir). Fakülte: Teknoloji Fakültesi.
+Dönem: 2026-2027 Güz. Geçmiş (kapalı) dönemler: 2025-2026 Bahar ve 2024-2025 Güz (Görev 23-C; Bulut Bilişim iki dönemde de var, saydogan@ verir). Faz 4: 2025-2026 Bahar'da EEM Devre Analizi de tamamlanmış (coz@, tek Final). Aktif dönemde hiç sınav yok. Tek optik şablon: Fakülte Formu (2026). Fakülte: Teknoloji Fakültesi.
 
 E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe karakter yok). Tüm adlar hayalidir.
 
@@ -136,7 +136,7 @@ E-posta biçimi: adın ilk harfi + soyadı (unvansız, küçük harf, Türkçe k
 | myildirim@selcuk.edu.tr | BolumBaskani | Prof. Dr. Murat Yıldırım | BM | Büyük Veri Analitiği (3301778) |
 | saydogan@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Şükrü Aydoğan | BM | Bulut Bilişim (3301767) |
 | ekaratas@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Elif Karataş | BM | Veri Bilimi (3301753) |
-| myalin@selcuk.edu.tr | OgretimUyesi | Arş. Gör. Mert Yalın (10009) | BM | — (yardımcı atama denemesi için) |
+| myalin@selcuk.edu.tr | OgretimUyesi | Arş. Gör. Mert Yalın (10009) | BM | — (yardımcı atama denemesi için; Faz 4: Arş. Gör. ders ekleyemez) |
 | akurt@selcuk.edu.tr | BolumBaskani | Prof. Dr. Ahmet Kurt (10007) | EEM | — |
 | coz@selcuk.edu.tr | OgretimUyesi | Dr. Öğr. Üyesi Canan Öz (10008) | EEM | Devre Analizi (3302101, 2. sınıf) |
 
@@ -232,9 +232,36 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - **Not 30 – Hızlı Tur kendiliğinden açılmaz:** ilk girişte otomatik açılıyordu → sadece üst çubuktaki **[? Hızlı Tur]** düğmesi (ikon + yazı, çerçeveli; dar ekranda sadece ikon) açar. `UserTourView` görüldü kaydı yazılmaya devam eder ama okunmaz. Tur metinlerinde "? düğmesi" → "Hızlı Tur düğmesi".
   - **Not 31 – Kitapçık ızgarası çerçevesi:** boş hücre turuncu (Warning) → altın (Secondary, "Sizin dersiniz" tonu, %55); dolu hücre 2px tam altın.
   - Testler: `Gorev33Tests` +2 (`Quick_tour_does_not_open_automatically`, `Tour_texts_point_to_quick_tour_button`). Migration yok, yeni paket yok, mantık değişmedi. Test sayısı: **986**.
+- 05-12-2026: **Faz 4 — teslim öncesi temizlik + temiz demo verisi** (Not 24, 25, 27, 32, 33 + demo verisi). Sınıflandırma: **şablon sürümleme ve yeni şablon tanımlama ZORUNLU (Yönerge §3, §6)**; **MÜDEK eylem etkisi ZORUNLU (Yönerge §5)**; diğer tüm maddeler, testler ve dokümantasyon BİZİM EKLEME. Referans değerler DEĞİŞMEDİ (Hoca 15 / 30,13 / 24 / 24,47 / 84 / 0; Bahar Ara 62,74, Ahmet 72, Ayşe 52; Dönem 63,20 / %82,5; Güz 62,00 / %85). Önce/sonra:
+  - **Not 24 – optik şablonlar:** 3 hazır şablon (Standart, Alternatif, Fakülte Formu) → tek hazır şablon **Fakülte Formu (2026)** (varsayılan). `OptikTemplateStore.EnsureSeedAsync/EnsureDefaultAsync` yeni kurulumda / yeni fakültede sadece Fakülte Formu oluşturur; ESKİ veritabanındaki şablonsuz ayar kaydı yine `LegacyName` = "Standart Form"a bağlanır (uyumluluk). `StandardName`, `AlternativeName`, `AlternativeLayout`, `StandardLayout` kaldırıldı. `OptikSettingsService.Defaults()` = Fakülte Formu ("Fakülte Formu Düzenine Dön"). Örnek optik dosyaları Fakülte Formu konumlarına göre yeniden üretildi (`tools/GenerateSamples.cs`; öğrenci, kitapçık, ad, cevaplar alan alan aynı). Demo sınavları şablon seçmeden (varsayılan) yüklenir. Testler: "Alternatif Form"u Dekanlık olarak `CreateAsync` ile KENDİSİ tanımlar (`TestSamples.AlternativeForm/AlternativeLayout`, dosya testte üretilir).
+  - **Not 25 – SampleFiles:** `Hoca/`, `Demo-Veri/` (demo veritabanının kaynağı: optik-ornek, optik-final-ornek, sinif-listesi-ornek), `Ozel-Durumlar/` (çift işaret, karma, klasik, proje), `Yapay-Zeka/` (eski `AI/`), `Bologna/`. `optik-alternatif-ornek.txt` ve `sinif-listesi-2.xlsx` silindi (testler `TestSamples` ile üretir). README'nin başında dosya → kabul kriteri tablosu. Test projesi SampleFiles'ı klasör düzeniyle kopyalar (`**\*`); testler dosyayı adıyla ister (`TestSamples.File`, `TestSamples.DemoDir`).
+  - **Not 27:** Puan Dağılımı sadece Tasarım 1 "Yumuşak"; [Tasarım 1 | Tasarım 2] anahtarı, Tasarım 2 CSS'i, `ChartDesignPreview` ve Program.cs kaydı silindi.
+  - **Not 32:** tur düğmesi yine sadece "?" ikonu (`MudIconButton` + `MudTooltip` "Hızlı Tur"); tur kendiliğinden açılmaz.
+  - **Not 33:** unvanı "Arş. Gör." olan kullanıcı (`CourseService.IsResearchAssistant`, "Arş. Gör. Dr." dahil) "Yeni Ders Ekle"yi görmez; `CourseService.CanAddCourseAsync` sunucuda da reddeder (Forbidden). Diğerleri aynı.
+  - **Demo verisi:** aktif dönemde (2026-2027 Güz) sınav yok (Bulut Bilişim Ara Sınav sunumda canlı). **MÜDEK:** 2024-2025 Güz'de SADECE soru ↔ ÖÇ ilişkisi değişti (`DemoPastTermSeeder.CreateOlderTermExamsAsync`, ÖÇ3 = 17, 20, 23; diğerleri ÖÇ2) → Güz ÖÇ1 %88,2 · ÖÇ2 %93,4 · ÖÇ3 %61,8; eylem (sorular 17, 20, 23) etkisi **%61,8 (47/76) → %86,8 (66/76), +25,0** (önce 0). **Fakülte Raporu:** 2025-2026 Bahar'a EEM Devre Analizi (coz@, tek Final %100, optik-final-ornek.txt) → 65,60 / %87,5. Bologna kaynak etiketi "sentetik örnek veri" (deneme yok).
+  - Testler: `Faz4DemoDataTests` (6; GERÇEK açılış verisi, Testing ortamı), `CourseAddTests` +7. Eski testlerde değişiklik: yol/düzen (örnek dosyalar Fakülte Formu + klasörler; 18 dosyada test ayarı `OptikTemplateStore.FacultyLayout()`), `OptikTemplateTests` / `FacultyFormTests` / `MultiFacultyTests` / `OptikSettingsTests` / `OptikParserTests` (hazır Standart/Alternatif yok), `ContinuousImprovementTests` (etki 0 → +25,0), `Gorev33Tests` (tur düğmesi). Değerler aynı. Test sayısı: **1001**.
 - Bilinen sorun: Windows Smart App Control bazen Sds.Tests\bin içindeki Sds.Web.dll dosyasını engelliyor (FileLoadException 0x800711C7); kodla ilgili değil.
 
+## Sunum senaryosu (Faz 4)
+Ayrıntılı tablo (her adımın beklenen değeri): SampleFiles/README.md → "Sunum senaryosu (Faz 4)". Şifre `Sds12345*` (Development). Uygulamayı sunumdan önce BİR KEZ başlatın (her başlatmada demo verisi sıfırlanır).
+1. `hkaplan@` → Optik Şablonlar: tek şablon **Fakülte Formu (2026)**, varsayılan, Sürüm 1, 5 sınav; "Yeni Şablon" ile kod değişikliği olmadan tanım (§3), değişiklikte Sürüm 2 (§6).
+2. `myildirim@` → Bologna Aktarımı → `bologna-2026-guz.json`: **0 / 3 / 10** → uygula (Bulut Bilişim ÖÇ1–ÖÇ3 gelir; Kriter 3).
+3. `saydogan@` → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → Yeni Sınav Girişi → Adım 1 `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx`: **15 satır + 2 anahtar**, 17 öğrenci, "Satır 11 … okunamayan hane".
+4. Adım 2: A/B anahtarı otomatik, 25 soru × **4** puan.
+5. Adım 3: **2 öneri** (8. hane okunamadı; 2. hane farklı) → kabul → **15 / 17** (Kriter 4).
+6. Adım 4: **30,13 · 24 · 24,47 · 84 · 0**; Geçen 2 · Kalan 13; Excel'e Aktar (`Sayfa1`, SINAVNOTU dolu).
+7. 2025-2026 Bahar Bulut Bilişim Ara Sınav → Analiz: **62,74 · medyan 62 · std 10,4 · %92,1**; Ahmet **72**, Ayşe **52**.
+8. Aynı analiz → Öneri Üret: **10 öneri**, sayılar tablolarla aynı (Kriter 8).
+9. Örnek Kâğıtlar (her gruptan 3): 9 kâğıt, kimlik gizli, optik görseli.
+10. Dönem Analiz Raporu: **63,20 / %82,5**, ÖÇ %88,2 / %88,2 / %86,8; PDF/Excel/Word aynı (Kriter 9).
+11. Soru Bankası: 44 soru, 6 tekrar kullanılan.
+12. Sürekli İyileştirme (2026-2027 Güz ders sayfası): ÖÇ3 **%61,8 → %86,8 (+25,0)**, sorular 17, 20, 23 (§5 MÜDEK).
+13. `myildirim@` → Bölüm Raporu (2025-2026 Bahar): Bulut Bilişim 40 öğrenci, 63,20, %82,5.
+14. `hkaplan@` → Fakülte Raporu (2025-2026 Bahar): BM 63,20 / %82,5 · EEM **65,60 / %87,5**.
+15. `myalin@` (Arş. Gör.) → Derslerim: "Yeni Ders Ekle" YOK; `ekaratas@` Bulut Bilişim adresine erişemez (Kriter 1); `saydogan@` Yardımcı Ekle/Kaldır `myalin@` (Kriter 2).
+
 ## Önemli kurallar / kararlar
+- **Optik şablonlar (Faz 4, Not 24):** hazır tek şablon "Fakülte Formu (2026)". Yeni hazır şablon KODA eklenmez; Dekanlık ekrandan tanımlar (Yönerge §3). Örnek optik dosyaları Fakülte Formu düzeninde üretilir (`tools/GenerateSamples.cs`); testlerde ikinci düzen gerekiyorsa `TestSamples.AlternativeForm()` ile test içinde tanımlanır.
 - **Elle not değişikliği = her zaman gerekçe (Görev 33, Yönerge §3):** yeni bir not değiştiren işlem yazarken elle yapılan değişiklikse `GradeHistoryService.BeginAsync(examId, reason, manual: true)` çağrılır (Taslak dahil gerekçe + not geçmişi); sadece otomatik puanlama (anahtar, iptal, eşleştirme, ilk not girişi) `manual: false` kalır. Arayüzde gerekçe boşken Kaydet pasif + uyarı.
 - **Hızlı Tur (Görev 33, 33-B):** kendiliğinden AÇILMAZ, sadece üst çubuk düğmesi. İçerik tek yer `QuickTours` (Services). Yeni ekran/buton eklenirse ilgili turun adımı güncellenir; hedef için `data-tour="…"` niteliği veya menü `href`'i kullanılır (hedef yoksa kart ortada, `Where` metni). Tur yetki değildir.
 - Soru başarısı ve çıktı başarısı tek fonksiyondan hesaplanır: `LearningOutcomeService.ResultForAQuestion`. ÖÇ başarısı (ağırlıklı, eşikli) tek yerde: `OutcomeAnalysis.Calculate` (Görev 27; Sınav Başarı Analiz Raporu, Dönem Analiz Raporu ve Excel aynı sonucu kullanır).
@@ -314,7 +341,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
   - Sınavın Değerlendirmesi: sınav başına metin; taslak = rapor özeti + kabul edilen önerilerin geçerli metni (kaydedilmez); kaydeden/zaman saklanır.
   - **BELİRSİZ (bizim yorumumuz):** öneri üretme/karar ve değerlendirme `GetExamForEditAsync` (dersin eğitmeni + açık dönem); kapalı dönemde hepsi salt okunur. Dekanlık sınav raporunu açamadığı için önerileri/değerlendirmeyi görmez; Sürekli İyileştirme'yi görür.
   - Sürekli İyileştirme: eylem karar dönemindeki ders KAYDINA bağlı, ders kodu + bölümle listelenir. Ekleme/güncelleme sayfanın ders kaydının eğitmeni + açık dönem (aktif dönem dersinden geçmiş dönem kararı girilebilir); uygulama dönemi karar döneminden önce olamaz; ÖÇ kalıcı KOD ile. Etki kaydedilmez: `TermAnalysisService.TermOutcomeRowsAsync` (Dönem Analiz Raporu ile aynı hesap) — önce → sonra, fark; ölçüm yoksa "Henüz ölçülmedi"; ÖÇ metni değiştiyse not. PÇ hazırlığı: eylem ÖÇ'yü kalıcı kodla tutar; ileride `ProgramOutcome` + ÖÇ↔PÇ bağlantı tablosu eklenince etki PÇ'ye toplanabilir (PÇ ekranı yok).
-  - Demo: Bahar Ara Sınav 8 öneri, seed eylem ÖÇ3 %86,8 → %86,8 (fark 0; iki dönem aynı dosyaları ters sırayla kullanıyor) — ayrıntı SampleFiles/README.md.
+  - Demo: Bahar Ara Sınav 8 öneri (soru bankası metinleriyle 10), seed eylem ÖÇ3 %61,8 → %86,8 (+25,0; Faz 4: Güz'de ÖÇ3 = 17, 20, 23. sorular, puanlar aynı) — ayrıntı SampleFiles/README.md.
 
 - **Raporlar (Görev 29, Yönerge §5) — tek yer `Services/Reports/`:**
   - Her rapor `ReportService` içinde ortak `ReportDocument`'ı BİR KEZ üretir; PDF/Excel/Word aynı nesneden (`ReportWriter.Write`). Veriler ekrandaki AYNI servislerden (`IExamReportService`, `TermAnalysisService`, `IImprovementService`, `ExamEvaluationService`, `ContinuousImprovementService`, `DepartmentReportService`); rapor kodunda yeni hesap YAZILMAZ. Sayı biçimi ekranla aynı (`ExamLabels.Points/TwoDecimals`, yüzde "%82,5"); Excel'de sayı hücresi.
@@ -357,7 +384,7 @@ Açıklamalardaki "Hoca bunu istedi mi?" sorusu için:
 ## Kalan görevler (bu sırayla)
 (22-A/B/C, 23-A/B/C/D, 24-A/B, 25-A/B/C/D/E/F, 26, 27, 28, 29, 30, 32, 34 tamamlandı.)
 1. AI sağlayıcı bağlama (~28-11-2026): gerçek sağlayıcı `IAiService` arkasına (`ParseAnswerKeyAsync` + `SuggestOutcomesAsync` + `SuggestImprovementsAsync`).
-2. Faz 4: son kontroller (açık notlar dahil) ve teslim hazırlığı. (TF-BM-SBA-01/02 boş form örneği gelirse rapor düzeni ona uyarlanır.)
+2. Faz 4: temizlik + temiz demo verisi TAMAMLANDI (05-12-2026). Kalan: açık notlar ve son tarayıcı provası. (TF-BM-SBA-01/02 boş form örneği gelirse rapor düzeni ona uyarlanır.)
 
 ## Açık notlar
 - Pasifleştirilen kullanıcının açık oturumu çıkış yapana kadar sürüyor (Faz 4'te bakılacak).

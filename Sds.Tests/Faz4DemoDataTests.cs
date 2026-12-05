@@ -122,7 +122,7 @@ public sealed class Faz4DemoDataTests : IDisposable
         Assert.Equal((1, 1, 63.20m, 82.5m), (bm.CourseCount, bm.CompletedCount, bm.Mean, bm.PassRate));
         // Faz 4: EEM Devre Analizi (tek Final %100, optik-final-ornek.txt) — 38 giren, 2 girmedi (0)
         Assert.Equal((1, 1), (eem.CourseCount, eem.CompletedCount));
-        Assert.Equal(65.60m, eem.Mean);
+        Assert.Equal((65.60m, 87.5m), (eem.Mean, eem.PassRate));   // 2624 / 40; FF olmayan 35 / 40
     }
 
     [Fact]

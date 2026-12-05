@@ -1,35 +1,67 @@
 # Örnek dosyalar (SAHTE VERİ)
 
-Bu klasördeki dosyalar `tools/GenerateSamples.cs` ile üretilir (`dotnet run tools/GenerateSamples.cs`).
-Gerçek kişisel veri yoktur. Öğrenci adları `SeedData` içindeki 40 sahte öğrenciyle aynıdır.
+Gerçek kişisel veri yoktur. `Demo-Veri/`, `Ozel-Durumlar/` ve `Yapay-Zeka/` dosyaları `tools/GenerateSamples.cs` ile üretilir
+(`dotnet run tools/GenerateSamples.cs`); `Hoca/` hocanın gönderdiği örnek dosyalardır, `Bologna/` elle yazılmış sentetik JSON'dur.
+Öğrenci adları `SeedData` içindeki 40 sahte öğrenciyle aynıdır.
 
-> **Not (Görev 34):** Aşağıdaki `optik-*.txt` dosyaları uydurma **Standart Form** düzenindedir. Hocanın gerçek optik çıktısı
-> `Hoca/` klasöründedir ve **"Fakülte Formu (2026)"** şablonuyla (varsayılan) okunur — bkz. en alttaki "Görev 34" bölümü.
-> Eski örnek dosyaları denerken sihirbaz Adım 1'de **Optik şablon** = **Standart Form** seçin.
+> **Faz 4 (Not 24–25):** Tüm optik `.txt` dosyaları **"Fakülte Formu (2026)"** düzenindedir (hocanın gerçek çıktısıyla aynı konumlar).
+> Bu şablon sistemdeki tek hazır şablondur ve varsayılandır → sihirbaz Adım 1'de **şablon seçmeye gerek yok**.
+> Eski "Standart Form" / "Alternatif Form" şablonları ve tekrar eden örnekler (`optik-alternatif-ornek.txt`, `sinif-listesi-2.xlsx`) kaldırıldı.
 
-## optik-ornek.txt
-- Kodlama: Windows-1254, satır sonu: CRLF. Satır uzunluğu 66 karakter.
-- Satır düzeni (0 tabanlı konumlar):
+## Klasör düzeni
 
-| Alan | Başlangıç | Uzunluk | Not |
+| Klasör | Dosyalar | Ne için |
+|---|---|---|
+| `Hoca/` | `ornek_optik_cikti.txt`, `Sinif_Listesi.xlsx` | Hocanın gerçek biçimdeki örneği. **Sunumda canlı sınav girişi** bu dosyalarla yapılır (15 giren, ortalama 30,13). |
+| `Demo-Veri/` | `optik-ornek.txt`, `optik-final-ornek.txt`, `sinif-listesi-ornek.xlsx` | **Demo veritabanının kaynağı:** açılışta `SeedData` geçmiş dönem sınavlarını bu dosyalarla, sihirbazın servisleri üzerinden kurar (62,74 / 63,20 / 62,00 bunlardan hesaplanır). Silinmez. 40 kişilik sınıf listesi `Ozel-Durumlar/` dosyalarıyla da kullanılır. |
+| `Ozel-Durumlar/` | `optik-cift-isaret-ornek.txt`, `karma-acik-uclu-ornek.xlsx`, `klasik-notlar-ornek.xlsx`, `proje-notlari-ornek.xlsx` | Hoca dosyalarında karşılığı olmayan durumlar (çift/geçersiz işaret, karma sınav, açık uçlu sınav, proje notu). Sınıf listesi: `Demo-Veri/sinif-listesi-ornek.xlsx`. |
+| `Yapay-Zeka/` | `soru-kitapcigi-A.pdf`, `soru-kitapcigi-A.docx` | Yapay zekâ ile cevap anahtarı ve soru ↔ ÖÇ önerisi. |
+| `Bologna/` | `bologna-2026-guz.json`, `bologna-2026-guz-guncel.json` | Bologna aktarımı (sentetik kaynak) ve ÖÇ sürümleme. |
+
+## Hangi dosya hangi kabul kriterini gösterir (Yönerge Bölüm 8)
+
+| Dosya | Kabul kriteri | Ne gösterir | Beklenen (kısa) |
 |---|---|---|---|
-| Öğrenci no | 0 | 9 | Cevap anahtarı satırlarında boşluk |
-| Sabit `F` | 9 | 1 | |
-| Ad soyad | 10 | 30 | Sağdan boşluk dolgulu |
-| Kitapçık + cevaplar | 40 | 26 | İlk karakter kitapçık (A/B), sonra 25 cevap (A-E); boş cevap = boşluk |
+| `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` | **4** (kitapçık, hatalı numara) | A/B kitapçık, okunamayan hane (`2133110 2`), tek hane farklı numara (`223301027`), anahtar satırı `000000000` | 15 giren / 17 · ortalama **30,13** · medyan **24** · std **24,47** · en yüksek **84** · en düşük **0** |
+| `Ozel-Durumlar/optik-cift-isaret-ornek.txt` | **4** (boş, çift, geçersiz işaret) | 4 çift `*`, 1 geçersiz `X` (0 puan) | "4 öğrencide 4 çift işaret, 1 geçersiz işaret"; ortalama 62,74 → **62,21** |
+| `Demo-Veri/optik-ornek.txt` | **4** (boş cevap, hatalı numara), **8**, **9** | `033011017`, `933011033` önerileri, 2 girmeyen; 2025-2026 Bahar Ara Sınavı | ortalama **62,74**, medyan **62**, std **10,4**, geçme **%92,1**; Ahmet Yılmaz **72**, Ayşe Demir **52**; 10 iyileştirme önerisi |
+| `Demo-Veri/optik-final-ornek.txt` | **7** (arşiv dönem), **9** | 2025-2026 Bahar Final; iki dosya birlikte Dönem Değerlendirmesi | Dönem **63,20 / %82,5**; 2024-2025 Güz **62,00 / %85** |
+| `Yapay-Zeka/soru-kitapcigi-A.pdf` / `.docx` | **5** (AI anahtarı düzeltilebilir), **6** (soru ↔ birden çok ÖÇ) | S7 okunamadı, S14 düşük güven; ÖÇ önerisi Kabul / Düzenle / Sil | Düzeltme sonrası anahtar `optik-ornek.txt` A anahtarıyla aynı → 62,74 |
+| `Bologna/bologna-2026-guz.json` → `bologna-2026-guz-guncel.json` | **3** (Bologna değişikliği eski kaydı bozmaz) | Ders/ÖÇ karşılaştırma ve onayla uygulama; ÖÇ metni değişince yeni sürüm | Karşılaştırma **0 / 3 / 10** → uygulandıktan sonra **1 / 2 / 2**; geçmiş dönem ÖÇ %88,2 / %88,2 / %86,8 aynı |
+| `Ozel-Durumlar/proje-notlari-ornek.xlsx` | **7** (not düzeltmesi istatistiğe yansır) | Proje notu yükleme (eksik ve listede olmayan satır) | Adım 4'te oranlı not; istatistikler yeniden hesaplanır |
+| `Ozel-Durumlar/karma-acik-uclu-ornek.xlsx` | — (Yönerge §3 karma sınav) | Çoktan seçmeli + açık uçlu aynı sınavda | Ahmet **76,2**, Ayşe **58,2** |
+| `Ozel-Durumlar/klasik-notlar-ornek.xlsx` | — (Yönerge §3 açık uçlu sınav) | Soru bazlı puan; sınır dışı değer (S3 = 25) | Düzeltilmeden kaydedilemez |
+| (dosya yok: hesaplar) | **1**, **2** | Başka derse / bölüme erişim; yardımcı ekle / kaldır | bkz. CLAUDE.md "Yetkiler" ve aşağıdaki "Sunum senaryosu" |
 
-- İlk 2 satır cevap anahtarıdır (A ve B kitapçığı).
+## Fakülte Formu (2026) düzeni (tüm optik .txt dosyaları)
+Konumlar **1'den** başlar. Demo-Veri / Ozel-Durumlar dosyaları: Windows-1254, CRLF, 67 karakter. Hoca dosyası: UTF-8 (ayrıntı "Görev 34").
+
+| Alan | Konum | Not |
+|---|---|---|
+| Öğrenci No | 1–9 | Cevap anahtarı satırlarında `000000000` |
+| (bilinmeyen alan) | 19 | Öğrencilerde `1`, anahtar satırında boş; **okunmaz** |
+| Kitapçık | 21 | A / B (cevaplardan ayrı sütun) |
+| Ad Soyad | 22–42 | 21 karakter, sağdan boşluk dolgulu |
+| Cevaplar | 43–67 | 25 soru (A–E); boş cevap = boşluk |
+
+Sabit `F` alanı yoktur.
+
+## Demo-Veri/optik-ornek.txt
+- İlk 2 satır cevap anahtarıdır (A ve B kitapçığı, öğrenci no `000000000`).
 - Sonra 38 öğrenci satırı: 233011008 ve 233011029 numaralı öğrenciler sınava girmedi.
 - Hatalı numaralar: `033011017` (doğrusu 233011017) ve `933011033` (doğrusu 233011033).
 - Çift sıradaki öğrenciler A, tek sıradakiler B kitapçığındadır. Bazı cevaplar boştur.
+- **Faz 4:** Görev 34 öncesi "Standart Form" düzenindeki dosyanın birebir aynısı (öğrenci, kitapçık, ad, cevaplar aynı; sadece sütun
+  konumları değişti — 40 satırın hepsi alan alan karşılaştırıldı). Bütün puanlar ve referans değerler aynı.
 
 ### Kitapçık soru eşleştirmesi
-A kitapçığındaki **i.** soru, B kitapçığında **((i + 2) mod 25) + 1.** sıradadır (3 kaydırma).
+A kitapçığındaki **i.** soru, B kitapçığında **((i + 2) mod 25) + 1.** sıradadır (3 kaydırma; Adım 5 "Hızlı doldur: B = A + 3").
 Örnek: A 1 → B 4, A 2 → B 5, A 22 → B 25, A 23 → B 1, A 25 → B 3.
 
-## optik-cift-isaret-ornek.txt (Görev 25-A: çift ve geçersiz işaret)
-`optik-ornek.txt`'nin kopyası; sadece 4 öğrencide 5 cevap değişti (hepsi önceden **doğru** cevaplardı). Varsayılan şablonda
+## Ozel-Durumlar/optik-cift-isaret-ornek.txt (Görev 25-A: çift ve geçersiz işaret)
+`Demo-Veri/optik-ornek.txt`'nin kopyası; sadece 4 öğrencide 5 cevap değişti (hepsi önceden **doğru** cevaplardı). Şablonda
 boş = boşluk ve `-`, çift = `*`; A–E, boş ve çift dışındaki karakter **geçersiz**. Çift ve geçersiz **0 puan**, boş da yanlış da sayılmaz.
+Sınıf listesi: `Demo-Veri/sinif-listesi-ornek.xlsx`.
 
 | Öğrenci | Kitapçık | Soru (kendi kitapçığı) | Karakter | Tür | Puan (optik-ornek → bu dosya) |
 |---|---|---|---|---|---|
@@ -42,33 +74,21 @@ boş = boşluk ve `-`, çift = `*`; A–E, boş ve çift dışındaki karakter *
 - Diğer herkes aynı: Ahmet Yılmaz **72**, Ayşe Demir **52**. Ortalama (38 giren, 2 öneri kabul): **62,74 → 62,21** (20 puan / 38).
 - Soru Analizi (A kitapçığı): S1, S2, S3 → Çift 1; B kitapçığı: S1 → Çift 1, S4 → Geçersiz 1.
 
-## optik-alternatif-ornek.txt (Görev 25-B: "Alternatif Form" şablonu)
-`optik-ornek.txt` ile **aynı veriler**, farklı sütun düzeni (Windows-1254, CRLF, 70 karakter). "Alternatif Form" şablonuyla
-okununca `optik-ornek.txt` + "Standart Form" ile **aynı sonuçlar** çıkar (Ahmet 72, Ayşe 52, ortalama 62,74).
+## Kaldırılan dosyalar (Faz 4)
+- `optik-alternatif-ornek.txt` ("Alternatif Form" düzeni) — hazır şablon kaldırıldı. Yeni şablon tanımlama ve sürümleme testleri
+  (`OptikTemplateTests`, `FacultyFormTests`, `MultiFacultyTests`) bu düzeni **test içinde** Dekanlık hesabıyla tanımlar ve dosyayı
+  `Demo-Veri/optik-ornek.txt`'den üretir (`Sds.Tests/TestSamples.cs`). Yönerge §3: yeni şablon kod değişikliği olmadan tanımlanır.
+- `sinif-listesi-2.xlsx` (ikinci şube, 233011041–045) — sınıf listesi birleştirme testleri listeyi kendisi üretir (`TestSamples`).
 
-| Alan | Sütun (1 tabanlı) | Not |
-|---|---|---|
-| Ad soyad | 1–30 | |
-| Öğrenci no | 31–39 | Cevap anahtarı satırlarında boşluk |
-| Sabit `F` | 40 | |
-| (boş) | 41–44 | |
-| Kitapçık | 45 | |
-| Cevaplar | 46–70 | 25 soru |
-
-Standart Form ile okunursa öğrenci numaraları yanlış sütundan gelir (önizlemede hemen görülür).
-
-## sinif-listesi-ornek.xlsx
+## Demo-Veri/sinif-listesi-ornek.xlsx
 Sütunlar `OGRENCINO`, `ADSOYAD`; 40 öğrenci (233011001-233011040). `OGRENCINO` metin olarak saklanır.
 
-## sinif-listesi-2.xlsx
-İkinci şube gibi 5 öğrenci (233011041-233011045); birleştirme testi içindir. Ana listede yoktur.
-
-## proje-notlari-ornek.xlsx
+## Ozel-Durumlar/proje-notlari-ornek.xlsx
 Adım 4'te **Proje Notları Yükle** için örnek (OBİS ile aynı yapı): `OGRENCINO`, `ADSOYAD`, `SINAVNOTU` (50-100 arası, yarım puanlı).
 - `sinif-listesi-ornek.xlsx` öğrencileri (örn. Bulut Bilişim sınavı); **233011015 eksiktir** → girdiyse proje notu 0 kabul edilir, satır uyarı rengiyle gösterilir.
 - **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, kaydedilmez.
 
-## klasik-notlar-ornek.xlsx
+## Ozel-Durumlar/klasik-notlar-ornek.xlsx
 Açık uçlu (klasik) sınav için Adım 3'te **Excel'den Yükle** örneği: `OGRENCINO`, `ADSOYAD`, `S1`…`S5`.
 Adım 2'de **5 soru × 20 puan** (Maksimum Puan 100) ayarlanmalıdır. Puanlar yarım puanlıdır; S1 kolay, S5 zor.
 - `sinif-listesi-ornek.xlsx` öğrencileri (örn. Bulut Bilişim sınavı).
@@ -76,7 +96,7 @@ Adım 2'de **5 soru × 20 puan** (Maksimum Puan 100) ayarlanmalıdır. Puanlar y
 - **233011012** öğrencisinin **S3** değeri **25** (sınır dışı, en fazla 20) → dialogda listelenir, tabloda kırmızı görünür; düzeltilmeden kaydedilemez.
 - **233011099** sınıf listesinde yoktur → dialogda "eşleşmeyen satır" olarak listelenir, alınmaz.
 
-## karma-acik-uclu-ornek.xlsx (Karma sınav, açık uçlu bölüm)
+## Ozel-Durumlar/karma-acik-uclu-ornek.xlsx (Karma sınav, açık uçlu bölüm)
 Karma (çoktan seçmeli + açık uçlu) sınavın **Açık Uçlu Notlar** adımında **Excel'den Yükle** örneği:
 `OGRENCINO`, `ADSOYAD`, `S26`, `S27`, `S28`. Optik bölüm `optik-ornek.txt` (25 soru) olduğu için açık uçlu sorular **S26**'dan başlar.
 - Açık uçlu sorular: **S26 15 · S27 15 · S28 10** puan (toplam 40). Çoktan seçmeli bölüm **60** puan → maksimum puan 100.
@@ -87,7 +107,7 @@ Karma (çoktan seçmeli + açık uçlu) sınavın **Açık Uçlu Notlar** adım�
 
 ### Karma sınav – tarayıcı testi
 1. Derse girin (örn. Bulut Bilişim) → bir plan bileşeni (Ara Sınav) → **Yeni Sınav Girişi → Karma (Çoktan Seçmeli + Açık Uçlu)**.
-2. **Dosya Yükleme:** `optik-ornek.txt` + `sinif-listesi-ornek.xlsx`.
+2. **Dosya Yükleme:** `Demo-Veri/optik-ornek.txt` + `Demo-Veri/sinif-listesi-ornek.xlsx` (şablon: varsayılan Fakülte Formu).
 3. **Cevap Anahtarı ve Sorular:** Çoktan Seçmeli Bölüm Puanı **60**, 2 kitapçık, Puanları Dinamik Dağıt açık (25 soru → her biri **2,4**);
    A ve B anahtarlarını optikten kaydedin. Altta **Açık Uçlu Sorular:** 3 soru, Sınavın Maksimum Puanı 100, puanlar **15 / 15 / 10** → Kaydet
    (S26, S27, S28; "Çoktan seçmeli 60 + açık uçlu 40 = 100").
@@ -114,9 +134,9 @@ Karma (çoktan seçmeli + açık uçlu) sınavın **Açık Uçlu Notlar** adım�
     Açık Uçlu Notlar'da Ahmet S26: 15 → 12 (gerekçe) → 3 puan düşer: tek başına yapılırsa **73,2**, anahtar değişikliğinden sonra **75,6**.
     Bu tekil satır Not Değişiklik Geçmişi'nden **Geri Al** ile geri alınabilir (anahtar satırı toplu olduğu için geri alınamaz).
 
-## optik-final-ornek.txt (Final)
+## Demo-Veri/optik-final-ornek.txt (Final)
 Demo geçmiş dönemde (2025-2026 Bahar) **Bulut Bilişim** dersinin tamamlanmış Final sınavı bu dosyayla girilir (`DemoPastTermSeeder`).
-- Düzen `optik-ornek.txt` ile aynı (Windows-1254, CRLF, 66 karakter, ilk 2 satır A/B anahtarı, B = A + 3). Anahtar ve cevaplar Vize'den farklıdır.
+- Düzen `optik-ornek.txt` ile aynı (Fakülte Formu, Windows-1254, CRLF, 67 karakter, ilk 2 satır A/B anahtarı, B = A + 3). Anahtar ve cevaplar Vize'den farklıdır.
 - Aynı 40 kişilik sınıf listesi (`sinif-listesi-ornek.xlsx`). Hatalı numara yoktur.
 - **233011014** (Hatice Kara) ve **233011029** (İrem Özçelik) Final'e girmedi. 233011029 Vize'ye de girmemişti.
 - Her öğrencinin doğru sayısı `tools/GenerateSamples.cs` içinde elle seçilmiştir (25 soru × 4 puan).
@@ -153,8 +173,14 @@ Bileşenler: Ara Sınav %40 — 38/40 girdi, ortalama 62,74, geçme %92,1 · Fin
 40 öğrenci · ortalama 62,00 · geçme %85,0 · AA 1 · BA 3 · BB 5 · CB 7 · CC 8 · DC 10 · FF 6.
 Elle kontrol: Ahmet Yılmaz Ara Sınav 88, Final 72 → 88×0,4 + 72×0,6 = 78,40.
 Bu dönemin ÖÇ3 metni farklıdır: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." (bu dönemde "ölçeklenebilir ve güvenli…") → "Değişen çıktı tanımları" bölümünde ÖÇ3 "Metni değişti".
+**Faz 4 (MÜDEK demosu):** bu dönemde ÖÇ3 sadece **17, 20, 23.** sorularla ölçülmüştür (18, 19, 21, 22, 24, 25 → ÖÇ2; iki sınavda da).
+Sadece soru ↔ ÖÇ ilişkisi değişti, puanlar aynı (ortalama **62,00**, geçme **%85,0**). Öğrenme çıktıları: ÖÇ1 **%88,2** (67/76) · ÖÇ2 **%93,4** (71/76) · ÖÇ3 **%61,8** (47/76)
+(Faz 4 öncesi: %88,2 · %88,2 · %86,8).
 
-## AI/soru-kitapcigi-A.pdf ve AI/soru-kitapcigi-A.docx (Görev 26: yapay zekâ ile cevap anahtarı)
+**2025-2026 Bahar — EEM Devre Analizi (Faz 4, Fakülte Raporu için):** `coz@`, plan tek Final %100, `optik-final-ornek.txt` ile (aynı sentetik sınıf).
+40 öğrenci · 38 giren · ortalama **65,60** (2624 / 40) · geçme **%87,5** (35 / 40). Bulut Bilişim değerlerini etkilemez.
+
+## Yapay-Zeka/soru-kitapcigi-A.pdf ve Yapay-Zeka/soru-kitapcigi-A.docx (Görev 26: yapay zekâ ile cevap anahtarı)
 Bulut Bilişim (3301767) Ara Sınavı A kitapçığının **öğretim elemanı nüshası** (doğru cevaplar her sorunun altında "Cevap: X").
 İki dosyanın içeriği aynıdır (PDF: PdfPig ile, Word: DocumentFormat.OpenXml ile üretildi; Türkçe karakterli). 25 soru, 5 seçenek, her soru 4 puan.
 Doğru cevaplar `optik-ornek.txt` **A anahtarıyla aynıdır**: `ABEEEADEDBEACCABCACDAEBEB`.
@@ -237,8 +263,9 @@ D < 0,20 olan sorular: S2 −0,10 · S9 0,00 · S13 −0,20 · S19 −0,10 · S2
 
 ### Sürekli İyileştirme — demo eylem
 2024-2025 Güz'de kararlaştırılan, 2025-2026 Bahar'da uygulanan ÖÇ3 eylemi (durum: Uygulandı).
-Etki: önce **%86,8** (66/76 öğrenci ölçümü, 2024-2025 Güz) → sonra **%86,8** (66/76, 2025-2026 Bahar), fark **0**.
-Fark 0 çünkü iki dönem aynı örnek optik dosyalarını ters sırayla kullanıyor (mevcut demo değerleri korunmak için veri değiştirilmedi).
+Sorular: **17, 20, 23**. Etki (Faz 4): önce **%61,8** (47/76 öğrenci ölçümü, 2024-2025 Güz) → sonra **%86,8** (66/76, 2025-2026 Bahar), fark **+25,0**.
+Faz 4 öncesi fark 0'dı (iki dönem aynı dosyaları ters sırayla kullanıyor); sadece 2024-2025 Güz'ün soru ↔ ÖÇ ilişkisi değiştirildi
+(ÖÇ3 = 17, 20, 23), puanlar ve 62,00 / %85 aynı.
 Ekranda ayrıca "ÖÇ3 tanımı değişti: "Bulut üzerinde basit bir uygulama mimarisi tasarlar." → "Bulut üzerinde ölçeklenebilir ve güvenli bir uygulama mimarisi tasarlar."" notu görünür.
 
 ## Görev 29: Raporlar (PDF + Excel + Word) — demo beklenen değerleri
@@ -250,16 +277,16 @@ Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_33017
 | Sınav Başarı Analiz Raporu (TF-BM-SBA-01) | Sınav analizi → **Rapor İndir** | Ara Sınav ortalama **62,74**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8 |
 | Öğrenci Performans Raporu (kimlik görünür) | Sınav analizi → öğrenci seç → **Rapor İndir** | Ekrandaki öğrenci puanı ve ÖÇ puanı aynı |
 | Örnek Kâğıtlar (yüksek / orta / düşük, kimlik gizli) | Sınav analizi → **Rapor İndir** (analizdeki "Her gruptan kâğıt sayısı" ile) | Görev 32: her gruptan N (1/3/5/10, varsayılan 3); "Öğrenci 1–9", numara `233******`; eski adres (adet yok) = her gruptan 1 |
-| İyileştirme Raporu | Sınav analizi → **Rapor İndir** | "Öneri Üret" sonrası 8 öneri (Görev 32 sonrası, soru bankası metinleri olan demoda **10**: + S4, S12 "Tekrarlanan soru başarısı düştü"); ÖÇ3 eylemi %86,8 → %86,8 |
+| İyileştirme Raporu | Sınav analizi → **Rapor İndir** | "Öneri Üret" sonrası 8 öneri (Görev 32 sonrası, soru bankası metinleri olan demoda **10**: + S4, S12 "Tekrarlanan soru başarısı düştü"); ÖÇ3 eylemi %61,8 → %86,8 (+25,0) |
 | Dönem Değerlendirme Raporu (TF-BM-SBA-02) | Dönem Analiz Raporu → **Rapor İndir** | ortalama **63,20**, geçme **%82,5**, AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7 |
 | Ders Öğrenme Çıktısı Raporu | Ders sayfası veya Dönem Analiz Raporu → **Rapor İndir** | ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8 |
 | Bölüm Raporu | Menü → Bölüm Raporu (dönem: 2025-2026 Bahar) | Bulut Bilişim: 40 öğrenci, 63,20, %82,5, "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8", tamamlandı: Evet |
-| Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu | BM satırında Bulut Bilişim sayıları birleşik özete girer |
+| Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu (dönem: 2025-2026 Bahar) | BM: 1 ders, 63,20 / %82,5 · EEM (Faz 4): 1 ders (Devre Analizi), 65,60 / %87,5 |
 
 Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu: `hkaplan@` sadece Teknoloji Fakültesi, `rektorluk@` tüm fakülteler (Görev 36).
 
 ## Görev 30-A: Soru Bankası — demo beklenen değerleri
-Yeni örnek dosya yok. Demo verisi (`DemoQuestionBankSeeder`, **BİZİM EKLEME**) 2024-2025 Güz ve 2025-2026 Bahar Bulut Bilişim **Ara Sınavlarına** A kitapçığı soru metinlerini ekler (Bahar metinleri `AI/soru-kitapcigi-A` ile aynı). Sadece metin eklenir: puanlar, anahtar ve ÖÇ bağlantıları değişmez (Ara Sınav ortalaması **62,74**, dönem **63,20** / **62,00**, ÖÇ3 **%86,8** aynı).
+Yeni örnek dosya yok. Demo verisi (`DemoQuestionBankSeeder`, **BİZİM EKLEME**) 2024-2025 Güz ve 2025-2026 Bahar Bulut Bilişim **Ara Sınavlarına** A kitapçığı soru metinlerini ekler (Bahar metinleri `Yapay-Zeka/soru-kitapcigi-A` ile aynı). Sadece metin eklenir: puanlar, anahtar ve ÖÇ bağlantıları değişmez (Ara Sınav ortalaması **62,74**, dönem **63,20** / **62,00**, ÖÇ3 **%86,8** aynı).
 
 Nereden: ders sayfası (2025-2026 Bahar veya 2024-2025 Güz Bulut Bilişim, `saydogan@`) → **Soru Bankası** · Sınav analizi → "Madde Güçlük ve Ayırt Edicilik" tablosunda **"Bankada: 2 kullanım"** (tıklayınca geçmiş).
 
@@ -275,6 +302,8 @@ Beklenen: 4 tamamlanmış sınav tarandı, **44 banka sorusu**, **6 tanesi 2 kez
 | S23 → S23 | IAM | %57,9 → %71,1 | 0,20 → 0,30 | ÖÇ3 |
 
 Elle bağlama denemesi: Güz S14 ("…hizmet düzeyini tanımlayan sözleşmeye ne ad verilir?") ile Bahar S14 ("…sözleşme hangisidir?") aynı soru ama metin farklı → ayrı görünür (Güz %78,9, Bahar %68,4). Güz S14 satırında **Başka soruya bağla** → Bahar S14 seçilir → 7 tekrar kullanılan soru. **Bağı Kaldır** ile geri döner. Otomatik eşleşen bir soruda **Ayır** → ayrı banka sorusu olur; **Ayırmayı Geri Al** ile birleşir. Her işlem İşlem Kayıtları'nda ("Soru bankası bağlama / bağ kaldırma").
+
+Faz 4: 2024-2025 Güz'de ÖÇ eşleştirmesi değiştiği için Güz kullanımlarının ÖÇ etiketi farklı olabilir (S19 Güz'de ÖÇ2); başarı ve D değerleri aynı.
 
 Yetki: `myildirim@` (BM başkanı) görür, bağ düzenleyemez; `ekaratas@` ve `akurt@` açamaz; Dekanlık (`hkaplan@`) soru bankasını görmez. Yardımcı (`myalin@`, sadece bir döneme atanırsa) sadece o dönemin sorularını görür.
 
@@ -306,7 +335,7 @@ Sabit `F` alanı **yok**. İlk iki satır cevap anahtarı (A, B). Bilerek konmu�
 
 **Sınıf listesi:** tek sayfa `Sayfa1`, sütunlar `OGRENCINO` (sayı) · `ADSOYAD` · `SINAVNOTU` (boş), 17 öğrenci. Hocanın istediği çıktı = aynı dosya, `SINAVNOTU` dolu.
 
-**Şablon:** "Fakülte Formu (2026)" açılışta eklenir ve **varsayılan** yapılır (Standart Form ve Alternatif Form kalır). Optik Şablonlar'da: F alanı yok, Kitapçık 21 (ayrı sütunda), Ad 22–42, Cevaplar 43–67, **Anahtar satırı öğrenci numarası** `000000000`.
+**Şablon:** "Fakülte Formu (2026)" açılışta eklenir ve **varsayılan** yapılır (Faz 4: sistemdeki tek hazır şablon; Standart Form ve Alternatif Form kaldırıldı). Optik Şablonlar'da: F alanı yok, Kitapçık 21 (ayrı sütunda), Ad 22–42, Cevaplar 43–67, **Anahtar satırı öğrenci numarası** `000000000`.
 
 ### Beklenen değerler (soru başı 4 puan: Maksimum Puan 100, 25 soru, Puanları Dinamik Dağıt)
 - Adım 1: **15 öğrenci satırı + 2 cevap anahtarı satırı**, sınıf listesinde 17 öğrenci. Uyarı: "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2") …" (satır reddedilmez).
@@ -476,6 +505,7 @@ Testler: `Sds.Tests/Gorev33Tests.cs` (12 durum) + `GradeChangeLogTests` (taslakt
 ## Görev 33-B: Grafik tasarım karşılaştırması, Hızlı Tur sadece düğmeyle, kitapçık kartları altın
 Yeni örnek dosya yok, demo verisi ve referans değerler aynı (30,13 / 24 / 24,47; 62,74). Sınıflandırma: hepsi **BİZİM EKLEME**.
 
+- **Faz 4 notu:** Tasarım 1 seçildi; Tasarım 2 ve anahtar kaldırıldı. Tur düğmesi yine sadece **?** ikonu (ipucu "Hızlı Tur"). Aşağıdaki maddeler Görev 33-B anındaki durumdur.
 - **Puan Dağılımı (Not 27):** iki tasarım karşılaştırılıyor. **Tasarım 1 "Yumuşak"** (varsayılan): açık/yarı saydam kırmızı (50 altı) ve yeşil (50+) dolgu, sütunun sadece üst kenarında koyu çizgi, altın kesikli ortalama. **Tasarım 2 "Lacivert ve altın"**: 50 altı lacivert, 50+ altın, gri kesikli ortalama. Grafiğin sağ üstündeki **[Tasarım 1 | Tasarım 2]** anahtarı GEÇİCİDİR ve sadece Development'ta görünür; seçim sayfa yenilenince Tasarım 1'e döner.
 - **Hızlı Tur (Not 30):** artık kendiliğinden açılmaz (ilk girişte de). Üst çubuktaki **[? Hızlı Tur]** düğmesiyle açılır (dar ekranda sadece ?).
 - **Kitapçık eşleştirme (Not 31):** Adım 5 ızgarasında kart çerçeveleri turuncu yerine altın; dolu kartlarda daha kalın altın.
@@ -487,3 +517,48 @@ Yeni örnek dosya yok, demo verisi ve referans değerler aynı (30,13 / 24 / 24,
 4. **Not 31:** 2 kitapçıklı sınavda (`optik-ornek.txt`) **Adım 5** → Kitapçık B ızgarası: boş kartlar ince altın çerçeve (turuncu yok); **Hızlı doldur 3 → Uygula** → dolu kartlar kalın altın çerçeve ("Sizin dersiniz" etiketiyle aynı ton).
 
 Testler: `Gorev33Tests` +2 (tur kendiliğinden açılmaz, tur metinleri Hızlı Tur düğmesini gösterir). Toplam **986** test.
+
+## Faz 4: Teslim öncesi temizlik + temiz demo verisi (05-12-2026)
+Referans değerler DEĞİŞMEDİ: Hoca dosyaları 15 giren / 30,13 / 24 / 24,47 / 84 / 0 · 2025-2026 Bahar Bulut Bilişim Ara Sınav 62,74
+(medyan 62, std 10,4, %92,1), Ahmet Yılmaz 72, Ayşe Demir 52 · Dönem 63,20 / %82,5 · 2024-2025 Güz 62,00 / %85.
+
+| Madde | Önce | Sonra |
+|---|---|---|
+| Not 24 — optik şablonlar | 3 hazır şablon: Standart Form, Alternatif Form, Fakülte Formu (varsayılan); demo sınavları Standart Form ile okunuyordu | Tek hazır şablon **Fakülte Formu (2026)** (varsayılan, Sürüm 1). Demo sınavları ve örnek dosyalar Fakülte Formu düzeninde. Yeni şablon tanımlama + sürümleme aynı (testler "Alternatif Form"u Dekanlık olarak kendisi tanımlar). Eski veritabanındaki şablonsuz ayar kaydı yine "Standart Form" uyumluluk şablonuna bağlanır. |
+| Not 25 — SampleFiles | Kök klasörde 9 dosya + `AI/`, `Bologna/`, `Hoca/` | `Hoca/`, `Demo-Veri/`, `Ozel-Durumlar/`, `Yapay-Zeka/`, `Bologna/`; `optik-alternatif-ornek.txt` ve `sinif-listesi-2.xlsx` kaldırıldı; dosya → kabul kriteri tablosu (en üstte) |
+| Not 27 — Puan Dağılımı | [Tasarım 1 \| Tasarım 2] geçici anahtarı (Development) | Sadece Tasarım 1 "Yumuşak"; anahtar, Tasarım 2 CSS'i ve `ChartDesignPreview` silindi |
+| Not 32 — tur düğmesi | Çerçeveli [? Hızlı Tur] (ikon + yazı) | Sadece **?** ikonu, fareyle üzerine gelince "Hızlı Tur"; tur yine kendiliğinden açılmaz |
+| Not 33 — Arş. Gör. | `myalin@` (Arş. Gör.) "Yeni Ders Ekle" görüyor ve ekleyebiliyordu | Düğme görünmez; sunucu da reddeder (Forbidden). "Arş. Gör. Dr." da dahil. Diğer öğretim elemanları aynı. |
+| Demo — aktif dönem | 2026-2027 Güz'de sınav yok | Aynı (Bulut Bilişim Ara Sınav sunumda canlı girilir) |
+| Demo — MÜDEK eylemi | ÖÇ3 %86,8 → %86,8 (fark 0) | ÖÇ3 **%61,8 → %86,8 (+25,0)**; Güz'de ÖÇ3 = 17, 20, 23. sorular; Güz ÖÇ1 %88,2 · ÖÇ2 %93,4 · ÖÇ3 %61,8 |
+| Demo — Fakülte Raporu | 2025-2026 Bahar'da sadece BM'de 1 ders | + EEM Devre Analizi (tek Final): 65,60 / %87,5 |
+| Demo — adlar | Bologna kaynağı "(sentetik deneme verisi)" | "(sentetik örnek veri)"; test amaçlı ad yok (`Faz4DemoDataTests`) |
+
+## Sunum senaryosu (Faz 4)
+Şifre (Development): `Sds12345*` (ilk girişte yeni şifre istenir). Uygulama her başlatmada demo verisini sıfırlar (`DemoVerisiniSifirla`),
+bu yüzden sunumdan hemen önce bir kez başlatın ve sunum bitene kadar yeniden başlatmayın.
+
+| # | Hesap | Nereye / ne yapılır | Beklenen |
+|---|---|---|---|
+| 1 | `hkaplan@` (Dekanlık) | Menü → **Optik Şablonlar** | Tek satır: **Fakülte Formu (2026)** · Varsayılan · Sürüm 1 · 5 sınav. **Yeni Şablon** ile kod değişikliği olmadan şablon tanımlanabilir (Yönerge §3); kullanılmış sürüm değişince Sürüm 2 açılır, eski sınavlar Sürüm 1'de kalır. |
+| 2 | `myildirim@` (BM Başkanı) | **Bologna Aktarımı** → `bologna-2026-guz.json` ile karşılaştır → onayla uygula | Yeni ders **0** · Değişen ders **3** · ÖÇ değişikliği **10**; uygulayınca Bulut Bilişim (2026-2027 Güz) ÖÇ1–ÖÇ3'ü alır (Kriter 3) |
+| 3 | `saydogan@` | **Derslerim** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → **Yeni Sınav Girişi** (Çoktan Seçmeli) → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` (şablon seçmeden) | **15 öğrenci satırı + 2 cevap anahtarı**, listede 17 öğrenci; uyarı "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2")" |
+| 4 | `saydogan@` | Adım 2: anahtar satırları A ve B otomatik seçili, 25 soru, Maksimum Puan 100, Puanları Dinamik Dağıt → Kaydet | Soru başı **4** puan |
+| 5 | `saydogan@` | Adım 3: **Öneriler (2)** → Önerileri Kabul Et | `2133110 2` → 213311042 "8. hane okunamadı · ad soyad aynı"; `223301027` → 203301027 "2. hane farklı · ad soyad aynı"; **15 giren / 17** (Kriter 4) |
+| 6 | `saydogan@` | Adım 4: kartlar + Puan Dağılımı | Ortalama **30,13** · Medyan **24** · Std **24,47** · En yüksek **84** · En düşük **0**; Geçen 2 · Kalan 13. **Excel'e Aktar** → `Sayfa1`, `SINAVNOTU` dolu, girmeyen 2 kişi boş |
+| 7 | `saydogan@` | Derslerim → dönem **2025-2026 Bahar** → Bulut Bilişim → Ara Sınav → **Analiz** | Ortalama **62,74** · Medyan **62** · Std **10,4** · Geçme **%92,1**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8; öğrenci seç → Ahmet Yılmaz **72**, Ayşe Demir **52** |
+| 8 | `saydogan@` | Aynı analiz → **Öneri Üret** | **10** öneri (S2, S13, S19 ayırt edicilik Yüksek; S4 %81,6 → %65,8 ve S12 %65,8 → %50 tekrarlanan soru düşüşü); her önerinin sayıları ekrandaki tabloyla aynı (Kriter 8) |
+| 9 | `saydogan@` | Aynı analiz → **Örnek Kâğıtlar** (her gruptan 3) | 9 kâğıt: en yüksek / ortalamaya (62,74) en yakın / en düşük; "Öğrenci 1–9", numara `233******`; optik form görseli |
+| 10 | `saydogan@` | Bulut Bilişim (2025-2026 Bahar) → **Dönem Analiz Raporu** → Rapor İndir (PDF/Excel/Word) | Ağırlıklı ortalama **63,20** · Geçme **%82,5** · ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8; indirilen dosyada aynı sayılar (Kriter 9) |
+| 11 | `saydogan@` | Bulut Bilişim → **Soru Bankası** | 4 sınav tarandı · **44** banka sorusu · **6** tanesi 2 kez kullanıldı (S1, S4, S6, S10→S12, S19, S23) |
+| 12 | `saydogan@` | Bulut Bilişim (2026-2027 Güz) → **Sürekli İyileştirme** | Eylem "ÖÇ3 … %61,8 kaldı", karar 2024-2025 Güz → uygulama 2025-2026 Bahar, sorular 17, 20, 23, durum Uygulandı · Etki **%61,8 (47/76) → %86,8 (66/76), +25,0** · not "ÖÇ3 tanımı değişti" (Yönerge §5, MÜDEK) |
+| 13 | `myildirim@` | **Bölüm Raporu** → dönem 2025-2026 Bahar | Bulut Bilişim: 40 öğrenci · **63,20** · **%82,5** · "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8" · tamamlandı |
+| 14 | `hkaplan@` | **Fakülte Raporu** → dönem 2025-2026 Bahar | BM: 1 ders · 63,20 · %82,5 — EEM: 1 ders (Devre Analizi) · **65,60** · **%87,5** — MM, MKT: ders yok |
+| 15 | `myalin@` (Arş. Gör.) / `ekaratas@` | `myalin@` → Derslerim | **"Yeni Ders Ekle" yok** (Not 33). `ekaratas@` Bulut Bilişim sınav/rapor adresini açarsa erişim engellenir (Kriter 1). `saydogan@` dersinde **Yardımcı Ekle** → `myalin@` (listenin başında) → Kaldır (Kriter 2). |
+
+İsteğe bağlı: Adım 5 (ÖÇ matrisi) için Bologna'dan gelen ÖÇ1–ÖÇ3 kullanılır; hoca dosyasında B kitapçığının soru sırası bilinmiyor
+(**BELİRSİZ**), kitapçık eşleştirmesi elle girilir. Çift işaret göstermek için ayrı bir sınavda `Ozel-Durumlar/optik-cift-isaret-ornek.txt` +
+`Demo-Veri/sinif-listesi-ornek.xlsx` → Adım 4 "4 öğrencide 4 çift işaret, 1 geçersiz işaret".
+
+Testler: `Faz4DemoDataTests` (gerçek açılış verisiyle 6 test: tek şablon, aktif dönem boş, referans değerler, MÜDEK etkisi, Fakülte Raporu,
+temiz adlar), `CourseAddTests` +7 (Arş. Gör.), `OptikTemplateTests` (yeni şablonu test kendisi tanımlar). Toplam **1001** test.
