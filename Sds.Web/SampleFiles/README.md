@@ -418,9 +418,9 @@ Yeni örnek dosya yok. Demo değişiklikleri (`DemoVerisiniSifirla` ile sıfırl
 2. **`hkaplan@` → Dönemler**: aktif dönem tablosu sütunları Ders Kodu · Ders Adı · Bölüm · Sınıf · Eğitmenler · İşlem (kaymadan). Tablonun üstünde **Bölüm** seçimi (BM varsayılan → 3301753, 3301767, 3301778, 3301790; EEM → 3302101; MM/MKT → "Bu dönemde bu bölümün dersi yok.").
 3. **`rektorluk@` → Fakülte Raporu**: Dönem "2025-2026 Bahar" → Fakülte değiştir → dönem 2025-2026 Bahar kalır; adres `?fakulte=…&donem=…` (sayfa yenilenince de korunur).
 4. **`hkaplan@` → Bölümler**: BM, EEM, **Makine Mühendisliği (MM)**, **Mekatronik Mühendisliği (MKT)** (son ikisinde başkan yok).
-5. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı / Düzenle**: "Rol: Öğretim Üyesi" düz metin (seçim kutusu yok).
+5. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı / Düzenle**: "Rol: Öğretim Üyesi" düz metin (seçim kutusu yok). (Görev 31-B: tekrar açılır liste, tek seçenek — aşağıda.)
 6. **`hkaplan@`**: üst çubukta **[ 🏢 Yönetim | 📖 Derslerim ]** (Yönetim altın dolu). **Derslerim**'e tıkla → `/derslerim`: sadece **3301790 Mühendislik Etiği**; kart → ders sayfası (Yeni Sınav Girişi, Yardımcı Ekle görünür). **Yönetim**'e tıkla → `/yonetim`. İşlem Kayıtları'nda "Rol değiştirildi: Dekanlık → Öğretim Elemanı (yetki değişmez)." `myildirim@` → Dönemler → Mühendislik Etiği → Eğitmenleri Düzenle listesinde "Prof. Dr. Hüseyin Kaplan".
-7. **`myildirim@` → Bölüm Dersleri**: ilk kart **3301778 Büyük Veri Analitiği** + altın **"Sizin dersiniz"**; tıklayınca dersin öğretim elemanı ekranı.
+7. **`myildirim@` → Bölüm Dersleri**: ilk kart **3301778 Büyük Veri Analitiği** + altın **"Sizin dersiniz"**; tıklayınca dersin öğretim elemanı ekranı. (Görev 31-B: anahtar da otomatik Derslerim'e geçer — aşağıda.)
 8. **`myildirim@`**: üst çubuk anahtarı **[ Yönetim | Derslerim ]**; her parça tek tıkla geçer (açılır menü yok).
 9. **`myildirim@` → Dönemler** → ders satırında **Dönemden Kaldır**: sınavı olmayan derste açık → onay penceresi → ders listeden çıkar, İşlem Kayıtları'nda "Dersi dönemden kaldırma". Derste sınav varsa (ör. bir sınav girişine başlanmış ders) buton kapalı ve altında "Bu derste bu dönem N sınav kaydı var; sınavı olan ders dönemden kaldırılamaz."
 10. **`myildirim@` → Notlandırma Kuralları**: kilit mesajı + değerler düz metin (plan "%40 / %60", harf alt sınırları 88, 80, …, eşikler "Eşik: %50", "Eşik: 10 puan"); sayı kutusu yok. `hkaplan@`'ta düzenleme aynı.
@@ -431,3 +431,22 @@ Yeni örnek dosya yok. Demo değişiklikleri (`DemoVerisiniSifirla` ile sıfırl
 15. **`saydogan@` → 2025-2026 Bahar Bulut Bilişim → Dönem Değerlendirme**: DC olan öğrencilerde "DC Şartlı geçer"; tablonun altında "DC: Şartlı geçer. Kesin karar OBİS'te YANO'ya göre verilir." **Dönem Analiz Raporu** harf tablosunda ve PDF/Excel/Word'de "Açıklama" sütunu (DC → Şartlı geçer); harf sayıları aynı.
 
 Testler: `Sds.Tests/MultiFacultyTests.cs` (13), `Sds.Tests/RectorateHttpTests.cs` (1, gerçek HTTP + açılış verisi).
+
+## Görev 31-B: Rol listesi, kendi dersine geçiş, yardımcı listesi, Maksimum Puan 100, kitapçık sayısı
+Yeni örnek dosya yok, demo verisi değişmedi, migration yok. Referans değerler aynı: hoca dosyası **30,13 / 24 / 24,47**; 2025-2026 Bahar Bulut Bilişim **62,74 / 63,20 / %82,5**.
+Sınıflandırma: **Maksimum Puan sabit 100 = ZORUNLU (hoca sözlü)**; diğer maddeler BİZİM EKLEME.
+
+- **Maksimum Puan = 100:** sihirbaz Adım 2'de sadece gösterilir (çoktan seçmeli, açık uçlu, karma toplam); sunucu 100 dışını reddeder. Karmadaki "Çoktan Seçmeli Bölüm Puanı" (ör. 60) serbest, açık uçlu bölüm = 100 − bu değer.
+- **Sınav içi proje payı (değişmedi, zaten vardı):** Adım 4 → **Proje Notları Yükle**: Sınav % ve Proje % öğretim elemanı seçer (toplam 100). Sınav notu = soru puanı × Sınav%/100 + proje notu × Proje%/100 (ör. %30 proje: 80 × 0,7 + 90 × 0,3 = 83). Bonus önce uygulanır ve 100'de kesilir.
+- **Kitapçık Sayısı:** `optik-ornek.txt` (A ve B anahtar satırı) yüklenince Adım 2'de varsayılan **2 kitapçık (A, B)**; A'da "Cevap anahtarı – Kitapçık A", B'de "Cevap anahtarı – Kitapçık B" satırı seçili. Değiştirilebilir.
+
+### Tarayıcı kontrolü (Görev 31-B)
+1. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı**: **Rol** açılır liste, tek seçenek **Öğretim Üyesi**, seçili. Bir öğretim elemanında **Düzenle** → aynı liste. Kendi hesabınızda / bir bölüm başkanında liste pasif ve altında nedeni yazar. `myildirim@` → Kullanıcılar → Yeni Kullanıcı: aynı.
+2. **`myildirim@`** (üst çubukta **Yönetim** seçili) → **Bölüm Dersleri** → **3301778 Büyük Veri Analitiği** ("Sizin dersiniz") kartına tıkla → ders sayfası açılır, anahtar **Derslerim** (altın), menü Derslerim. İşlem Kayıtları: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)." Yönetim görünümünde **3301767 Bulut Bilişim**'e (başka hocanın) tıkla → anahtar **Yönetim**'de kalır, ders salt okunur.
+3. **`saydogan@` → 2025-2026 Bahar → Bulut Bilişim**: **Dönem Değerlendirme** kartında **Görüntüle** ve **Dönem Analiz Raporu** aynı renk ve boyda, alt alta tam genişlik, metin tek satır.
+4. **`saydogan@` → 2026-2027 Güz → Bulut Bilişim → Yardımcı Ekle**: listede **Prof. Dr. Hüseyin Kaplan YOK**; sıra: **Arş. Gör. Mert Yalın**, sonra Dr. Öğr. Üyesi Elif Karataş, Prof. Dr. Murat Yıldırım.
+5. **`saydogan@` → 2026-2027 Güz → Bulut Bilişim → Yeni Sınav Girişi** (Vize, Çoktan seçmeli) → Adım 1: `optik-ornek.txt` + `sinif-listesi-ornek.xlsx` → Adım 2: **Maksimum Puan 100** salt okunur ("Sabit: 100 (değiştirilemez)"); **Kitapçık Sayısı = 2 kitapçık (A, B)**; her kitapçıkta kendi anahtar satırı seçili. "Puanları Dinamik Dağıt" kapatılıp toplam 100 olmayan puanlarla **Kitapçığı Kaydet** → "Soru puanları toplamı (…) maksimum puana (100) eşit olmalıdır." ve kaydedilmez.
+6. Aynı derste **Açık uçlu** sınav → Adım 2: **Maksimum Puan 100** salt okunur; Eşit Dağıt / soru puanları aynen çalışır.
+7. (İsteğe bağlı) Adım 4 → **Proje Notları Yükle**: Sınav %70 + Proje %30 → not = soru × 0,7 + proje × 0,3; bonus sonrası not 100'ü geçmez.
+
+Testler: `Sds.Tests/Gorev31BTests.cs` (43 durum). Toplam **967** test.
