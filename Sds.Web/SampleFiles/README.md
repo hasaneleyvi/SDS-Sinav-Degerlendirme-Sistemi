@@ -472,3 +472,18 @@ Sınıflandırma: **Not 28 (gerekçe her zaman zorunlu) = ZORUNLU (Yönerge §3)
 8. **Not 29:** 2 kitapçıklı sınavda (`optik-ornek.txt`, A + B) **Adım 5** → "Kitapçık B" ızgarası: geniş ekranda 5 sütun, yatay kaydırma yok, her hücre "A1 →" + seçim; altta "0/25 dolduruldu", **Kaydet** pasif. **Hızlı doldur** alanı boş → **Uygula** pasif. **3** yaz → Uygula → A1→4 … A22→25, A23→1, A24→2, A25→3, "25/25 dolduruldu", Kaydet aktif; bir hücreyi temizleyip elle başka numara seçilebilir. Pencereyi daraltınca sütun sayısı 4 → 3 → 2'ye iner.
 
 Testler: `Sds.Tests/Gorev33Tests.cs` (12 durum) + `GradeChangeLogTests` (taslakta gerekçe, 5 durum). Toplam **984** test.
+
+## Görev 33-B: Grafik tasarım karşılaştırması, Hızlı Tur sadece düğmeyle, kitapçık kartları altın
+Yeni örnek dosya yok, demo verisi ve referans değerler aynı (30,13 / 24 / 24,47; 62,74). Sınıflandırma: hepsi **BİZİM EKLEME**.
+
+- **Puan Dağılımı (Not 27):** iki tasarım karşılaştırılıyor. **Tasarım 1 "Yumuşak"** (varsayılan): açık/yarı saydam kırmızı (50 altı) ve yeşil (50+) dolgu, sütunun sadece üst kenarında koyu çizgi, altın kesikli ortalama. **Tasarım 2 "Lacivert ve altın"**: 50 altı lacivert, 50+ altın, gri kesikli ortalama. Grafiğin sağ üstündeki **[Tasarım 1 | Tasarım 2]** anahtarı GEÇİCİDİR ve sadece Development'ta görünür; seçim sayfa yenilenince Tasarım 1'e döner.
+- **Hızlı Tur (Not 30):** artık kendiliğinden açılmaz (ilk girişte de). Üst çubuktaki **[? Hızlı Tur]** düğmesiyle açılır (dar ekranda sadece ?).
+- **Kitapçık eşleştirme (Not 31):** Adım 5 ızgarasında kart çerçeveleri turuncu yerine altın; dolu kartlarda daha kalın altın.
+
+### Tarayıcı kontrolü (Görev 33-B)
+1. **`rektorluk@`** → şifre değiştir → `/rektorluk`: **tur açılmaz**. Üst çubukta **[? Hızlı Tur]** (çerçeveli, ikon + yazı) → tur 1/7'den açılır, 1. adım bu düğmeyi vurgular, metin "üst çubuktaki Hızlı Tur düğmesiyle…". Atla → kapanır. Çıkış/giriş, sayfa yenile → yine açılmaz. Pencereyi telefon genişliğine daralt → düğmede sadece **?**.
+2. **`saydogan@`** → `/derslerim`: tur açılmaz; **Derslerim**'e geçen **`myildirim@`** için de açılmaz.
+3. **Not 27:** `saydogan@` → Bulut Bilişim → Yeni Sınav Girişi → Adım 1 `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` → Adım 2 → Adım 3 → **Adım 4**: grafik **Tasarım 1** ile gelir (açık kırmızı/yeşil dolgu, üstte koyu 3px çizgi, yuvarlak üst köşeler; altın kesikli "Ortalama 30,13"); sağ üstte **[Tasarım 1 | Tasarım 2]**. **Tasarım 2** → 0–49 lacivert, 50+ altın, gri kesikli çizgi + gri "Ortalama 30,13"; üstteki "Geçen/Kalan" kareleri de altın/lacivert. Adım 5'e gidip geri gel → Tasarım 2 kalır; **F5** → Tasarım 1. Değerler (Geçen 2 · Kalan 13, 20-29: 6 öğrenci) değişmedi. Aynı anahtar Analiz sayfasında ve Dönem Analiz Raporu harf grafiğinde de var. Production'da (`ASPNETCORE_ENVIRONMENT=Production`) anahtar görünmez, Tasarım 1.
+4. **Not 31:** 2 kitapçıklı sınavda (`optik-ornek.txt`) **Adım 5** → Kitapçık B ızgarası: boş kartlar ince altın çerçeve (turuncu yok); **Hızlı doldur 3 → Uygula** → dolu kartlar kalın altın çerçeve ("Sizin dersiniz" etiketiyle aynı ton).
+
+Testler: `Gorev33Tests` +2 (tur kendiliğinden açılmaz, tur metinleri Hızlı Tur düğmesini gösterir). Toplam **986** test.

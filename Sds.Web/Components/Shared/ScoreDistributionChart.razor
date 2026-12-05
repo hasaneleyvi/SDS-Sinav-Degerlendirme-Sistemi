@@ -2,11 +2,24 @@
    Aralıklar StatisticsService.CalculateDistribution'dan gelir; burada hesap yok (sadece yükseklik / yüzde / geçen-kalan toplamı).
    Görev 33 (Not 27): MudChart yerine sade HTML + CSS (yeni kütüphane yok) — kartın tüm genişliği, geniş ve üstü yuvarlak sütunlar,
    SİSTEM tema renkleri (50 altı Error, 50 ve üstü Success, ortalama çizgisi Secondary/altın), üstte "Geçen · Kalan · Ortalama"
-   etiketleri ve fareyle "20-29: 6 öğrenci (%40)" ipucu. Değerler (aralık sayıları) önceki grafikle aynı. *@
+   etiketleri ve fareyle "20-29: 6 öğrenci (%40)" ipucu. Değerler (aralık sayıları) önceki grafikle aynı.
+   Görev 33-B (Not 27): iki tasarım karşılaştırılıyor — Tasarım 1 "Yumuşak" (varsayılan; açık dolgu + üst kenarda koyu çizgi)
+   ve Tasarım 2 "Lacivert ve altın" (50 altı Primary, 50 ve üstü Secondary, gri ortalama). Sağ üstteki anahtar GEÇİCİ ve sadece
+   Development'ta görünür (ChartDesignPreview); seçim yapılınca diğer tasarım ve anahtar kaldırılacak. *@
+@inject IWebHostEnvironment Env
+@inject ChartDesignPreview Preview
 
-<div class="sds-dist">
+<div class="sds-dist sds-dist--d@(Preview.Design)">
     @* Üst etiketler: değerler aralık sayılarından hesaplanır; geçme eşiği StatisticsService.PassingScore (rapordaki "Başarı Oranı (≥ 50)") *@
     <div class="sds-dist__summary">
+        @if (Env.IsDevelopment())
+        {
+            @* GEÇİCİ: tasarım karşılaştırma anahtarı (sadece Development) *@
+            <div class="sds-dist__design" role="group" aria-label="Grafik tasarımı (geçici)">
+                <button type="button" class="@(Preview.Design == 1 ? "active" : null)" @onclick="() => Preview.Design = 1">Tasarım 1</button>
+                <button type="button" class="@(Preview.Design == 2 ? "active" : null)" @onclick="() => Preview.Design = 2">Tasarım 2</button>
+            </div>
+        }
         <span class="sds-dist__tag sds-dist__tag--pass"><span class="sds-dist__dot"></span>@PassLabel: @PassCount</span>
         <span class="sds-dist__sep">·</span>
         <span class="sds-dist__tag sds-dist__tag--fail"><span class="sds-dist__dot"></span>Kalan: @FailCount</span>
@@ -39,7 +52,7 @@
                             {
                                 <span class="sds-dist__value" style="bottom: @Pct(bin.Count, _top);">@bin.Count</span>
                             }
-                            <div class="sds-dist__bar @(Passing(bin) ? "sds-dist__bar--pass" : "sds-dist__bar--fail")"
+                            <div class="sds-dist__bar @(Passing(bin) ? "sds-dist__bar--pass" : "sds-dist__bar--fail") @(bin.Count == 0 ? "sds-dist__bar--zero" : null)"
                                  style="height: @Pct(bin.Count, _top);"></div>
                         </div>
                     </MudTooltip>

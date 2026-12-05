@@ -4,9 +4,9 @@
 @inject IServiceScopeFactory ScopeFactory
 @inject NavigationManager Navigation
 
-@* Görev 33 — Hızlı Tur (ÖNERİ, hoca sözlü). Rol/görünüm başına 4–7 adım (QuickTours). Kullanıcı o görünümle İLK girişte
-   (şifre değiştirmeden sonra) otomatik açılır; Turu Bitir / Atla "görüldü" kaydını veritabanına yazar (UserTourView).
-   Üst çubuktaki ? düğmesi turu istediği zaman yeniden başlatır. Adımın hedefi (menü öğesi / data-tour) sayfada yoksa
+@* Görev 33 — Hızlı Tur (ÖNERİ, hoca sözlü). Rol/görünüm başına 4–7 adım (QuickTours).
+   Görev 33-B (Not 30): tur KENDİLİĞİNDEN AÇILMAZ (ilk girişte de); sadece üst çubuktaki [? Hızlı Tur] düğmesi başlatır.
+   Turu Bitir / Atla "görüldü" kaydını yine yazar (UserTourView) ama bu kayıt otomatik açma için kullanılmaz. Adımın hedefi (menü öğesi / data-tour) sayfada yoksa
    kart ekranın ortasında, "Nerede:" satırıyla gösterilir. Tur sadece tanıtımdır; tıklamalar tur açıkken engellenir. *@
 @if (_open && _steps.Count > 0)
 {
@@ -88,23 +88,9 @@
 
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender || AuthState is null)
-            return;
-        var user = (await AuthState).User;
-        if (user.Identity?.IsAuthenticated != true || user.MustChangePassword())
-            return;
-        _userId = user.GetUserId();
-        await using var scope = ScopeFactory.CreateAsyncScope();
-        var store = new QuickTourStore(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-        _key = await store.KeyForAsync(_userId, user.GetActiveRole());
-        // İlk giriş: bu görünümün turu hiç görülmediyse otomatik açılır
-        if (!await store.IsSeenAsync(_userId, _key))
-            await StartAsync();
-    }
+    // Görev 33-B (Not 30): OnAfterRender'da otomatik açma YOK; tek giriş noktası StartAsync (üst çubuk düğmesi).
 
-    /// <summary>Turu baştan başlatır (üst çubuktaki ? düğmesi).</summary>
+    /// <summary>Turu baştan başlatır (üst çubuktaki "Hızlı Tur" düğmesi).</summary>
     public async Task StartAsync()
     {
         if (AuthState is not null)
@@ -141,7 +127,7 @@
         await LocateAsync();
     }
 
-    // Turu Bitir ve Atla: ikisi de "görüldü" sayılır (bir daha otomatik açılmaz)
+    // Turu Bitir ve Atla: ikisi de "görüldü" sayılır (sadece kayıt; tur zaten kendiliğinden açılmaz)
     private async Task FinishAsync()
     {
         _open = false;

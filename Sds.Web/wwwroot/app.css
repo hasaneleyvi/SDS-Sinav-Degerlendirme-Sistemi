@@ -378,7 +378,7 @@ h1:focus {
 
 
 /* ---------- Görev 33 (Not 27): Puan Dağılımı grafiği (ScoreDistributionChart) ----------
-   Sadece tema değişkenleri: 50 altı Error (Reddet), 50 ve üstü Success (Tamamlandı), ortalama Secondary (altın, "Sizin dersiniz"). */
+   Sadece tema değişkenleri. Renkler tasarıma göre (Görev 33-B): .sds-dist--d1 "Yumuşak", .sds-dist--d2 "Lacivert ve altın" (aşağıda). */
 .sds-dist { width: 100%; }
 
 .sds-dist__summary {
@@ -394,9 +394,7 @@ h1:focus {
 .sds-dist__tag { display: inline-flex; align-items: center; gap: 5px; color: var(--mud-palette-text-primary); }
 .sds-dist__sep { color: var(--mud-palette-text-disabled); }
 .sds-dist__dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.sds-dist__tag--pass .sds-dist__dot { background: var(--mud-palette-success); }
-.sds-dist__tag--fail .sds-dist__dot { background: var(--mud-palette-error); }
-.sds-dist__dash { width: 14px; height: 0; border-top: 2px dashed var(--mud-palette-secondary); display: inline-block; }
+.sds-dist__dash { width: 14px; height: 0; border-top: 2px dashed; display: inline-block; }
 
 .sds-dist__body { display: flex; width: 100%; padding-top: 18px; box-sizing: border-box; }
 
@@ -435,14 +433,14 @@ h1:focus {
 .sds-dist__bar {
     width: 100%;
     border-radius: 6px 6px 0 0;
+    box-sizing: border-box;
     transition: filter 0.15s;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
 
-.sds-dist__bar--pass { background: var(--mud-palette-success); }
-.sds-dist__bar--fail { background: var(--mud-palette-error); }
 .sds-dist__col:hover .sds-dist__bar { filter: brightness(0.88); }
+.sds-dist__bar--zero { visibility: hidden; }
 
 .sds-dist__value {
     position: absolute;
@@ -461,7 +459,7 @@ h1:focus {
     top: 0;
     bottom: 0;
     width: 0;
-    border-left: 2px dashed var(--mud-palette-secondary);
+    border-left: 2px dashed;
     pointer-events: none;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -476,8 +474,6 @@ h1:focus {
     font-weight: 600;
     padding: 1px 6px;
     border-radius: 4px;
-    background: var(--mud-palette-secondary);
-    color: var(--mud-palette-secondary-text);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
@@ -493,6 +489,45 @@ h1:focus {
 }
 
 .sds-dist__xaxis span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+
+/* Görev 33-B (Not 27): iki tasarım (GEÇİCİ karşılaştırma; seçilmeyen tasarım ve anahtar sonra kaldırılacak) */
+/* Tasarım 1 "Yumuşak": açık/yarı saydam dolgu, sadece üst kenarda 3px koyu çizgi; ortalama altın kesikli */
+.sds-dist--d1 .sds-dist__bar--fail { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 3px solid var(--mud-palette-error-darken); }
+.sds-dist--d1 .sds-dist__bar--pass { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 3px solid var(--mud-palette-success-darken); }
+.sds-dist--d1 .sds-dist__tag--fail .sds-dist__dot { background: rgba(var(--mud-palette-error-rgb), 0.18); border-top: 2px solid var(--mud-palette-error-darken); }
+.sds-dist--d1 .sds-dist__tag--pass .sds-dist__dot { background: rgba(var(--mud-palette-success-rgb), 0.20); border-top: 2px solid var(--mud-palette-success-darken); }
+.sds-dist--d1 .sds-dist__mean, .sds-dist--d1 .sds-dist__dash { border-color: var(--mud-palette-secondary); }
+.sds-dist--d1 .sds-dist__meanlabel { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); }
+
+/* Tasarım 2 "Lacivert ve altın": 50 altı Primary (üst çubuk laciverti), 50 ve üstü Secondary (altın); ortalama gri kesikli */
+.sds-dist--d2 .sds-dist__bar--fail, .sds-dist--d2 .sds-dist__tag--fail .sds-dist__dot { background: var(--mud-palette-primary); }
+.sds-dist--d2 .sds-dist__bar--pass, .sds-dist--d2 .sds-dist__tag--pass .sds-dist__dot { background: var(--mud-palette-secondary); }
+.sds-dist--d2 .sds-dist__mean, .sds-dist--d2 .sds-dist__dash { border-color: var(--mud-palette-text-secondary); }
+.sds-dist--d2 .sds-dist__meanlabel { background: var(--mud-palette-text-secondary); color: var(--mud-palette-surface); }
+
+/* GEÇİCİ: [ Tasarım 1 | Tasarım 2 ] anahtarı (sadece Development); özet satırının sağ üstünde */
+.sds-dist__design {
+    order: 99;
+    margin-left: auto;
+    display: inline-flex;
+    border: 1px solid var(--mud-palette-secondary);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.sds-dist__design button {
+    border: 0;
+    padding: 2px 10px;
+    font: inherit;
+    font-size: 0.72rem;
+    cursor: pointer;
+    background: transparent;
+    color: var(--mud-palette-text-secondary);
+}
+
+.sds-dist__design button.active { background: var(--mud-palette-secondary); color: var(--mud-palette-secondary-text); font-weight: 600; }
+
+@media print { .sds-dist__design { display: none; } }
 
 /* ---------- Görev 33 (Not 29): Kitapçık Soru Eşleştirme ızgarası (yatay kaydırma yok) ----------
    En fazla 5 sütun; hücre en az 8,5rem → dar ekranda otomatik 4, 3, 2, 1 sütun. */
@@ -514,7 +549,9 @@ h1:focus {
     min-width: 0;
 }
 
-.sds-booklet-cell--empty { border-color: var(--mud-palette-warning); }
+/* Görev 33-B (Not 31): çerçeve sistemin altın rengi (Secondary, "Sizin dersiniz" ile aynı); boş hücre ince, dolu hücre daha belirgin */
+.sds-booklet-cell { border-color: rgba(var(--mud-palette-secondary-rgb), 0.55); }
+.sds-booklet-cell:not(.sds-booklet-cell--empty) { border: 2px solid var(--mud-palette-secondary); padding: 3px 7px; }
 .sds-booklet-cell__label { font-weight: 600; white-space: nowrap; font-size: 0.85rem; }
 .sds-booklet-cell .mud-input-control { margin: 0 !important; min-width: 0; }
 
@@ -596,4 +633,13 @@ h1:focus {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
+}
+
+/* Görev 33-B (Not 30): üst çubukta [? Hızlı Tur] düğmesi (tur kendiliğinden açılmaz; tek giriş). Dar ekranda sadece ikon. */
+.sds-tour-btn { border-color: rgba(255, 255, 255, 0.6) !important; text-transform: none !important; white-space: nowrap; flex-shrink: 0; }
+.sds-tour-btn:hover { border-color: var(--mud-palette-secondary) !important; }
+
+@media (max-width: 599.98px) {
+    .sds-tour-btn__text { display: none; }
+    .sds-tour-btn .mud-button-icon-start { margin: 0; }
 }

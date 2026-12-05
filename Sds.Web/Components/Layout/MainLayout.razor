@@ -24,11 +24,10 @@
         <AuthorizeView>
             <Authorized>
                 @* Dar ekranda chip gizlenir, sadece Çıkış kalır *@
-                @* Görev 33: Hızlı Tur — turu istediği zaman yeniden başlatır *@
-                <MudTooltip Text="Hızlı Tur">
-                    <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline" Color="Color.Inherit" Class="mr-2"
-                                   aria-label="Hızlı Tur" data-tour="help" OnClick="StartTourAsync" />
-                </MudTooltip>
+                @* Görev 33: Hızlı Tur. Görev 33-B (Not 30): tur kendiliğinden açılmaz, tek giriş bu düğme → ikon + yazı (dar ekranda sadece ikon) *@
+                <MudButton Variant="Variant.Outlined" Color="Color.Inherit" Size="Size.Small" Class="sds-tour-btn mr-2"
+                           StartIcon="@Icons.Material.Outlined.HelpOutline" aria-label="Hızlı Tur" data-tour="help"
+                           OnClick="StartTourAsync"><span class="sds-tour-btn__text">Hızlı Tur</span></MudButton>
                 @{
                     var role = context.User.GetRole();
                 }

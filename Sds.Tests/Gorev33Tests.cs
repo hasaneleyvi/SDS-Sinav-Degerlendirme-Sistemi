@@ -114,6 +114,32 @@ public sealed class Gorev33Tests : IDisposable
         Assert.Equal(1, await _db.UserTourViews.CountAsync());
     }
 
+    // Görev 33-B (Not 30): tur kendiliğinden açılmaz (ilk girişte de); görüldü kaydı otomatik açma için okunmaz.
+    [Fact]
+    public void Quick_tour_does_not_open_automatically()
+    {
+        var source = File.ReadAllText(WebFile("Components", "Shared", "QuickTour.razor"));
+        Assert.DoesNotContain("OnAfterRenderAsync", source);
+        Assert.DoesNotContain("IsSeenAsync", source);
+        // Tek giriş noktası: üst çubuktaki "Hızlı Tur" düğmesi (ikon + yazı)
+        var layout = File.ReadAllText(WebFile("Components", "Layout", "MainLayout.razor"));
+        Assert.Contains("OnClick=\"StartTourAsync\"><span class=\"sds-tour-btn__text\">Hızlı Tur</span>", layout);
+    }
+
+    [Fact]
+    public void Tour_texts_point_to_quick_tour_button()
+    {
+        foreach (var step in QuickTours.AllKeys.SelectMany(QuickTours.Steps))
+        {
+            Assert.DoesNotContain("? düğme", step.Text);
+            Assert.NotEqual("Üst çubuk: ?", step.Where);
+        }
+        Assert.Contains(QuickTours.Steps(QuickTours.Instructor), s => s.Text.Contains("Hızlı Tur düğmesi"));
+    }
+
+    private static string WebFile(params string[] parts) =>
+        Path.GetFullPath(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "Sds.Web", .. parts]));
+
     // ---------- Not 27: grafik etiketleri ----------
 
     [Fact]

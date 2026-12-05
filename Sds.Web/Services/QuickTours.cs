@@ -53,7 +53,7 @@ public static class QuickTours
     {
         Rectorate =>
         [
-            new("Hoş geldiniz", "Bu kısa tur Rektörlük ekranlarını tanıtır. Turu üst çubuktaki ? düğmesiyle istediğiniz zaman tekrar açabilirsiniz.", Help, "Üst çubuk: ?"),
+            new("Hoş geldiniz", "Bu kısa tur Rektörlük ekranlarını tanıtır. Turu üst çubuktaki Hızlı Tur düğmesiyle istediğiniz zaman tekrar açabilirsiniz.", Help, "Üst çubuk: Hızlı Tur"),
             new("Fakülteler", "Fakülte ekler, adını düzenler ve her fakülteye bir Dekanlık hesabı atarsınız.", Nav("/yonetim/fakulteler"), "Menü: Fakülteler"),
             new("Dekanlık Hesapları", "Dekanlık hesaplarını oluşturur, düzenler ve şifrelerini sıfırlarsınız.", Nav("/yonetim/kullanicilar"), "Menü: Dekanlık Hesapları"),
             new("Şifre Talepleri", "Dekanlık hesaplarından gelen şifre sıfırlama taleplerini burada onaylarsınız.", Nav("/yonetim/sifre-talepleri"), "Menü: Şifre Talepleri"),
@@ -63,7 +63,7 @@ public static class QuickTours
         ],
         Dean =>
         [
-            new("Yönetim Paneli", "Fakültenizin özeti ve bekleyen işler burada. Turu üst çubuktaki ? düğmesiyle tekrar açabilirsiniz.", Nav("/yonetim"), "Menü: Yönetim Paneli"),
+            new("Yönetim Paneli", "Fakültenizin özeti ve bekleyen işler burada. Turu üst çubuktaki Hızlı Tur düğmesiyle tekrar açabilirsiniz.", Nav("/yonetim"), "Menü: Yönetim Paneli"),
             new("Bölümler", "Fakültenizin bölümlerini ekler ve bölüm başkanlarını atarsınız.", Nav("/yonetim/bolumler"), "Menü: Bölümler"),
             new("Kullanıcılar", "Öğretim elemanı hesaplarını oluşturur ve düzenlersiniz. Şifre talepleri ayrı menüdedir.", Nav("/yonetim/kullanicilar"), "Menü: Kullanıcılar"),
             new("Dönemler", "Akademik dönemleri ekler, aktif dönemi seçer ve dersleri yeni döneme aktarırsınız.", Nav("/yonetim/donemler"), "Menü: Dönemler"),
@@ -73,7 +73,7 @@ public static class QuickTours
         ],
         DepartmentHead =>
         [
-            new("Yönetim Paneli", "Bölümünüzün özeti ve bekleyen işler burada. Turu üst çubuktaki ? düğmesiyle tekrar açabilirsiniz.", Nav("/yonetim"), "Menü: Yönetim Paneli"),
+            new("Yönetim Paneli", "Bölümünüzün özeti ve bekleyen işler burada. Turu üst çubuktaki Hızlı Tur düğmesiyle tekrar açabilirsiniz.", Nav("/yonetim"), "Menü: Yönetim Paneli"),
             new("Bölüm Dersleri", "Bölümünüzün tüm dersleri. Başka hocaların derslerini sadece görüntülersiniz; \"Sizin dersiniz\" kartı sizi Derslerim'e geçirir.", Nav("/derslerim"), "Menü: Bölüm Dersleri"),
             new("Kullanıcılar", "Bölümünüzün öğretim elemanı hesaplarını ve şifre taleplerini yönetirsiniz.", Nav("/yonetim/kullanicilar"), "Menü: Kullanıcılar"),
             new("Dönemler ve Bologna", "Dersleri döneme aktarır, sorumlu eğitmen atarsınız. Ders bilgilerini Bologna Aktarımı ile güncellersiniz.", Nav("/yonetim/donemler"), "Menü: Dönemler"),
@@ -97,7 +97,7 @@ public static class QuickTours
             new("Yeni Sınav Girişi", "Sınav kartındaki Yeni Sınav Girişi ile 5 adımlı sihirbaz açılır.", "[data-tour='new-exam']", "Ders sayfası: sınav kartı"),
             new("Sihirbazın 5 adımı", "1 Dosya Yükleme (optik + sınıf listesi) · 2 Cevap Anahtarı (kitapçıklar, iptal soru) · 3 Veri Eşleştirme (hatalı numaralar) · 4 Not Düzenleme (bonus, itiraz; gerekçe zorunlu) · 5 Öğrenme Çıktıları (kitapçık ve soru eşleştirme).", "[data-tour='wizard']", "Sınav sayfası: adımlar"),
             new("Analiz", "Sınav tamamlanınca kartın ⋮ menüsünden Analiz'i açın: istatistikler, soru analizi, öğrenme çıktısı başarısı ve öneriler.", "[data-tour='exam-menu']", "Sınav kartı: ⋮ → Analiz"),
-            new("Tekrar izleme", "Turu istediğiniz zaman üst çubuktaki ? düğmesiyle tekrar açabilirsiniz.", Help, "Üst çubuk: ?")
+            new("Tekrar izleme", "Turu istediğiniz zaman üst çubuktaki Hızlı Tur düğmesiyle tekrar açabilirsiniz.", Help, "Üst çubuk: Hızlı Tur")
         ]
     };
 }

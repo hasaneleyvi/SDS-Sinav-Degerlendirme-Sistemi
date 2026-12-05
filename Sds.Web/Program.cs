@@ -67,6 +67,7 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<RoleSwitchService>();
+builder.Services.AddScoped<ChartDesignPreview>(); // GEÇİCİ (Görev 33-B): grafik tasarım karşılaştırma anahtarı
 builder.Services.AddScoped<EvaluationStatusService>();
 builder.Services.AddScoped<CourseService>();
 builder.Services.AddScoped<IExamService, ExamService>();
