@@ -31,9 +31,8 @@ public static class SeedData
         // Veritabanı doluysa hiçbir şey ekleme (kopya oluşmasın); sadece eski kayıtların Ad/Soyad alanlarını doldur
         if (await db.Users.AnyAsync())
         {
-            // Görev 25/34/36: her fakültenin optik şablonları — yoksa "Standart Form" (eski tek ayar kaydı) + "Alternatif Form" +
-            // hocanın gerçek formu "Fakülte Formu (2026)" (varsayılan); optik yüklenmiş eski sınavlar Standart Form'a bağlanır.
-            // Şablonu olan fakülteye dokunulmaz.
+            // Görev 25/34/36, Faz 4: şablonu olmayan fakülteye hocanın gerçek formu "Fakülte Formu (2026)" (varsayılan) eklenir;
+            // eski veritabanında şablonsuz ayar kaydı varsa "Standart Form" uyumluluk şablonuna bağlanır. Şablonu olan fakülteye dokunulmaz.
             await OptikTemplateStore.EnsureAllFacultiesAsync(db);
             await BackfillNamesAsync(db);
             // Görev 36: Rektörlük hesabı yoksa (Görev 36 öncesi veritabanı) oluşturulur; yoksa yedekleme ve fakülte yönetimi kimsede kalmazdı
@@ -177,7 +176,7 @@ public static class SeedData
             architecture.DeanUserId = architectureDean.Id;
         await db.SaveChangesAsync();
 
-        // Görev 25/34/36: her fakültenin optik şablonları (Standart, Alternatif, Fakülte Formu = varsayılan)
+        // Görev 25/34/36, Faz 4 (Not 24): her fakültenin tek hazır optik şablonu "Fakülte Formu (2026)" (varsayılan)
         await OptikTemplateStore.EnsureAllFacultiesAsync(db);
 
         // Örnek işlem kayıtları: demo kurulumunda gerçekten yapılanlar (Dekanlık adına). Geçmiş dönem sınavları
@@ -212,7 +211,8 @@ public static class SeedData
             Console.WriteLine($"Rektörlük hesabı: {rectorate.Email} · geçici şifre (bir kez gösterilir): {rectoratePassword}");
 
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
-        var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles");
+        // Faz 4 (Not 25): kaynak dosyalar SampleFiles/Demo-Veri (Fakülte Formu düzeni)
+        var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles", DemoPastTermSeeder.DemoFolder);
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
         await SeedOlderExamAsync(provider, db, olderTerm, term, olderCloud.Id, instructor1.Id, sampleDir);
         // Görev 30-A: soru bankası demosu — iki dönemin Ara Sınavına soru metinleri (bazıları aynı); puanlar değişmez
@@ -249,7 +249,7 @@ public static class SeedData
     {
         if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
             || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.ClassListFile)))
             return;
 
         await SetActiveTermAsync(db, olderTerm.Id);
@@ -279,7 +279,7 @@ public static class SeedData
     {
         if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
             || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.ClassListFile)))
         {
             Console.WriteLine("Örnek dosyalar bulunamadı; geçmiş dönem sınavı eklenmedi.");
             return;

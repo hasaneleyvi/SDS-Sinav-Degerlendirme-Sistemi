@@ -63,11 +63,7 @@ public sealed class TermEvaluationTests : IDisposable
         _db.GradingRules.AddRange(
             GradingRuleService.CreateRule(_pastTerm, GradeRules.Default),
             GradingRuleService.CreateRule(_activeTerm, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         head.Department = dept;
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, dept, head);
@@ -83,7 +79,7 @@ public sealed class TermEvaluationTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
 
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     private async Task CloseTermAsync()
     {

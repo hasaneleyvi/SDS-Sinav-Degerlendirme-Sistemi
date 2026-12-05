@@ -150,11 +150,7 @@ public sealed class OutcomeAnalysisDemoTests : IDisposable
         _db.AddRange(_activeTerm, owner, course);
         foreach (var t in new[] { _pastTerm, _activeTerm })
             _db.GradingRules.Add(GradingRuleService.CreateRule(t, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         (_courseId, _ownerId) = (course.Id, owner.Id);
     }
@@ -171,7 +167,7 @@ public sealed class OutcomeAnalysisDemoTests : IDisposable
     private async Task<(int Vize, int Final)> SeedAsync(bool closeTerm = true)
     {
         var sp = _scope.ServiceProvider;
-        var dir = Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+        var dir = TestSamples.DemoDir;
         await Get<TermService>().SetActiveAsync(_pastTerm.Id, UserRole.Admin);
         _db.ChangeTracker.Clear();
         var vize = await DemoPastTermSeeder.CreateCompletedVizeAsync(sp, _courseId, _ownerId, dir);

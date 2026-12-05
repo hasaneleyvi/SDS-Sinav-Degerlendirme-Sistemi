@@ -256,7 +256,7 @@ else
                         @(_busy ? "Kaydediliyor..." : "Kaydet")
                     </MudButton>
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.RestartAlt"
-                               Disabled="_busy" OnClick="ResetToDefaults">Standart Düzene Dön</MudButton>
+                               Disabled="_busy" OnClick="ResetToDefaults">Fakülte Formu Düzenine Dön</MudButton>
                 }
                 <MudButton Variant="Variant.Text" Disabled="_busy" OnClick="CloseEditor">@(_canEdit ? "Vazgeç" : "Kapat")</MudButton>
             </div>
@@ -400,7 +400,7 @@ else
         RefreshPreview();
     }
 
-    // Yeni: Standart Form düzeniyle başlar, ad boş
+    // Yeni: Fakülte Formu (2026) düzeniyle başlar, ad boş (Faz 4, Not 24)
     private void StartNew()
     {
         var form = Settings.GetDefaults();
@@ -545,6 +545,6 @@ else
         _form = Settings.GetDefaults();
         _form.Name = name;
         RefreshPreview();
-        Snackbar.Add("Standart Form düzeni yüklendi. Kalıcı olması için Kaydet'e basın.", Severity.Info);
+        Snackbar.Add("Fakülte Formu (2026) düzeni yüklendi. Kalıcı olması için Kaydet'e basın.", Severity.Info);
     }
 }

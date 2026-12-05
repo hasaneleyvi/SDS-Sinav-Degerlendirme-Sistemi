@@ -59,11 +59,7 @@ public sealed class ClosedTermTests : IDisposable
         var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = _pastTerm, EducationType = EducationType.Normal, ClassLevel = 4, Department = dept };
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         _db.AddRange(_activeTerm, owner, course);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         (_courseId, _ownerId) = (course.Id, owner.Id);
     }
@@ -77,7 +73,7 @@ public sealed class ClosedTermTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
 
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     /// <summary>Demo seeder ile tamamlanmış Vize oluşturur, sonra geçmiş dönemi kapatır.</summary>
     private async Task<int> CreateClosedExamAsync()

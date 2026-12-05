@@ -1,4 +1,5 @@
-// Sahte örnek dosyaları üretir (Sds.Web/SampleFiles).
+// Sahte örnek dosyaları üretir (Sds.Web/SampleFiles: Demo-Veri/, Ozel-Durumlar/, Yapay-Zeka/; Faz 4 klasör düzeni).
+// Hoca/ (hocanın dosyaları) ve Bologna/ (elle yazılmış JSON) bu betikle ÜRETİLMEZ.
 // Çalıştırma: dotnet run tools/GenerateSamples.cs
 #:project ../Sds.Web/Sds.Web.csproj
 
@@ -13,6 +14,9 @@ var outDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
 if (!Directory.Exists(outDir))
     outDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "Sds.Web", "SampleFiles"));
 Directory.CreateDirectory(outDir);
+// Faz 4 (Not 25): demo veritabanının kaynağı (Demo-Veri) ve karşılığı olmayan özel durum örnekleri (Ozel-Durumlar)
+var demoDir = Directory.CreateDirectory(Path.Combine(outDir, "Demo-Veri")).FullName;
+var specialDir = Directory.CreateDirectory(Path.Combine(outDir, "Ozel-Durumlar")).FullName;
 
 const int QuestionCount = 25;
 var names = SeedData.StudentNames;
@@ -24,8 +28,18 @@ var keyB = new char[QuestionCount];
 for (var i = 0; i < QuestionCount; i++)
     keyB[(i + 3) % QuestionCount] = keyA[i];
 
-string Line(string no, string name, char booklet, IEnumerable<char?> answers) =>
-    no.PadRight(9) + "F" + name.PadRight(30) + booklet + new string(answers.Select(a => a ?? ' ').ToArray());
+// Faz 4 (Not 24): "Fakülte Formu (2026)" düzeni (hocanın gerçek çıktısıyla aynı; 1 tabanlı): Öğrenci No 1–9 · 19. konum "1"
+// (anahtar satırında boş; okunmaz) · Kitapçık 21 · Ad Soyad 22–42 (21 karakter) · Cevaplar 43–67. Anahtar satırının numarası "000000000".
+// Öğrenciler, kitapçıklar ve cevaplar eski "Standart Form" dosyalarıyla AYNI (sadece sütun konumları değişti).
+const int AnswersIndex = 42;   // 0 tabanlı
+string Line(string no, string name, char booklet, IEnumerable<char?> answers)
+{
+    var key = no.Length == 0;
+    if (name.Length > 21)
+        throw new InvalidOperationException($"Ad Soyad 21 karakteri geçemez: {name}");
+    return (key ? "000000000" : no.PadRight(9)) + new string(' ', 9) + (key ? ' ' : '1') + ' ' + booklet
+        + name.PadRight(21) + new string(answers.Select(a => a ?? ' ').ToArray());
+}
 
 var lines = new List<string>
 {
@@ -52,29 +66,24 @@ for (var i = 0; i < names.Length; i++)
     lines.Add(Line(no, names[i], booklet, answers));
 }
 
-File.WriteAllText(Path.Combine(outDir, "optik-ornek.txt"), string.Join("\r\n", lines) + "\r\n", Encoding.GetEncoding(1254));
+File.WriteAllText(Path.Combine(demoDir, "optik-ornek.txt"), string.Join("\r\n", lines) + "\r\n", Encoding.GetEncoding(1254));
 
 // Görev 25-A: optik-cift-isaret-ornek.txt = optik-ornek.txt + 4 çift işaret ('*') + 1 geçersiz karakter ('X').
-// Değişen cevapların hepsi önceden DOĞRUYDU. Satır: lines indeksi (0, 1 = anahtar); soru q → satırdaki 40 + q. karakter.
+// Değişen cevapların hepsi önceden DOĞRUYDU. Satır: lines indeksi (0, 1 = anahtar); soru q → satırdaki AnswersIndex + q - 1. karakter.
 var doubleLines = lines.ToList();
 void Mark(int line, int question, char mark)
 {
     var chars = doubleLines[line].ToCharArray();
-    chars[40 + question] = mark;
+    chars[AnswersIndex + question - 1] = mark;
     doubleLines[line] = new string(chars);
 }
 Mark(4, 1, '*'); Mark(4, 2, '*');   // 233011003 Mehmet Çelik (A) S1, S2
 Mark(5, 1, '*');                    // 233011004 Fatma Şahin (B) S1
 Mark(6, 3, '*');                    // 233011005 Mustafa Öztürk (A) S3
 Mark(7, 4, 'X');                    // 233011006 Zeynep Kaya (B) S4 — geçersiz
-File.WriteAllText(Path.Combine(outDir, "optik-cift-isaret-ornek.txt"), string.Join("\r\n", doubleLines) + "\r\n", Encoding.GetEncoding(1254));
+File.WriteAllText(Path.Combine(specialDir, "optik-cift-isaret-ornek.txt"), string.Join("\r\n", doubleLines) + "\r\n", Encoding.GetEncoding(1254));
 
-// Görev 25-B: optik-alternatif-ornek.txt = aynı veri, "Alternatif Form" düzeni:
-// Ad Soyad 1–30 · Öğrenci No 31–39 · F 40 · boş 41–44 · Kitapçık 45 · Cevaplar 46–70 (1 tabanlı sütunlar)
-var alternativeLines = lines.Select(l => l.Substring(10, 30) + l.Substring(0, 9) + l[9] + "    " + l.Substring(40, 26));
-File.WriteAllText(Path.Combine(outDir, "optik-alternatif-ornek.txt"), string.Join("\r\n", alternativeLines) + "\r\n", Encoding.GetEncoding(1254));
-
-void WriteList(string file, IEnumerable<(string No, string Name)> rows)
+void WriteList(string path, IEnumerable<(string No, string Name)> rows)
 {
     using var wb = new XLWorkbook();
     var ws = wb.AddWorksheet("Liste");
@@ -88,15 +97,11 @@ void WriteList(string file, IEnumerable<(string No, string Name)> rows)
         ws.Cell(r, 2).Value = name;
         r++;
     }
-    wb.SaveAs(Path.Combine(outDir, file));
+    wb.SaveAs(path);
 }
 
-WriteList("sinif-listesi-ornek.xlsx", names.Select((n, i) => ((233011001 + i).ToString(), n)));
-WriteList("sinif-listesi-2.xlsx",
-[
-    ("233011041", "Selin Karahan"), ("233011042", "Taner Öncü"), ("233011043", "Gamze Ürkmez"),
-    ("233011044", "Orhan Çağlayan"), ("233011045", "İpek Şanlı")
-]);
+// Faz 4 (Not 25): ikinci şube listesi (sinif-listesi-2.xlsx) kaldırıldı; birleştirme testi listeyi kendisi üretir (TestSamples)
+WriteList(Path.Combine(demoDir, "sinif-listesi-ornek.xlsx"), names.Select((n, i) => ((233011001 + i).ToString(), n)));
 
 // Proje notları (OBİS yapısı): 233011015 eksik, 233011099 sınıf listesinde yok
 var projectRng = new Random(13);
@@ -120,7 +125,7 @@ using (var wb = new XLWorkbook())
         ws.Cell(r, 3).Value = 50 + projectRng.Next(0, 101) / 2m;   // 50-100, yarım puanlı
         r++;
     }
-    wb.SaveAs(Path.Combine(outDir, "proje-notlari-ornek.xlsx"));
+    wb.SaveAs(Path.Combine(specialDir, "proje-notlari-ornek.xlsx"));
 }
 
 // Açık uçlu (klasik) sınav notları: OGRENCINO, ADSOYAD, S1..S5 (her soru 20 puan, yarım puanlı).
@@ -155,7 +160,7 @@ using (var wb = new XLWorkbook())
             ws.Cell(r, 5).Value = 25;   // S3: sınır dışı
         r++;
     }
-    wb.SaveAs(Path.Combine(outDir, "klasik-notlar-ornek.xlsx"));
+    wb.SaveAs(Path.Combine(specialDir, "klasik-notlar-ornek.xlsx"));
 }
 
 // Karma sınavın açık uçlu bölümü (optik-ornek.txt ile birlikte): OGRENCINO, ADSOYAD, S26, S27, S28 (15 + 15 + 10 = 40 puan).
@@ -194,7 +199,7 @@ using (var wb = new XLWorkbook())
         }
         r++;
     }
-    wb.SaveAs(Path.Combine(outDir, "karma-acik-uclu-ornek.xlsx"));
+    wb.SaveAs(Path.Combine(specialDir, "karma-acik-uclu-ornek.xlsx"));
 }
 
 // Final (optik-final-ornek.txt): aynı 40 kişilik liste ve aynı düzen (A/B kitapçık, B = A + 3), yeni anahtar.
@@ -235,18 +240,18 @@ for (var i = 0; i < names.Length; i++)
     });
     finalLines.Add(Line((233011001 + i).ToString(), names[i], booklet, answers));
 }
-File.WriteAllText(Path.Combine(outDir, "optik-final-ornek.txt"), string.Join("\r\n", finalLines) + "\r\n", Encoding.GetEncoding(1254));
+File.WriteAllText(Path.Combine(demoDir, "optik-final-ornek.txt"), string.Join("\r\n", finalLines) + "\r\n", Encoding.GetEncoding(1254));
 
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Görev 26: yapay zekâ cevap anahtarı ayrıştırma örnekleri (SampleFiles/AI): soru-kitapcigi-A.pdf ve soru-kitapcigi-A.docx.
+// Görev 26: yapay zekâ cevap anahtarı ayrıştırma örnekleri (SampleFiles/Yapay-Zeka): soru-kitapcigi-A.pdf ve soru-kitapcigi-A.docx.
 // 25 soru × 5 seçenek × 4 puan; doğru cevaplar optik-ornek.txt A anahtarıyla AYNI (keyA). Kasıtlı durumlar:
 //   S7  → sadece görsel (metin/seçenek/cevap görselde) → Okunamadı (doğrusu D)
 //   S14 → "Cevap: D ya da C" → Düşük güven, öneri D (yanlış) → öğretim elemanı C yapar
 //   Başlıkta öğretim elemanı adı + e-postası → kimliksizleştirmede maskelenir
 // Yazım: PdfPig (PdfDocumentBuilder + Windows Arial TrueType, Türkçe karakter için) ve DocumentFormat.OpenXml.
 // ---------------------------------------------------------------------------------------------------------------------
-var aiDir = Path.Combine(outDir, "AI");
+var aiDir = Path.Combine(outDir, "Yapay-Zeka");
 Directory.CreateDirectory(aiDir);
 
 const int ImageOnlyQuestion = 7;

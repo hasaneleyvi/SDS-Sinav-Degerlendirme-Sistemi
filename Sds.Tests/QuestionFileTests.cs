@@ -10,7 +10,7 @@ namespace Sds.Tests;
 
 /// <summary>
 /// Görev 26-B: soru dosyası (PDF/Word) yükleme ve metin çıkarma (Yönerge §3 adım 1).
-/// Örnekler: SampleFiles/AI/soru-kitapcigi-A.pdf ve .docx.
+/// Örnekler: SampleFiles/Yapay-Zeka/soru-kitapcigi-A.pdf ve .docx.
 /// </summary>
 public sealed class QuestionFileTests : IDisposable
 {
@@ -53,7 +53,7 @@ public sealed class QuestionFileTests : IDisposable
         _connection.Dispose();
     }
 
-    private static string SamplePath(string name) => Path.Combine(AppContext.BaseDirectory, "SampleFiles", "AI", name);
+    private static string SamplePath(string name) => TestSamples.File("Yapay-Zeka", name);
 
     private static ExamUploadFile Sample(string name) => new(name, File.OpenRead(SamplePath(name)));
 

@@ -6,7 +6,8 @@ namespace Sds.Web.Data;
 
 /// <summary>
 /// Demo: geçmiş dönemde TAMAMLANMIŞ Vize ve Final sınavları. Veri elle yazılmaz; sihirbazın kullandığı servisler
-/// örnek dosyalarla (optik-ornek.txt / optik-final-ornek.txt + sinif-listesi-ornek.xlsx) çalıştırılır, puanlar gerçek hesaplanır.
+/// örnek dosyalarla (SampleFiles/Demo-Veri: optik-ornek.txt / optik-final-ornek.txt + sinif-listesi-ornek.xlsx; Faz 4: "Fakülte Formu (2026)"
+/// düzeninde) çalıştırılır, puanlar gerçek hesaplanır.
 /// Servisler kapalı dönemde değişikliği reddettiği için çağıran, dersin dönemini bu sırada aktif tutmalıdır.
 /// </summary>
 public static class DemoPastTermSeeder
@@ -37,6 +38,35 @@ public static class DemoPastTermSeeder
 
     public const string VizeOptikFile = "optik-ornek.txt";
     public const string FinalOptikFile = "optik-final-ornek.txt";
+    public const string ClassListFile = "sinif-listesi-ornek.xlsx";
+
+    /// <summary>Faz 4 (Not 25): demo veritabanının kaynak dosyalarının klasörü (SampleFiles altında).</summary>
+    public const string DemoFolder = "Demo-Veri";
+
+    /// <summary>2025-2026 Bahar soru → ÖÇ (0 tabanlı sıra): ÖÇ1 → 1-8, ÖÇ2 → 9-16, ÖÇ3 → 17-25.</summary>
+    public static int SpringOutcomeIndex(int question) => question <= 8 ? 0 : question <= 16 ? 1 : 2;
+
+    /// <summary>
+    /// Faz 4 (MÜDEK / Sürekli İyileştirme demosu): 2024-2025 Güz'de ÖÇ3 sadece bu sorularla ölçüldü (iki sınavda da);
+    /// 18, 19, 21, 22, 24, 25 ÖÇ2'ye bağlıydı. Güz ÖÇ3 %61,8 (47/76) → karar → Bahar ÖÇ3 %86,8 (66/76). Puanlar DEĞİŞMEZ
+    /// (sadece soru ↔ ÖÇ ilişkisi): Güz dönem ortalaması 62,00 / %85,0 aynı.
+    /// </summary>
+    public static readonly int[] OlderOutcome3Questions = [17, 20, 23];
+
+    /// <summary>2024-2025 Güz soru → ÖÇ (0 tabanlı sıra): ÖÇ1 → 1-8, ÖÇ3 → 17, 20, 23, ÖÇ2 → diğerleri.</summary>
+    public static int OlderOutcomeIndex(int question) =>
+        question <= 8 ? 0 : OlderOutcome3Questions.Contains(question) ? 2 : 1;
+
+    /// <summary>
+    /// 2024-2025 Güz Bulut Bilişim (Görev 23-C karşılaştırma + Faz 4 MÜDEK demosu): aynı iki dosya TERS sırayla (Ara Sınav =
+    /// optik-final-ornek.txt, Final = optik-ornek.txt), eski ÖÇ3 metni ve <see cref="OlderOutcomeIndex"/> eşleştirmesi.
+    /// Servisler kapalı dönemde değişikliği reddettiği için çağıran dönemi bu sırada aktif tutmalıdır.
+    /// </summary>
+    public static async Task CreateOlderTermExamsAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir)
+    {
+        await CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Vize, FinalOptikFile, OlderOutcomeTexts, OlderOutcomeIndex);
+        await CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Final, VizeOptikFile, OlderOutcomeTexts, OlderOutcomeIndex);
+    }
 
     /// <summary>Vize'yi oluşturur, sihirbazın 5 adımını çalıştırır ve dersin öğrenme çıktılarını ekler. Başarılıysa sınav Id'si, yoksa hata fırlatır.</summary>
     public static Task<int> CreateCompletedVizeAsync(IServiceProvider services, int courseId, int instructorId, string sampleDir) =>
@@ -50,7 +80,8 @@ public static class DemoPastTermSeeder
         CreateCompletedExamAsync(services, courseId, instructorId, sampleDir, ExamType.Final, FinalOptikFile);
 
     public static async Task<int> CreateCompletedExamAsync(IServiceProvider services, int courseId, int instructorId,
-        string sampleDir, ExamType examType, string optikFile, IReadOnlyList<string>? outcomeTexts = null)
+        string sampleDir, ExamType examType, string optikFile, IReadOnlyList<string>? outcomeTexts = null,
+        Func<int, int>? outcomeIndexOfQuestion = null)
     {
         const UserRole role = UserRole.OgretimUyesi;
         var exams = services.GetRequiredService<IExamService>();
@@ -64,17 +95,13 @@ public static class DemoPastTermSeeder
         Ensure(created.Status == CreateExamStatus.Created, $"Sınav oluşturulamadı: {created.Status}");
         var examId = created.Exam!.Id;
 
-        // Adım 1: dosyalar. Örnek dosyalar Standart Form düzeninde: varsayılan şablon (Görev 34: Fakülte Formu) değil, Standart Form açıkça seçilir
-        // Görev 36: şablonlar fakülte bazlı → dersin fakültesinin Standart Form'u
-        var facultyId = await FacultyScope.OfCourseAsync(db, courseId);
-        var standardId = await db.OptikTemplates.AsNoTracking()
-            .Where(t => t.Name == OptikTemplateStore.StandardName && (t.FacultyId == facultyId || t.FacultyId == null))
-            .OrderByDescending(t => t.FacultyId).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+        // Adım 1: dosyalar. Faz 4 (Not 24): örnek dosyalar "Fakülte Formu (2026)" düzeninde → şablon seçilmez, dersin fakültesinin
+        // VARSAYILAN şablonu (Fakülte Formu) kullanılır (sihirbazdaki gibi)
         await using (var optik = File.OpenRead(Path.Combine(sampleDir, optikFile)))
-        await using (var list = File.OpenRead(Path.Combine(sampleDir, "sinif-listesi-ornek.xlsx")))
+        await using (var list = File.OpenRead(Path.Combine(sampleDir, ClassListFile)))
         {
             var upload = await files.UploadAsync(examId, new ExamUploadFile(optikFile, optik),
-                [new ExamUploadFile("sinif-listesi-ornek.xlsx", list)], instructorId, role, standardId);
+                [new ExamUploadFile(ClassListFile, list)], instructorId, role, null);
             Ensure(upload.Status == ExamFileStatus.Ok, string.Join("; ", upload.Errors));
         }
         await exams.SaveCurrentStepAsync(examId, 2, instructorId, role);
@@ -108,9 +135,10 @@ public static class DemoPastTermSeeder
                 Ensure((await outcomes.AddOutcomeAsync(courseId, text, instructorId, role)).Ok, "Öğrenme çıktısı eklenemedi.");
         }
         var outcomeIds = (await outcomes.GetOutcomesAsync(courseId, instructorId, role)).Outcomes.Select(o => o.Id).ToList();
-        // ÖÇ1 → 1-8, ÖÇ2 → 9-16, ÖÇ3 → 17-25
+        // Varsayılan (Bahar): ÖÇ1 → 1-8, ÖÇ2 → 9-16, ÖÇ3 → 17-25; Güz: OlderOutcomeIndex
+        var indexOf = outcomeIndexOfQuestion ?? SpringOutcomeIndex;
         var links = Enumerable.Range(1, QuestionCount)
-            .Select(q => (outcomeIds[q <= 8 ? 0 : q <= 16 ? 1 : 2], q))
+            .Select(q => (outcomeIds[indexOf(q)], q))
             .ToList();
         Ensure((await outcomes.SaveMatrixAsync(examId, links, instructorId, role)).Ok, "Çıktı-soru ilişkisi kaydedilemedi.");
         var done = await outcomes.CompleteExamAsync(examId, instructorId, role);

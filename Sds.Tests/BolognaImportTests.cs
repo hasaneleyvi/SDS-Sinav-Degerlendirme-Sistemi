@@ -63,7 +63,7 @@ public sealed class BolognaImportTests : IDisposable
         _connection.Dispose();
     }
 
-    private static string Dir => Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Bologna");
+    private static string Dir => TestSamples.BolognaDir;
 
     private BolognaImportService Service() => new(_db, new DemoBolognaService(Dir), new AuditService(_db));
 

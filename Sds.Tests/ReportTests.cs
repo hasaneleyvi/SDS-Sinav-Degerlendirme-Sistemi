@@ -106,11 +106,7 @@ public sealed class ReportTests : IDisposable
         _db.AddRange(owner, other, head, otherHead, admin, older, past, active, otherDept);
         foreach (var t in new[] { _olderTerm, _pastTerm, _activeTerm })
             _db.GradingRules.Add(GradingRuleService.CreateRule(t, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, dept, head);
         TestDepartments.MakeHead(_db, otherDept, otherHead);
@@ -128,7 +124,7 @@ public sealed class ReportTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
     private ReportService Reports => Get<ReportService>();
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     private async Task ActivateAsync(AcademicTerm term)
     {

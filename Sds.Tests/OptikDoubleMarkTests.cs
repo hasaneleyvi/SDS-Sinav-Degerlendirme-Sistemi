@@ -40,11 +40,7 @@ public sealed class OptikDoubleMarkTests : IDisposable
         var vize = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         var final = new Exam { Course = course, ExamType = ExamType.Final, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, vize, final);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         _ownerId = owner.Id;
         _vizeId = vize.Id;
@@ -142,7 +138,7 @@ public sealed class OptikDoubleMarkTests : IDisposable
     // ---------- Örnek dosya: optik-cift-isaret-ornek.txt ----------
 
     private static ExamUploadFile Open(string name) =>
-        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+        new(name, File.OpenRead(TestSamples.File(name)));
 
     /// <summary>Yükle → dosyadaki A/B anahtarı → önerileri kabul → puanla. Dönen: öğrenci no → satır.</summary>
     private async Task<Dictionary<string, ScoreRow>> ScoreSampleAsync(int examId, string optikFile)

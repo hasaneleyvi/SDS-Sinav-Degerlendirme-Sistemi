@@ -40,7 +40,7 @@ public record OptikSheetRow(int QuestionNo, int? AQuestionNo, char? Mark, string
 /// <summary>
 /// Öğrencinin optik formu (Görev 32, danışman 18-11: "öğrencinin verdiği cevaplar optik üzerinde olsun"). Ekran
 /// (<c>OptikSheetView</c>), PDF (çizim), Word ve Excel (tablo + semboller) AYNI nesneden yazılır → değerler birebir aynı.
-/// Soru sayısı ve kitapçık sınavdan gelir (Fakülte Formu, Standart/Alternatif Form aynı kodla).
+/// Soru sayısı ve kitapçık sınavdan gelir (her şablon aynı kodla).
 /// </summary>
 public record OptikSheet(
     string Booklet, decimal Score, int CorrectCount, int WrongCount, int BlankCount, int DoubleCount, int InvalidCount,

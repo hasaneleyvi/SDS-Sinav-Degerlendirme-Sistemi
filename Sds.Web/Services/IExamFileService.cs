@@ -33,7 +33,7 @@ public record ExamFileSummary(ExamFileStatus Status, int OptikRecordCount, int K
     public string? OptikFileName { get; init; }
     /// <summary>Yüklenen sınıf listelerinin adları (eski kayıtlarda null).</summary>
     public string? ClassListFileNames { get; init; }
-    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Standart Form (Sürüm 1)"; yüklenmemişse null (Görev 25-C).</summary>
+    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Fakülte Formu (2026) (Sürüm 1)"; yüklenmemişse null (Görev 25-C).</summary>
     public string? OptikTemplateLabel { get; init; }
     /// <summary>Sınavın kullandığı şablon (yeniden yüklemede önceden seçili gelir).</summary>
     public int? OptikTemplateId { get; init; }

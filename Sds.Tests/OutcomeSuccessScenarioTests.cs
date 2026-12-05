@@ -37,11 +37,7 @@ public sealed class OutcomeSuccessScenarioTests : IDisposable
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var exam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, exam);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         (_examId, _courseId, _ownerId) = (exam.Id, course.Id, owner.Id);
 
@@ -57,7 +53,7 @@ public sealed class OutcomeSuccessScenarioTests : IDisposable
     }
 
     private static ExamUploadFile Open(string name) =>
-        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+        new(name, File.OpenRead(TestSamples.File(name)));
 
     // README: A kitapçığındaki i. soru B kitapçığında ((i + 2) mod 25) + 1. sırada (doğru eşleştirme)
     private static readonly int?[] CorrectRow = Enumerable.Range(1, QuestionCount).Select(a => (int?)((a + 2) % QuestionCount + 1)).ToArray();

@@ -52,7 +52,7 @@ public sealed class OutcomeVersioningTests : IDisposable
         services.AddScoped<AssessmentPlanService>();
         services.AddScoped<TermAnalysisService>();
         services.AddScoped<IAuditService, AuditService>();
-        services.AddSingleton<IBolognaService>(new DemoBolognaService(Path.Combine(AppContext.BaseDirectory, "SampleFiles", "Bologna")));
+        services.AddSingleton<IBolognaService>(new DemoBolognaService(TestSamples.BolognaDir));
         services.AddScoped<BolognaImportService>();
         _provider = services.BuildServiceProvider();
         _scope = _provider.CreateScope();
@@ -75,11 +75,7 @@ public sealed class OutcomeVersioningTests : IDisposable
         _db.AddRange(owner, head, past, current);
         foreach (var t in new[] { _pastTerm, _activeTerm })
             _db.GradingRules.Add(GradingRuleService.CreateRule(t, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, dept, head);
         (_pastCourseId, _courseId, _ownerId, _headId) = (past.Id, current.Id, owner.Id, head.Id);
@@ -94,7 +90,7 @@ public sealed class OutcomeVersioningTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
 
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     private async Task ActivateAsync(AcademicTerm term)
     {

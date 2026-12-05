@@ -11,6 +11,8 @@ namespace Sds.Tests;
 
 /// <summary>
 /// Görev 25-B/C: birden fazla optik şablonu ve şablon sürümleme (Yönerge §3 adım 3, §6; Kabul kriteri 7).
+/// Faz 4 (Not 24): hazır tek şablon "Fakülte Formu (2026)" (varsayılan). İkinci şablon ("Alternatif Form") hazır gelmez: testler onu
+/// Dekanlık hesabıyla Optik Şablonlar servisinden KENDİSİ tanımlar (Yönerge §3: yeni şablon kod değişikliği olmadan tanımlanır).
 /// </summary>
 public sealed class OptikTemplateTests : IDisposable
 {
@@ -84,10 +86,26 @@ public sealed class OptikTemplateTests : IDisposable
         _connection.Dispose();
     }
 
+    private Task<OptikTemplate> FacultyFormAsync() => TemplateAsync(OptikTemplateStore.FacultyName);
+
+    /// <summary>Dekanlık "Alternatif Form"u ekrandaki gibi tanımlar (kod değişikliği yok); şablon Id'si.</summary>
+    private async Task<int> CreateAlternativeAsync()
+    {
+        var created = await _templates.CreateAsync(TestSamples.AlternativeForm(), UserRole.Admin, _deanId);
+        Assert.True(created.Ok, string.Join("; ", created.Errors));
+        return created.TemplateId!.Value;
+    }
+
+    private async Task<OptikTemplate> AlternativeAsync()
+    {
+        var id = await CreateAlternativeAsync();
+        return await _db.OptikTemplates.AsNoTracking().SingleAsync(t => t.Id == id);
+    }
+
     private Task<OptikTemplate> TemplateAsync(string name) => _db.OptikTemplates.AsNoTracking().SingleAsync(t => t.Name == name);
 
     private static ExamUploadFile Open(string name) =>
-        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+        new(name, File.OpenRead(TestSamples.File(name)));
 
     private Task<ExamFileUploadResult> UploadAsync(int examId, string optikFile, int? templateId) =>
         _files.UploadAsync(examId, Open(optikFile), [Open("sinif-listesi-ornek.xlsx")], _ownerId, Role, templateId);
@@ -118,20 +136,36 @@ public sealed class OptikTemplateTests : IDisposable
     // ---------- Seed ----------
 
     [Fact]
-    public async Task Seed_creates_standard_default_and_alternative_templates()
+    public async Task Seed_creates_only_faculty_form_as_default()
     {
+        // Faz 4 (Not 24): "Standart Form" ve "Alternatif Form" artık hazır gelmez; tek şablon Fakülte Formu (hocanın gerçek çıktısı)
         var rows = (await _templates.ListAsync(UserRole.Admin))!;
 
-        Assert.Equal([OptikTemplateStore.StandardName, OptikTemplateStore.AlternativeName], rows.Select(r => r.Name));
-        var standard = rows[0];
-        Assert.True(standard.IsDefault);
-        Assert.Equal((1, 42, 25, "-", "*"), (standard.Version, standard.Form.AnswersStart, standard.Form.QuestionCount, standard.Form.BlankChars, standard.Form.DoubleMarkChar));
-        var alternative = rows[1];
+        var faculty = Assert.Single(rows);
+        Assert.Equal(OptikTemplateStore.FacultyName, faculty.Name);
+        Assert.True(faculty.IsDefault);
+        // Öğrenci No 1–9 · Kitapçık 21 · Ad Soyad 22–42 · Cevaplar 43–67 (25 soru) · F alanı yok · anahtar satırı 000000000
+        Assert.Equal((1, 1, 21, 22, 43, 25, false), (faculty.Version, faculty.Form.StudentNoStart, faculty.Form.BookletColumn,
+            faculty.Form.NameStart, faculty.Form.AnswersStart, faculty.Form.QuestionCount, faculty.Form.HasExamTypeField));
+        Assert.Equal(("-", "*", "000000000"), (faculty.Form.BlankChars, faculty.Form.DoubleMarkChar, faculty.Form.KeyLineStudentNo));
+        Assert.Empty(OptikSettingsService.Validate(faculty.Form));
+    }
+
+    [Fact]
+    public async Task Dean_defines_new_template_without_code_change()
+    {
+        // Yönerge §3: Dekanlık yeni optik formu ekrandan tanımlar; hazır şablon gerekmez
+        var id = await CreateAlternativeAsync();
+
+        var rows = (await _templates.ListAsync(UserRole.Admin))!;
+        Assert.Equal([OptikTemplateStore.FacultyName, "Alternatif Form"], rows.Select(r => r.Name));
+        var alternative = rows.Single(r => r.Id == id);
         Assert.False(alternative.IsDefault);
         // Alternatif Form: Ad Soyad 1–30, Öğrenci No 31–39, F 40, Kitapçık 45, Cevaplar 46–70
-        Assert.Equal((31, 1, 40, 45, 46), (alternative.Form.StudentNoStart, alternative.Form.NameStart, alternative.Form.ExamTypeStart,
-            alternative.Form.BookletColumn, alternative.Form.AnswersStart));
+        Assert.Equal((31, 1, 40, 45, 46, 1), (alternative.Form.StudentNoStart, alternative.Form.NameStart, alternative.Form.ExamTypeStart,
+            alternative.Form.BookletColumn, alternative.Form.AnswersStart, alternative.Version));
         Assert.Empty(OptikSettingsService.Validate(alternative.Form));
+        Assert.Equal(_deanId, (await _db.AuditLogs.AsNoTracking().SingleAsync(l => l.Action == AuditAction.OptikTemplateCreated)).UserId);
     }
 
     [Fact]
@@ -139,7 +173,6 @@ public sealed class OptikTemplateTests : IDisposable
     {
         // Görev 25 öncesi veritabanı: şablonsuz tek ayar kaydı + o ayarla okunmuş sınav
         await _db.OptikFormSettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.OptikTemplateId, (int?)null));
-        await _db.OptikFormSettings.Where(s => s.Version == 1 && s.AnswersStart == 44).ExecuteDeleteAsync();
         await _db.OptikTemplates.ExecuteDeleteAsync();
         var legacy = await _db.OptikFormSettings.SingleAsync();
         _db.OptikRecords.Add(new OptikRecord { ExamId = _vizeId, StudentNoRaw = "1", Answers = "A" });
@@ -148,8 +181,9 @@ public sealed class OptikTemplateTests : IDisposable
         await OptikTemplateStore.EnsureSeedAsync(_db);
         await OptikTemplateStore.EnsureSeedAsync(_db);
 
-        Assert.Equal(2, await _db.OptikTemplates.CountAsync());
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        // Eski kayıt "Standart Form" uyumluluk şablonuna bağlanır (yeni kurulumda bu ad yok)
+        var standard = Assert.Single(await _db.OptikTemplates.AsNoTracking().ToListAsync());
+        Assert.Equal(OptikTemplateStore.LegacyName, standard.Name);
         var linked = await _db.OptikFormSettings.AsNoTracking().SingleAsync(s => s.Id == legacy.Id);
         Assert.Equal((standard.Id, 1), (linked.OptikTemplateId, linked.Version));
         Assert.Equal(legacy.Id, await ExamVersionIdAsync(_vizeId));    // optik yüklenmiş eski sınav bağlandı
@@ -161,10 +195,10 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Alternative_template_reads_alternative_sample_with_same_results()
     {
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
+        var alternativeId = await CreateAlternativeAsync();
 
         var standardScores = await ScoreAsync(_vizeId, "optik-ornek.txt", null);
-        var alternativeScores = await ScoreAsync(_finalId, "optik-alternatif-ornek.txt", alternative.Id);
+        var alternativeScores = await ScoreAsync(_finalId, TestSamples.AlternativeOptikName, alternativeId);
 
         static List<string> Records(AppDbContext db, int examId) => db.OptikRecords.AsNoTracking()
             .Where(r => r.ExamId == examId).OrderBy(r => r.LineNumber)
@@ -180,18 +214,18 @@ public sealed class OptikTemplateTests : IDisposable
         // Sınav hangi şablon sürümüyle okunduğunu saklar
         var access = await new ExamService(_db, new CourseService(_db)).GetExamForUserAsync(_finalId, _ownerId, Role);
         Assert.Equal("Alternatif Form (Sürüm 1)", access.Exam!.OptikTemplateLabel);
-        Assert.Equal("Standart Form (Sürüm 1)", (await _files.GetSummaryAsync(_vizeId, _ownerId, Role)).OptikTemplateLabel);
+        Assert.Equal("Fakülte Formu (2026) (Sürüm 1)", (await _files.GetSummaryAsync(_vizeId, _ownerId, Role)).OptikTemplateLabel);
     }
 
     [Fact]
     public async Task Wrong_template_does_not_read_the_file()
     {
-        // Alternatif düzendeki dosya Standart Form ile okunursa öğrenci numaraları ad sütunundan gelir
-        var preview = await _files.PreviewOptikAsync(_vizeId, Open("optik-alternatif-ornek.txt").Content, null, _ownerId, Role);
+        // Alternatif düzendeki dosya varsayılan Fakülte Formu ile okunursa öğrenci numaraları ad sütunundan gelir
+        var preview = await _files.PreviewOptikAsync(_vizeId, Open(TestSamples.AlternativeOptikName).Content, null, _ownerId, Role);
         Assert.DoesNotContain(preview.Rows, r => r.StudentNo == "233011001");
 
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
-        var good = await _files.PreviewOptikAsync(_vizeId, Open("optik-alternatif-ornek.txt").Content, alternative.Id, _ownerId, Role);
+        var alternativeId = await CreateAlternativeAsync();
+        var good = await _files.PreviewOptikAsync(_vizeId, Open(TestSamples.AlternativeOptikName).Content, alternativeId, _ownerId, Role);
         Assert.Equal(("233011001", "Ahmet Yılmaz", "A"), (good.Rows[2].StudentNo, good.Rows[2].Name, good.Rows[2].Booklet));
         Assert.Equal(38, good.RecordCount);
     }
@@ -200,10 +234,10 @@ public sealed class OptikTemplateTests : IDisposable
     public async Task Create_copy_and_unique_name()
     {
         var copy = (await _templates.ListAsync(UserRole.Admin))![0].Form.Copy();
-        copy.Name = "Standart Form (kopya)";
+        copy.Name = "Fakülte Formu (2026) (kopya)";
         copy.DoubleMarkChar = "#";
 
-        var created = await _templates.CreateAsync(copy, UserRole.Admin, _deanId, "Standart Form");
+        var created = await _templates.CreateAsync(copy, UserRole.Admin, _deanId, OptikTemplateStore.FacultyName);
         var duplicate = await _templates.CreateAsync(copy, UserRole.Admin, _deanId);
 
         Assert.True(created.Ok, string.Join("; ", created.Errors));
@@ -219,22 +253,22 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Deactivate_and_default_rules()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
+        var standard = await FacultyFormAsync();
+        var alternative = await AlternativeAsync();
 
         // Varsayılan pasif yapılamaz; pasif şablon varsayılan yapılamaz ve sihirbazda görünmez
         Assert.Equal(OptikSettingsStatus.Invalid, (await _templates.SetActiveAsync(standard.Id, false, UserRole.Admin, _deanId)).Status);
         Assert.True((await _templates.SetActiveAsync(alternative.Id, false, UserRole.Admin, _deanId)).Ok);
         Assert.Equal(OptikSettingsStatus.Invalid, (await _templates.SetDefaultAsync(alternative.Id, UserRole.Admin, _deanId)).Status);
         Assert.Equal([standard.Id], (await _templates.ActiveTemplatesAsync()).Select(t => t.Id));
-        var upload = await UploadAsync(_vizeId, "optik-alternatif-ornek.txt", alternative.Id);
+        var upload = await UploadAsync(_vizeId, TestSamples.AlternativeOptikName, alternative.Id);
         Assert.Equal(ExamFileStatus.Invalid, upload.Status);
         Assert.Contains(ExamFileService.TemplateMissing, upload.Errors);
 
         // Tekrar aktif + varsayılan → seçim olmadan yükleme bu şablonu kullanır
         Assert.True((await _templates.SetActiveAsync(alternative.Id, true, UserRole.Admin, _deanId)).Ok);
         Assert.True((await _templates.SetDefaultAsync(alternative.Id, UserRole.Admin, _deanId)).Ok);
-        Assert.Equal(ExamFileStatus.Ok, (await UploadAsync(_vizeId, "optik-alternatif-ornek.txt", null)).Status);
+        Assert.Equal(ExamFileStatus.Ok, (await UploadAsync(_vizeId, TestSamples.AlternativeOptikName, null)).Status);
         Assert.Equal("Alternatif Form (Sürüm 1)", (await _files.GetSummaryAsync(_vizeId, _ownerId, Role)).OptikTemplateLabel);
         Assert.Single(await _db.OptikTemplates.Where(t => t.IsDefault).ToListAsync());
 
@@ -247,7 +281,7 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Only_dean_can_change_templates()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        var standard = await FacultyFormAsync();
         var form = (await _templates.ListAsync(UserRole.BolumBaskani))![0].Form;
 
         foreach (var role in new[] { UserRole.BolumBaskani, UserRole.OgretimUyesi })
@@ -265,7 +299,7 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Editing_unused_template_updates_in_place()
     {
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
+        var alternative = await AlternativeAsync();
         var form = (await _templates.ListAsync(UserRole.Admin))!.Single(r => r.Id == alternative.Id).Form.Copy();
         form.BlankChars = "-.";
 
@@ -281,7 +315,7 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Completed_exam_closed_term_and_uploaded_draft_stay_on_old_version()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        var standard = await FacultyFormAsync();
         // Tamamlanmış sınav (Vize), açık dönem taslağı (Final, dosyası yüklenmiş), kapalı dönem taslağı (arşiv) — hepsi Sürüm 1
         var before = await ScoreAsync(_vizeId, "optik-ornek.txt", standard.Id);
         await CompleteAsync(_vizeId);
@@ -304,15 +338,15 @@ public sealed class OptikTemplateTests : IDisposable
         Assert.True(OptikTemplateStore.SameReading(v1Before, v1After));
         Assert.NotNull(v1After.RetiredAt);
         var v2 = await _db.OptikFormSettings.AsNoTracking().SingleAsync(s => s.OptikTemplateId == standard.Id && s.RetiredAt == null);
-        Assert.Equal((2, "#", 21), (v2.Version, v2.DoubleMarkChar, v2.AnswersLength));
+        Assert.Equal((2, "#", 20), (v2.Version, v2.DoubleMarkChar, v2.AnswersLength));   // Fakülte Formu: kitapçık ayrı sütunda
 
         // Tamamlanmış, kapalı dönemdeki ve dosyası yüklenmiş taslak Sürüm 1'de kalır (ham dosya saklanmadığı için yeniden okunamaz)
         Assert.Equal(v1, await ExamVersionIdAsync(_vizeId));
         Assert.Equal(v1, await ExamVersionIdAsync(_closedExamId));
         Assert.Equal(v1, await ExamVersionIdAsync(_finalId));
         var examService = new ExamService(_db, new CourseService(_db));
-        Assert.Equal("Standart Form (Sürüm 1)", (await examService.GetExamForUserAsync(_vizeId, _ownerId, Role)).Exam!.OptikTemplateLabel);
-        Assert.Equal("Standart Form (Sürüm 1)", (await examService.GetExamForUserAsync(_finalId, _ownerId, Role)).Exam!.OptikTemplateLabel);
+        Assert.Equal("Fakülte Formu (2026) (Sürüm 1)", (await examService.GetExamForUserAsync(_vizeId, _ownerId, Role)).Exam!.OptikTemplateLabel);
+        Assert.Equal("Fakülte Formu (2026) (Sürüm 1)", (await examService.GetExamForUserAsync(_finalId, _ownerId, Role)).Exam!.OptikTemplateLabel);
 
         // Tamamlanmış sınavın puanları yeniden hesaplansa da aynı (kayıtlı karakterler değişmedi)
         await ScoringService.RescoreAsync(_db, _vizeId);
@@ -329,14 +363,14 @@ public sealed class OptikTemplateTests : IDisposable
         var row = (await _templates.ListAsync(UserRole.Admin))!.Single(r => r.Id == standard.Id);
         Assert.Equal((2, 2, 4), (row.Version, row.VersionCount, row.ExamCount));
         var log = await _db.AuditLogs.AsNoTracking().SingleAsync(l => l.Action == AuditAction.OptikTemplateVersionCreated);
-        Assert.Contains("Standart Form (Sürüm 2)", log.Description);
+        Assert.Contains("Fakülte Formu (2026) (Sürüm 2)", log.Description);
         Assert.Contains("0 taslak sınav", log.Description);
     }
 
     [Fact]
     public async Task Second_edit_of_new_version_without_locked_exam_stays_in_place()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        var standard = await FacultyFormAsync();
         await ScoreAsync(_vizeId, "optik-ornek.txt", standard.Id);
         await CompleteAsync(_vizeId);
         var form = (await _templates.ListAsync(UserRole.Admin))![0].Form.Copy();
@@ -353,16 +387,16 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Rename_only_does_not_create_version()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        var standard = await FacultyFormAsync();
         await ScoreAsync(_vizeId, "optik-ornek.txt", standard.Id);
         await CompleteAsync(_vizeId);
         var form = (await _templates.ListAsync(UserRole.Admin))![0].Form.Copy();
-        form.Name = "Standart Form 2026";
+        form.Name = "Fakülte Formu 2026";
 
         var result = await _templates.UpdateAsync(standard.Id, form, UserRole.Admin, _deanId);
 
         Assert.Equal((OptikTemplateChange.None, 1), (result.Change, result.Version));
-        Assert.Equal("Standart Form 2026", (await _db.OptikTemplates.AsNoTracking().SingleAsync(t => t.Id == standard.Id)).Name);
+        Assert.Equal("Fakülte Formu 2026", (await _db.OptikTemplates.AsNoTracking().SingleAsync(t => t.Id == standard.Id)).Name);
     }
 
     [Fact]
@@ -385,23 +419,22 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Wrong_template_preview_warns_per_row_and_overall()
     {
-        // Alternatif dosya Standart Form ile okunur: öğrenci no rakam değil, F alanı 'F' değil → satır uyarıları + genel uyarı
-        var preview = await _files.PreviewOptikAsync(_vizeId, Open("optik-alternatif-ornek.txt").Content, null, _ownerId, Role);
+        // Alternatif dosya varsayılan Fakülte Formu ile okunur: öğrenci no rakam değil → satır uyarıları + genel uyarı
+        var preview = await _files.PreviewOptikAsync(_vizeId, Open(TestSamples.AlternativeOptikName).Content, null, _ownerId, Role);
 
         Assert.Equal(OptikParser.TemplateMismatchWarning, preview.Warnings[0]);
         Assert.Contains(preview.Warnings, w => w.Contains("öğrenci numarası sadece rakamlardan") && w.StartsWith("Satır 3"));
-        Assert.Contains(preview.Warnings, w => w.Contains("F alanında 'F' bekleniyor"));
 
         // Doğru şablonda uyarı yok
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
-        var good = await _files.PreviewOptikAsync(_vizeId, Open("optik-alternatif-ornek.txt").Content, alternative.Id, _ownerId, Role);
+        var alternativeId = await CreateAlternativeAsync();
+        var good = await _files.PreviewOptikAsync(_vizeId, Open(TestSamples.AlternativeOptikName).Content, alternativeId, _ownerId, Role);
         Assert.Empty(good.Warnings);
     }
 
     [Fact]
     public async Task Wrong_template_upload_returns_same_warnings()
     {
-        var upload = await UploadAsync(_vizeId, "optik-alternatif-ornek.txt", null);
+        var upload = await UploadAsync(_vizeId, TestSamples.AlternativeOptikName, null);
 
         Assert.Equal(ExamFileStatus.Ok, upload.Status);
         Assert.Equal(OptikParser.TemplateMismatchWarning, upload.Warnings[0]);
@@ -410,9 +443,9 @@ public sealed class OptikTemplateTests : IDisposable
     [Fact]
     public async Task Key_lines_and_a_few_bad_rows_do_not_trigger_mismatch_warning()
     {
-        // Cevap anahtarı satırları (boş öğrenci no) hata sayılmaz; az sayıda hatalı satırda sadece satır uyarısı
-        var lines = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "SampleFiles", "optik-ornek.txt"), Encoding.GetEncoding(1254)).ToList();
-        lines[2] = "23301100XF" + lines[2][10..];
+        // Cevap anahtarı satırları (000000000) hata sayılmaz; az sayıda hatalı satırda sadece satır uyarısı
+        var lines = File.ReadAllLines(TestSamples.File("optik-ornek.txt"), Encoding.GetEncoding(1254)).ToList();
+        lines[2] = "23301100X" + lines[2][9..];
         var result = new OptikParser().Parse(new MemoryStream(Encoding.GetEncoding(1254).GetBytes(string.Join("\r\n", lines))),
             OptikSettingsService.ToEntity(OptikSettingsService.Defaults()));
 
@@ -434,7 +467,7 @@ public sealed class OptikTemplateTests : IDisposable
     {
         // Sadece taslak (dosyası yüklenmiş) sınav kullanıyor: yerinde düzenlenmez; Sürüm 2 açılır, taslak Sürüm 1'de kalır
         // (ham dosya yok → eski '*' ile okunmuş veri Sürüm 2 etiketiyle durmamalı)
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
+        var standard = await FacultyFormAsync();
         await UploadAsync(_finalId, "optik-cift-isaret-ornek.txt", standard.Id);
         var v1 = (await ExamVersionIdAsync(_finalId))!.Value;
         var storedBefore = await _db.OptikRecords.AsNoTracking().Where(r => r.ExamId == _finalId).Select(r => r.Answers).ToListAsync();
@@ -445,22 +478,22 @@ public sealed class OptikTemplateTests : IDisposable
 
         Assert.Equal((OptikTemplateChange.NewVersion, 2, 0), (result.Change, result.Version, result.MovedDraftCount));
         Assert.Equal(v1, await ExamVersionIdAsync(_finalId));
-        Assert.Equal("Standart Form (Sürüm 1)",
+        Assert.Equal("Fakülte Formu (2026) (Sürüm 1)",
             (await new ExamService(_db, new CourseService(_db)).GetExamForUserAsync(_finalId, _ownerId, Role)).Exam!.OptikTemplateLabel);
         Assert.Equal(storedBefore, await _db.OptikRecords.AsNoTracking().Where(r => r.ExamId == _finalId).Select(r => r.Answers).ToListAsync());
 
         // Dosya yeniden yüklenince yeni sürümle okunur ve etiket de Sürüm 2 olur
         await UploadAsync(_finalId, "optik-cift-isaret-ornek.txt", standard.Id);
         Assert.NotEqual(v1, await ExamVersionIdAsync(_finalId));
-        Assert.Equal("Standart Form (Sürüm 2)",
+        Assert.Equal("Fakülte Formu (2026) (Sürüm 2)",
             (await new ExamService(_db, new CourseService(_db)).GetExamForUserAsync(_finalId, _ownerId, Role)).Exam!.OptikTemplateLabel);
     }
 
     [Fact]
     public async Task Exam_report_shows_optik_template_label()
     {
-        var alternative = await TemplateAsync(OptikTemplateStore.AlternativeName);
-        await ScoreAsync(_finalId, "optik-alternatif-ornek.txt", alternative.Id);
+        var alternativeId = await CreateAlternativeAsync();
+        await ScoreAsync(_finalId, TestSamples.AlternativeOptikName, alternativeId);
         await CompleteAsync(_finalId);
         await CompleteAsync(_quizId);
         var exams = new ExamService(_db, new CourseService(_db));

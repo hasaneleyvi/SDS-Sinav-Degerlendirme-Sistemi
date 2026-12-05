@@ -8,7 +8,7 @@ namespace Sds.Web.Data.Entities;
 public class OptikFormSetting
 {
     public int Id { get; set; }
-    /// <summary>Şablon. Eski (Görev 25 öncesi) kayıtta başlangıçta boştur; açılışta "Standart Form"a bağlanır.</summary>
+    /// <summary>Şablon. Eski (Görev 25 öncesi) kayıtta başlangıçta boştur; açılışta eski uyumluluk şablonu "Standart Form"a bağlanır (yeni kurulumda yok; Faz 4).</summary>
     public int? OptikTemplateId { get; set; }
     public OptikTemplate? OptikTemplate { get; set; }
     /// <summary>Sürüm no (1, 2, ...).</summary>

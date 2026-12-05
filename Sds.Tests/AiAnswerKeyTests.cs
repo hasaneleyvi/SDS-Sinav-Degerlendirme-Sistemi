@@ -9,7 +9,7 @@ namespace Sds.Tests;
 
 /// <summary>
 /// Görev 26-C: yapay zekâ ile cevap anahtarı ayrıştırma ve onay (Yönerge §3 adım 1–2, §4, Kabul Kriteri 5).
-/// Örnek: SampleFiles/AI/soru-kitapcigi-A.pdf/.docx (cevaplar optik-ornek.txt A anahtarıyla aynı; S7 sadece görsel,
+/// Örnek: SampleFiles/Yapay-Zeka/soru-kitapcigi-A.pdf/.docx (cevaplar optik-ornek.txt A anahtarıyla aynı; S7 sadece görsel,
 /// S14 "Cevap: D ya da C"; başlıkta öğretim elemanı adı + e-postası).
 /// </summary>
 public sealed class AiAnswerKeyTests : IDisposable
@@ -49,11 +49,7 @@ public sealed class AiAnswerKeyTests : IDisposable
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var exam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, other, exam);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         (_ownerId, _otherId, _examId) = (owner.Id, other.Id, exam.Id);
 
@@ -77,14 +73,14 @@ public sealed class AiAnswerKeyTests : IDisposable
     private static readonly AnswerKeySettings Settings = new(100, 2, true, false);
 
     private static ExamUploadFile Open(string path) =>
-        new(Path.GetFileName(path), File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", path)));
+        new(Path.GetFileName(path), File.OpenRead(TestSamples.File(path)));
 
     /// <summary>optik-ornek.txt + sınıf listesi + 2 kitapçık ayarı + A soru dosyası.</summary>
     private async Task PrepareAsync(string questionFile = "soru-kitapcigi-A.pdf")
     {
         Assert.Equal(ExamFileStatus.Ok, (await _files.UploadAsync(_examId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _ownerId, Role)).Status);
         Assert.True((await _keys.SaveSettingsAsync(_examId, Settings, _ownerId, Role)).Ok);
-        var upload = await _questionFiles.UploadAsync(_examId, "A", Open(Path.Combine("AI", questionFile)), _ownerId, Role);
+        var upload = await _questionFiles.UploadAsync(_examId, "A", Open(Path.Combine("Yapay-Zeka", questionFile)), _ownerId, Role);
         Assert.True(upload.Ok, string.Join("; ", upload.Errors));
     }
 

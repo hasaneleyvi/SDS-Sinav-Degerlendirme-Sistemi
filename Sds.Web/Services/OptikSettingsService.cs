@@ -17,13 +17,16 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
     public const int MaxColumn = 1000;
     public const int MaxNameLength = 100;
     public const int PreviewRowCount = 8;
-    public const string SampleFileName = "optik-ornek.txt";
-
-    /// <summary>Önizlemede seçilebilen örnek dosyalar (SampleFiles).</summary>
-    public static readonly string[] SampleFileNames = [SampleFileName, "optik-alternatif-ornek.txt", "optik-cift-isaret-ornek.txt", FacultySampleFileName];
-
-    /// <summary>Görev 34: hocanın gerçek optik çıktısı (Fakülte Formu).</summary>
+    /// <summary>Görev 34: hocanın gerçek optik çıktısı (Fakülte Formu). Faz 4: önizlemenin varsayılan örneği.</summary>
     public const string FacultySampleFileName = "Hoca/ornek_optik_cikti.txt";
+    /// <summary>Faz 4 (Not 25): demo veritabanının kaynağı olan 40 öğrencilik dosya (Fakülte Formu düzeni).</summary>
+    public const string DemoSampleFileName = "Demo-Veri/optik-ornek.txt";
+    /// <summary>Görev 25-A: çift / geçersiz işaret örneği (Fakülte Formu düzeni).</summary>
+    public const string DoubleMarkSampleFileName = "Ozel-Durumlar/optik-cift-isaret-ornek.txt";
+    public const string SampleFileName = FacultySampleFileName;
+
+    /// <summary>Önizlemede seçilebilen örnek dosyalar (SampleFiles; hepsi Fakülte Formu düzeninde).</summary>
+    public static readonly string[] SampleFileNames = [FacultySampleFileName, DemoSampleFileName, DoubleMarkSampleFileName];
 
     private record Field(string Name, int Start, int Length)
     {
@@ -81,19 +84,15 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         return setting is null ? GetDefaults() : FromEntity(setting);
     }
 
-    // SeedData'daki "Standart Form" düzeniyle (ve SampleFiles/optik-ornek.txt ile) aynı
+    // Faz 4 (Not 24): varsayılan düzen = "Fakülte Formu (2026)" (hocanın gerçek çıktısı; SampleFiles/Hoca ve Demo-Veri dosyaları)
     public OptikSettingsForm GetDefaults() => Defaults();
 
-    public static OptikSettingsForm Defaults() => new()
+    public static OptikSettingsForm Defaults()
     {
-        Name = OptikTemplateStore.StandardName,
-        StudentNoStart = 1, StudentNoLength = 9,
-        ExamTypeStart = 10,
-        NameStart = 11, NameLength = 30,
-        HasBooklet = true,
-        AnswersStart = 42, QuestionCount = 25,
-        BlankChars = "-", DoubleMarkChar = OptikMarks.DefaultDoubleChar
-    };
+        var form = FromEntity(OptikTemplateStore.FacultyLayout());
+        form.Name = OptikTemplateStore.FacultyName;
+        return form;
+    }
 
     public async Task<OptikSettingsResult> SaveAsync(OptikSettingsForm form, UserRole role, int? actorUserId = null)
     {

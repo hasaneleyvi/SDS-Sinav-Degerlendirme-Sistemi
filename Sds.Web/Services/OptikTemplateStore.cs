@@ -34,26 +34,19 @@ public record OptikTemplateChangeResult(OptikTemplateChange Change, OptikFormSet
 /// </summary>
 public static class OptikTemplateStore
 {
-    public const string StandardName = "Standart Form";
-    public const string AlternativeName = "Alternatif Form";
+    /// <summary>
+    /// Sadece ESKİ veritabanı uyumluluğu: Görev 25 öncesi şablonsuz ayar kayıtları bu adla bir şablona bağlanır. Faz 4 (Not 24): yeni
+    /// kurulumda / demo verisinde "Standart Form" ve "Alternatif Form" YOK; tek hazır şablon "Fakülte Formu (2026)" (varsayılan).
+    /// </summary>
+    public const string LegacyName = "Standart Form";
 
     /// <summary>Sürümü değiştirilemez yapan sınav: tamamlanmış veya kapalı dönemde.</summary>
     public static readonly Expression<Func<Exam, bool>> LocksVersion =
         e => e.Status == ExamStatus.Tamamlandi || !e.Course.AcademicTerm.IsActive;
 
-    /// <summary>Ekranda: "Standart Form (Sürüm 2)". Şablonu olmayan eski kayıt: "Optik ayarı (Sürüm 1)".</summary>
+    /// <summary>Ekranda: "Fakülte Formu (2026) (Sürüm 2)". Şablonu olmayan eski kayıt: "Optik ayarı (Sürüm 1)".</summary>
     public static string Label(string? templateName, int version) =>
         $"{(string.IsNullOrWhiteSpace(templateName) ? "Optik ayarı" : templateName)} (Sürüm {version})";
-
-    /// <summary>"Alternatif Form" düzeni (0 tabanlı): Ad Soyad 1–30, Öğrenci No 31–39, F 40, Kitapçık 45, Cevaplar 46–70.</summary>
-    public static OptikFormSetting AlternativeLayout() => new()
-    {
-        NameStart = 0, NameLength = 30,
-        StudentNoStart = 30, StudentNoLength = 9,
-        ExamTypeStart = 39,
-        AnswersStart = 44, AnswersLength = 26, BookletInFirstChar = true,
-        BlankChars = OptikMarks.DefaultBlankChars, DoubleMarkChar = OptikMarks.DefaultDoubleChar
-    };
 
     public const string FacultyName = "Fakülte Formu (2026)";
 
@@ -77,7 +70,7 @@ public static class OptikTemplateStore
     /// <summary>
     /// Açılış (SeedData, EnsureSeedAsync'ten sonra): "Fakülte Formu (2026)" yoksa oluşturulur ve VARSAYILAN yapılır (Görev 34).
     /// Aynı adda veya aynı okuma ayarlarında bir şablon zaten varsa hiçbir şey yapılmaz (Dekanlık sonradan varsayılanı değiştirdiyse korunur).
-    /// Standart Form ve Alternatif Form olduğu gibi kalır. Kaydeder.
+    /// Eski veritabanındaki şablonlar olduğu gibi kalır. Kaydeder.
     /// </summary>
     public static async Task EnsureFacultyFormAsync(AppDbContext db, int? facultyId = null)
     {
@@ -100,9 +93,6 @@ public static class OptikTemplateStore
         db.OptikFormSettings.Add(layout);
         await db.SaveChangesAsync();
     }
-
-    /// <summary>"Standart Form" düzeni = SampleFiles/optik-ornek.txt (ve Görev 25 öncesi varsayılan ayar).</summary>
-    public static OptikFormSetting StandardLayout() => OptikSettingsService.ToEntity(OptikSettingsService.Defaults());
 
     /// <summary>Şablonun yürürlükteki sürümü (yoksa null).</summary>
     public static Task<OptikFormSetting?> CurrentVersionAsync(AppDbContext db, int templateId) =>
@@ -137,8 +127,10 @@ public static class OptikTemplateStore
         facultyId is int f ? templates.Where(t => t.FacultyId == f || t.FacultyId == null) : templates;
 
     /// <summary>
-    /// Fakültenin şablonu yoksa "Standart Form"u (varsayılan) oluşturur ve şablonsuz eski ayar kayıtlarını ona bağlar
-    /// (eski kayıt yoksa varsayılan düzenle sürüm 1). Kaydeder. facultyId verilmezse ilk fakülte (hiç yoksa fakültesiz).
+    /// Fakültenin şablonu yoksa varsayılan şablonu oluşturur. Kaydeder. facultyId verilmezse ilk fakülte (hiç yoksa fakültesiz).
+    /// Faz 4 (Not 24): yeni kurulumda tek hazır şablon "Fakülte Formu (2026)" (<see cref="FacultyLayout"/>, sürüm 1).
+    /// ESKİ veritabanı uyumluluğu: Görev 25 öncesi şablonsuz ayar kayıtları varsa onlar "Standart Form" (<see cref="LegacyName"/>)
+    /// şablonuna sürüm olarak bağlanır (sonuncusu yürürlükte, öncekiler emekli) — eski sınavların okunduğu ayar kaybolmasın.
     /// </summary>
     public static async Task<OptikTemplate> EnsureDefaultAsync(AppDbContext db, int? facultyId = null)
     {
@@ -148,31 +140,32 @@ public static class OptikTemplateStore
         if (existing is not null)
             return existing;
 
-        var standard = new OptikTemplate { Name = StandardName, IsDefault = true, FacultyId = facultyId };
-        db.OptikTemplates.Add(standard);
         var orphans = await db.OptikFormSettings.Where(s => s.OptikTemplateId == null).OrderBy(s => s.Id).ToListAsync();
+        var template = new OptikTemplate { Name = orphans.Count == 0 ? FacultyName : LegacyName, IsDefault = true, FacultyId = facultyId };
+        db.OptikTemplates.Add(template);
         if (orphans.Count == 0)
         {
-            var first = StandardLayout();
-            first.OptikTemplate = standard;
+            var first = FacultyLayout();
+            first.OptikTemplate = template;
             db.OptikFormSettings.Add(first);
         }
         // Birden çok eski kayıt varsa sonuncusu yürürlükte, öncekiler emekli
         for (var i = 0; i < orphans.Count; i++)
         {
-            orphans[i].OptikTemplate = standard;
+            orphans[i].OptikTemplate = template;
             orphans[i].Version = i + 1;
             if (i < orphans.Count - 1)
                 orphans[i].RetiredAt ??= DateTime.UtcNow;
         }
         await db.SaveChangesAsync();
-        return standard;
+        return template;
     }
 
     /// <summary>
-    /// Açılış (SeedData): şablon tablosu boşsa "Standart Form" (varsayılan; eski ayar kaydı) + "Alternatif Form" oluşturulur ve
-    /// optik dosyası yüklenmiş ama sürümü kayıtlı olmayan eski sınavlar Standart Form'un güncel sürümüne bağlanır.
-    /// Şablon varsa hiçbir şey yapmaz (Dekanlığın değişiklikleri korunur).
+    /// Açılış (SeedData): fakültenin hiç şablonu yoksa varsayılan şablon oluşturulur (<see cref="EnsureDefaultAsync"/>: yeni kurulumda
+    /// "Fakülte Formu (2026)") ve optik dosyası yüklenmiş ama sürümü kayıtlı olmayan eski sınavlar onun güncel sürümüne bağlanır.
+    /// Şablon varsa hiçbir şey yapmaz (Dekanlığın değişiklikleri korunur). Faz 4 (Not 24): "Alternatif Form" artık oluşturulmaz;
+    /// Dekanlık yeni şablonu kod değişikliği olmadan Optik Şablonlar ekranından tanımlar (Yönerge §3).
     /// </summary>
     public static async Task EnsureSeedAsync(AppDbContext db, int? facultyId = null)
     {
@@ -180,15 +173,8 @@ public static class OptikTemplateStore
         if (await db.OptikTemplates.AnyAsync(t => t.FacultyId == facultyId))
             return;
 
-        var standard = await EnsureDefaultAsync(db, facultyId);
-        var alternative = new OptikTemplate { Name = AlternativeName, FacultyId = facultyId };
-        var layout = AlternativeLayout();
-        layout.OptikTemplate = alternative;
-        db.OptikTemplates.Add(alternative);
-        db.OptikFormSettings.Add(layout);
-        await db.SaveChangesAsync();
-
-        var current = await CurrentVersionAsync(db, standard.Id);
+        var template = await EnsureDefaultAsync(db, facultyId);
+        var current = await CurrentVersionAsync(db, template.Id);
         await db.Exams
             .Where(e => e.OptikFormSettingId == null && db.OptikRecords.Any(r => r.ExamId == e.Id))
             .Where(e => facultyId == null || e.Course.Department.FacultyId == facultyId)
@@ -197,8 +183,8 @@ public static class OptikTemplateStore
 
     /// <summary>
     /// Açılış (SeedData, Görev 36): her fakülte için <see cref="EnsureSeedAsync"/> + <see cref="EnsureFacultyFormAsync"/> — şablonu olmayan
-    /// fakülte (ör. Rektörlüğün yeni eklediği fakülte) hazır şablonlarla (Fakülte Formu varsayılan, Standart, Alternatif) başlar.
-    /// Şablonu olan fakülteye dokunulmaz.
+    /// fakülte (ör. Rektörlüğün yeni eklediği fakülte) hazır "Fakülte Formu (2026)" (varsayılan) ile başlar. Şablonu olan fakülteye
+    /// dokunulmaz (eski veritabanında "Standart Form" varsa yanına Fakülte Formu eklenir ve varsayılan olur).
     /// </summary>
     public static async Task EnsureAllFacultiesAsync(AppDbContext db)
     {

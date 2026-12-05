@@ -62,7 +62,7 @@ public class DemoOutcomeMatcherTests
 }
 
 /// <summary>
-/// Görev 27-B: yapay zekâ ile soru–çıktı eşleştirme önerisi (Yönerge §3 adım 5, §4). Örnek: SampleFiles/AI/soru-kitapcigi-A.pdf
+/// Görev 27-B: yapay zekâ ile soru–çıktı eşleştirme önerisi (Yönerge §3 adım 5, §4). Örnek: SampleFiles/Yapay-Zeka/soru-kitapcigi-A.pdf
 /// (Görev 26) + Bulut Bilişim ÖÇ1–ÖÇ3. Öneri kabul edilmeden ilişki yazılmaz; düzenlenen satır "AI → Öğretim elemanı" saklanır.
 /// </summary>
 public sealed class AiOutcomeServiceTests : IDisposable
@@ -95,11 +95,7 @@ public sealed class AiOutcomeServiceTests : IDisposable
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var exam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, other, exam);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         (_ownerId, _otherId, _examId, _courseId) = (owner.Id, other.Id, exam.Id, course.Id);
         _exams = new ExamService(_db, new CourseService(_db));
@@ -116,7 +112,7 @@ public sealed class AiOutcomeServiceTests : IDisposable
         new(_db, _exams, _outcomes, ai ?? new DemoAiService(), new AnonymizationService(_db), new AiRequestLogService(_db));
 
     private static ExamUploadFile Open(string path) =>
-        new(Path.GetFileName(path), File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", path)));
+        new(Path.GetFileName(path), File.OpenRead(TestSamples.File(path)));
 
     /// <summary>Görev 26 akışı: optik + 2 kitapçık + A soru dosyası ayrıştırıldı (onay gerekmez) + B = A + 3 + ÖÇ1–ÖÇ3.</summary>
     private async Task PrepareAsync(bool questionFile = true)
@@ -127,7 +123,7 @@ public sealed class AiOutcomeServiceTests : IDisposable
         Assert.True((await keys.SaveSettingsAsync(_examId, new AnswerKeySettings(100, 2, true, false), _ownerId, Role)).Ok);
         if (questionFile)
         {
-            Assert.True((await new QuestionFileService(_db, _exams).UploadAsync(_examId, "A", Open(Path.Combine("AI", "soru-kitapcigi-A.pdf")), _ownerId, Role)).Ok);
+            Assert.True((await new QuestionFileService(_db, _exams).UploadAsync(_examId, "A", Open(Path.Combine("Yapay-Zeka", "soru-kitapcigi-A.pdf")), _ownerId, Role)).Ok);
             var ai = new AiAnswerKeyService(_db, _exams, keys, new DemoAiService(), new AnonymizationService(_db), new AiRequestLogService(_db));
             Assert.True((await ai.ParseAsync(_examId, "A", _ownerId, Role)).Ok);
         }

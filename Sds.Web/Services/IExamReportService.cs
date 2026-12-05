@@ -96,7 +96,7 @@ public class ExamReport
     public int QuestionCount { get; init; }
     public decimal MaxScore { get; init; }
     public int BookletCount { get; init; }
-    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Standart Form (Sürüm 1)"; optik yoksa null (Görev 25-E).</summary>
+    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Fakülte Formu (2026) (Sürüm 1)"; optik yoksa null (Görev 25-E).</summary>
     public string? OptikTemplateLabel { get; init; }
     /// <summary>İptal edilen sorular (A kitapçığı numarası).</summary>
     public List<int> CancelledQuestions { get; init; } = [];

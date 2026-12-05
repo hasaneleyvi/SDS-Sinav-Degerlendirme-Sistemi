@@ -51,11 +51,7 @@ public sealed class Gorev31BTests : IDisposable
         var mcExam = new Exam { Course = _course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         var openExam = new Exam { Course = _course, ExamType = ExamType.Final, Format = ExamFormat.AcikUcLu };
         _db.AddRange(_owner, _dean, _assistant, _secondAssistant, _colleague, mcExam, openExam);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         _mcExamId = mcExam.Id;
         _openExamId = openExam.Id;
@@ -81,7 +77,7 @@ public sealed class Gorev31BTests : IDisposable
     };
 
     private static ExamUploadFile Open(string name) =>
-        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+        new(name, File.OpenRead(TestSamples.File(name)));
 
     private Task<ExamFileUploadResult> UploadAsync() =>
         _files.UploadAsync(_mcExamId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _owner.Id, Instructor);

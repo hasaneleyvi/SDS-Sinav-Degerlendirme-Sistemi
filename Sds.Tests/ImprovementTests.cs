@@ -168,11 +168,7 @@ public sealed class ImprovementServiceTests : IDisposable
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         _db.AddRange(_nextTerm, owner, other, head, course);
         _db.GradingRules.Add(GradingRuleService.CreateRule(_term, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, dept, head);
         (_courseId, _ownerId, _otherId, _headId) = (course.Id, owner.Id, other.Id, head.Id);
@@ -190,7 +186,7 @@ public sealed class ImprovementServiceTests : IDisposable
 
     private async Task<int> SeedVizeAsync() =>
         await DemoPastTermSeeder.CreateCompletedVizeAsync(_scope.ServiceProvider, _courseId, _ownerId,
-            Path.Combine(AppContext.BaseDirectory, "SampleFiles"));
+            TestSamples.DemoDir);
 
     private async Task<int> GenerateAsync()
     {

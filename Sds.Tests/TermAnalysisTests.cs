@@ -82,11 +82,7 @@ public sealed class TermAnalysisTests : IDisposable
         _db.AddRange(_activeTerm, owner, other, head, otherHead, otherDept, incomplete, older, course);
         foreach (var t in new[] { _incompleteTerm, _olderTerm, _pastTerm, _activeTerm })
             _db.GradingRules.Add(GradingRuleService.CreateRule(t, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         head.Department = _dept;
         other.Department = _dept;
         otherHead.Department = otherDept;
@@ -106,7 +102,7 @@ public sealed class TermAnalysisTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
 
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     private async Task ActivateAsync(AcademicTerm term)
     {

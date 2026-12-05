@@ -66,9 +66,20 @@ public sealed class OptikSettingsTests : IDisposable
         _connection.Dispose();
     }
 
+    // Faz 4 (Not 24): varsayılan = "Fakülte Formu (2026)" (No 1–9, F yok, Kitapçık 21, Ad 22–42, Cevaplar 43–67)
     private OptikSettingsForm Defaults() => _settings.GetDefaults();
 
-    private static string SamplePath(string name) => Path.Combine(AppContext.BaseDirectory, "SampleFiles", name);
+    /// <summary>
+    /// Sadece alan doğrulama testleri için klasik düzen (F alanı var, kitapçık cevaplardan hemen önce): No 1–9, F 10, Ad 11–40,
+    /// Kitapçık 41, Cevaplar 42–66. Eskiden hazır "Standart Form"du; Faz 4'te demo verisinden kaldırıldı, kural testleri aynı kaldı.
+    /// </summary>
+    private static OptikSettingsForm ClassicForm() => new()
+    {
+        Name = "Klasik Düzen", StudentNoStart = 1, StudentNoLength = 9, ExamTypeStart = 10, NameStart = 11, NameLength = 30,
+        HasBooklet = true, AnswersStart = 42, QuestionCount = 25, BlankChars = "-", DoubleMarkChar = OptikMarks.DefaultDoubleChar
+    };
+
+    private static string SamplePath(string name) => TestSamples.File(name);
 
     // Örnek dosyanın her satırının başına 2 karakter eklenmiş hali
     private static byte[] ShiftedSample()
@@ -83,7 +94,10 @@ public sealed class OptikSettingsTests : IDisposable
     {
         var form = Defaults();
         form.StudentNoStart += 2;
-        form.ExamTypeStart += 2;
+        if (form.HasExamTypeField)
+            form.ExamTypeStart += 2;
+        if (form.SeparateBookletColumn is int booklet)
+            form.SeparateBookletColumn = booklet + 2;
         form.NameStart += 2;
         form.AnswersStart += 2;
         return form;
@@ -101,21 +115,23 @@ public sealed class OptikSettingsTests : IDisposable
     {
         var entity = OptikSettingsService.ToEntity(Defaults());
 
-        Assert.Equal((0, 9, 9, 10, 30, 40, 26, true),
-            (entity.StudentNoStart, entity.StudentNoLength, entity.ExamTypeStart, entity.NameStart,
-             entity.NameLength, entity.AnswersStart, entity.AnswersLength, entity.BookletInFirstChar));
+        // Fakülte Formu: No 0–8, F yok, Kitapçık 20 (ayrı sütun), Ad 21–41, Cevaplar 42–66, anahtar satırı 000000000
+        Assert.Equal((0, 9, true, 20, 21, 21, 42, 25, false, "000000000"),
+            (entity.StudentNoStart, entity.StudentNoLength, entity.NoExamTypeField, entity.BookletStart, entity.NameStart,
+             entity.NameLength, entity.AnswersStart, entity.AnswersLength, entity.BookletInFirstChar, entity.KeyLineStudentNo));
+        Assert.True(OptikTemplateStore.SameReading(OptikTemplateStore.FacultyLayout(), entity));
 
         var back = OptikSettingsService.FromEntity(entity);
         Assert.Equal(1, back.StudentNoStart);
-        Assert.Equal(41, back.BookletColumn);
-        Assert.Equal(42, back.AnswersStart);
+        Assert.Equal(21, back.BookletColumn);
+        Assert.Equal(43, back.AnswersStart);
         Assert.Equal(25, back.QuestionCount);
     }
 
     [Fact]
     public void Without_booklet_answers_field_has_no_booklet_char()
     {
-        var form = Defaults();
+        var form = ClassicForm();
         form.HasBooklet = false;
 
         var entity = OptikSettingsService.ToEntity(form);
@@ -130,6 +146,9 @@ public sealed class OptikSettingsTests : IDisposable
 
     [Fact]
     public void Default_settings_are_valid() => Assert.Empty(OptikSettingsService.Validate(Defaults()));
+
+    [Fact]
+    public void Classic_layout_is_still_valid() => Assert.Empty(OptikSettingsService.Validate(ClassicForm()));
 
     [Theory]
     [InlineData(0, 9, "Öğrenci No: Başlangıç")]
@@ -159,7 +178,7 @@ public sealed class OptikSettingsTests : IDisposable
     [Fact]
     public void Overlapping_fields_are_rejected()
     {
-        var form = Defaults();
+        var form = ClassicForm();
         form.StudentNoLength = 11; // 1-11: F (10) ve Ad Soyad (11) ile çakışır
 
         var errors = OptikSettingsService.Validate(form);
@@ -171,7 +190,7 @@ public sealed class OptikSettingsTests : IDisposable
     [Fact]
     public void Answers_overlapping_name_and_booklet_are_rejected()
     {
-        var form = Defaults();
+        var form = ClassicForm();
         form.AnswersStart = 38; // kitapçık 37 ve cevaplar 38-62 ad soyad alanına (11-40) girer
 
         var errors = OptikSettingsService.Validate(form);
@@ -218,7 +237,7 @@ public sealed class OptikSettingsTests : IDisposable
         Assert.Equal(OptikSettingsStatus.Invalid, result.Status);
         Assert.NotEmpty(result.Errors);
         var saved = await _db.OptikFormSettings.AsNoTracking().SingleAsync();
-        Assert.Equal(10, saved.NameStart);
+        Assert.Equal(21, saved.NameStart);   // Fakülte Formu (Ad Soyad 22. sütun) değişmedi
     }
 
     [Fact]
@@ -252,10 +271,9 @@ public sealed class OptikSettingsTests : IDisposable
 
         Assert.True(result.Ok, string.Join("; ", result.Errors));
         var saved = await _db.OptikFormSettings.AsNoTracking().SingleAsync();
-        Assert.Equal(2, saved.StudentNoStart);
-        Assert.Equal(42, saved.AnswersStart);
+        Assert.Equal((2, 22, 44), (saved.StudentNoStart, saved.BookletStart, saved.AnswersStart));
         var form = await _settings.GetAsync(UserRole.BolumBaskani);
-        Assert.Equal(44, form!.AnswersStart);
+        Assert.Equal(45, form!.AnswersStart);
     }
 
     // ---- Önizleme ----
@@ -263,7 +281,13 @@ public sealed class OptikSettingsTests : IDisposable
     [Fact]
     public void Sample_preview_with_defaults_reads_first_rows()
     {
-        var preview = _settings.PreviewSample(Defaults(), UserRole.BolumBaskani);
+        // Varsayılan örnek = hocanın dosyası (15 öğrenci + 2 anahtar satırı)
+        var real = _settings.PreviewSample(Defaults(), UserRole.BolumBaskani);
+        Assert.Equal((OptikSettingsStatus.Ok, 15, 2), (real.Status, real.RecordCount, real.KeyLineCount));
+        Assert.Equal(("193301103", "A"), (real.Rows[2].StudentNo, real.Rows[2].Booklet));
+
+        // Demo-Veri dosyası (40 kişilik sınıf, Fakülte Formu düzeni)
+        var preview = _settings.PreviewSample(Defaults(), UserRole.BolumBaskani, OptikSettingsService.DemoSampleFileName);
 
         Assert.Equal(OptikSettingsStatus.Ok, preview.Status);
         Assert.Equal(38, preview.RecordCount);

@@ -54,11 +54,7 @@ public sealed class MixedExamTests : IDisposable
         _db.CoursePlanItems.AddRange(
             new CoursePlanItem { Course = course, Component = ExamType.Vize, WeightPercent = 40 },
             new CoursePlanItem { Course = course, Component = ExamType.Final, WeightPercent = 60 });
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, bm, _head);
         _courseId = course.Id;
@@ -88,7 +84,7 @@ public sealed class MixedExamTests : IDisposable
     };
 
     private static ExamUploadFile Open(string name) =>
-        new(name, File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", name)));
+        new(name, File.OpenRead(TestSamples.File(name)));
 
     // ---------- Sihirbaz akışı (örnek dosyalarla) ----------
 

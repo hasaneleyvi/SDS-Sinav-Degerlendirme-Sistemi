@@ -7,15 +7,12 @@ namespace Sds.Tests;
 
 public class OptikParserTests
 {
-    private static readonly string SamplePath = Path.Combine(AppContext.BaseDirectory, "SampleFiles", "optik-ornek.txt");
+    private static readonly string SamplePath = TestSamples.File("optik-ornek.txt");
 
     static OptikParserTests() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    private static OptikFormSetting DefaultSetting() => new()
-    {
-        StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-        NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-    };
+    // Faz 4 (Not 24): örnek dosya "Fakülte Formu (2026)" düzeninde (No 1–9, Kitapçık 21, Ad 22–42, Cevaplar 43–67)
+    private static OptikFormSetting DefaultSetting() => OptikTemplateStore.FacultyLayout();
 
     private static OptikParseResult Parse(byte[] bytes, OptikFormSetting? setting = null) =>
         new OptikParser().Parse(new MemoryStream(bytes), setting ?? DefaultSetting());
@@ -91,7 +88,7 @@ public class OptikParserTests
             Assert.All(r.Answers, a => Assert.True(a is null || "ABCDE".Contains(a.Value)));
             // Ham satırdaki boşluklar ile null konumları aynı olmalı
             for (var i = 0; i < 25; i++)
-                Assert.Equal(r.RawLine[41 + i] == ' ', r.Answers[i] is null);
+                Assert.Equal(r.RawLine[42 + i] == ' ', r.Answers[i] is null);
         });
     }
 
@@ -146,7 +143,7 @@ public class OptikParserTests
 
         var shiftedSetting = DefaultSetting();
         shiftedSetting.StudentNoStart += 2;
-        shiftedSetting.ExamTypeStart += 2;
+        shiftedSetting.BookletStart += 2;
         shiftedSetting.NameStart += 2;
         shiftedSetting.AnswersStart += 2;
 

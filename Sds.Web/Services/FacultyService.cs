@@ -88,7 +88,7 @@ public class FacultyService(AppDbContext db, IAuditService? audit = null)
         var faculty = new Faculty { Name = name };
         db.Faculties.Add(faculty);
         await db.SaveChangesAsync();
-        // Yeni fakülte hazır optik şablonlarla başlar (Fakülte Formu varsayılan; Dekanlığı sonra değiştirir). Notlandırma kuralı
+        // Yeni fakülte hazır optik şablonla başlar (Faz 4: tek şablon Fakülte Formu, varsayılan; Dekanlığı yeni şablon tanımlayabilir). Notlandırma kuralı
         // kaydedilene kadar varsayılan kural kullanılır (GradeRules.Default).
         await OptikTemplateStore.EnsureSeedAsync(db, faculty.Id);
         await OptikTemplateStore.EnsureFacultyFormAsync(db, faculty.Id);

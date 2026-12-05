@@ -101,11 +101,7 @@ public sealed class RepeatTrendReportTests : IDisposable
         _db.AddRange(owner, other, head, admin, older, past, active);
         foreach (var t in new[] { _olderTerm, _pastTerm, _activeTerm })
             _db.GradingRules.Add(GradingRuleService.CreateRule(t, GradeRules.Default));
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         TestDepartments.MakeHead(_db, dept, head);
         (_olderCourseId, _pastCourseId) = (older.Id, past.Id);
@@ -121,7 +117,7 @@ public sealed class RepeatTrendReportTests : IDisposable
 
     private T Get<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
     private QuestionBankService Bank => Get<QuestionBankService>();
-    private static string SampleDir => Path.Combine(AppContext.BaseDirectory, "SampleFiles");
+    private static string SampleDir => TestSamples.DemoDir;
 
     private async Task ActivateAsync(AcademicTerm term)
     {

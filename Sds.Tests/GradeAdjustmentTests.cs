@@ -88,7 +88,7 @@ public sealed class GradeAdjustmentTests : IDisposable
     }
 
     private static ExamUploadFile SampleProjectFile() =>
-        new("proje-notlari-ornek.xlsx", File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", "proje-notlari-ornek.xlsx")));
+        new("proje-notlari-ornek.xlsx", File.OpenRead(TestSamples.File("proje-notlari-ornek.xlsx")));
 
     private static ExamUploadFile ProjectFile(params (string No, object Score)[] rows)
     {

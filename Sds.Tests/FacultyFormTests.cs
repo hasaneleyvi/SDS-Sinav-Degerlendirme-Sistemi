@@ -52,7 +52,7 @@ public sealed class FacultyFormTests : IDisposable
         var other = new Exam { Course = course, ExamType = ExamType.Final, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, exam, other);
         _db.SaveChanges();
-        // Açılıştaki sırayla: Standart + Alternatif, sonra Fakülte Formu (varsayılan)
+        // Açılıştaki sırayla (Faz 4: tek hazır şablon Fakülte Formu, varsayılan)
         OptikTemplateStore.EnsureSeedAsync(_db).GetAwaiter().GetResult();
         OptikTemplateStore.EnsureFacultyFormAsync(_db).GetAwaiter().GetResult();
         _ownerId = owner.Id;
@@ -73,7 +73,7 @@ public sealed class FacultyFormTests : IDisposable
         _connection.Dispose();
     }
 
-    private static string SamplePath(string name) => Path.Combine(AppContext.BaseDirectory, "SampleFiles", name);
+    private static string SamplePath(string name) => TestSamples.File(name);
 
     private static ExamUploadFile Open(string name) => new(Path.GetFileName(name), File.OpenRead(SamplePath(name)));
 
@@ -105,11 +105,12 @@ public sealed class FacultyFormTests : IDisposable
     // ---------- Şablon (seed) ----------
 
     [Fact]
-    public async Task Faculty_form_is_seeded_as_default_and_old_templates_stay()
+    public async Task Faculty_form_is_seeded_as_the_only_default_template()
     {
         var rows = (await _templates.ListAsync(UserRole.Admin))!;
 
-        Assert.Equal([OptikTemplateStore.FacultyName, OptikTemplateStore.AlternativeName, OptikTemplateStore.StandardName], rows.Select(r => r.Name));
+        // Faz 4 (Not 24): Standart Form ve Alternatif Form demo verisinden kaldırıldı
+        Assert.Equal([OptikTemplateStore.FacultyName], rows.Select(r => r.Name));
         var faculty = rows[0];
         Assert.True(faculty.IsDefault);
         Assert.Single(rows, r => r.IsDefault);
@@ -125,13 +126,17 @@ public sealed class FacultyFormTests : IDisposable
     [Fact]
     public async Task Faculty_form_seed_runs_once_and_keeps_dean_choice()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
-        Assert.True((await _templates.SetDefaultAsync(standard.Id, UserRole.Admin)).Ok);
+        // Dekanlık yeni bir şablon tanımlayıp varsayılan yapar; açılış tekrar çalışınca seçimi korunur
+        var created = await _templates.CreateAsync(TestSamples.AlternativeForm(), UserRole.Admin);
+        Assert.True(created.Ok, string.Join("; ", created.Errors));
+        Assert.True((await _templates.SetDefaultAsync(created.TemplateId!.Value, UserRole.Admin)).Ok);
 
+        await OptikTemplateStore.EnsureSeedAsync(_db);
         await OptikTemplateStore.EnsureFacultyFormAsync(_db);
 
-        Assert.Equal(3, await _db.OptikTemplates.CountAsync());
-        Assert.True((await TemplateAsync(OptikTemplateStore.StandardName)).IsDefault);
+        Assert.Equal(2, await _db.OptikTemplates.CountAsync());
+        Assert.True((await TemplateAsync("Alternatif Form")).IsDefault);
+        Assert.False((await TemplateAsync(OptikTemplateStore.FacultyName)).IsDefault);
     }
 
     [Fact]
@@ -197,10 +202,11 @@ public sealed class FacultyFormTests : IDisposable
     }
 
     [Fact]
-    public void Standard_form_does_not_fit_the_real_file()
+    public void Other_layout_does_not_fit_the_real_file()
     {
+        // Başka düzende tanımlanmış bir şablon (testin kendi "Alternatif Form"u) hocanın dosyasını okuyamaz → genel uyarı
         using var stream = File.OpenRead(SamplePath(OptikFile));
-        var result = new OptikParser().Parse(stream, OptikTemplateStore.StandardLayout());
+        var result = new OptikParser().Parse(stream, TestSamples.AlternativeLayout());
 
         Assert.Equal(OptikParser.TemplateMismatchWarning, result.Warnings[0]);
     }
@@ -401,13 +407,13 @@ public sealed class FacultyFormTests : IDisposable
         Assert.Equal(("Ali", 233011001d, 50d), (sheet.Cell(2, 1).GetString(), sheet.Cell(2, 2).GetDouble(), sheet.Cell(2, 3).GetDouble()));
     }
 
-    // ---------- Standart Form değişmedi ----------
+    // ---------- Demo-Veri dosyası Fakülte Formu ile aynı değerleri verir (Faz 4, Not 24) ----------
 
     [Fact]
-    public async Task Standard_form_still_gives_old_values_when_chosen_explicitly()
+    public async Task Demo_file_in_faculty_form_gives_reference_values_with_default_template()
     {
-        var standard = await TemplateAsync(OptikTemplateStore.StandardName);
-        var upload = await _files.UploadAsync(_otherExamId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _ownerId, Role, standard.Id);
+        // optik-ornek.txt Fakülte Formu düzenine çevrildi (öğrenci, cevap aynı): şablon seçilmeden (varsayılan) 62,74 / Ahmet 72
+        var upload = await _files.UploadAsync(_otherExamId, Open("optik-ornek.txt"), [Open("sinif-listesi-ornek.xlsx")], _ownerId, Role, null);
         Assert.Equal(ExamFileStatus.Ok, upload.Status);
         foreach (var line in await _db.OptikRecords.Where(r => r.ExamId == _otherExamId && r.IsKeyLine).OrderBy(r => r.LineNumber).ToListAsync())
             Assert.True((await _keys.SaveBookletAsync(_otherExamId, new AnswerKeySettings(100, 2, true, false), line.Booklet,

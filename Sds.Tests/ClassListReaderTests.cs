@@ -6,7 +6,7 @@ namespace Sds.Tests;
 
 public class ClassListReaderTests
 {
-    private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "SampleFiles", name);
+    private static string Sample(string name) => TestSamples.File(name);
 
     private static MemoryStream Workbook(Action<IXLWorksheet> fill)
     {

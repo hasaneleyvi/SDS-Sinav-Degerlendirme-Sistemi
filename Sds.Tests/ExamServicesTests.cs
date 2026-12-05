@@ -31,11 +31,7 @@ public sealed class ExamServicesTests : IDisposable
         course.CourseInstructors.Add(new CourseInstructor { Course = course, User = owner });
         var exam = new Exam { Course = course, ExamType = ExamType.Vize, Format = ExamFormat.CoktanSecmeli };
         _db.AddRange(owner, stranger, exam);
-        _db.OptikFormSettings.Add(new OptikFormSetting
-        {
-            StudentNoStart = 0, StudentNoLength = 9, ExamTypeStart = 9,
-            NameStart = 10, NameLength = 30, AnswersStart = 40, AnswersLength = 26, BookletInFirstChar = true
-        });
+        _db.OptikFormSettings.Add(OptikTemplateStore.FacultyLayout());   // Faz 4: örnek dosyalar Fakülte Formu düzeninde
         _db.SaveChanges();
         _examId = exam.Id;
         _ownerId = owner.Id;
@@ -52,7 +48,7 @@ public sealed class ExamServicesTests : IDisposable
         _connection.Dispose();
     }
 
-    private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "SampleFiles", name);
+    private static string Sample(string name) => TestSamples.File(name);
 
     private static ExamUploadFile Open(string name) => new(name, File.OpenRead(Sample(name)));
 

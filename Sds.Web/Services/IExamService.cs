@@ -9,7 +9,7 @@ public record ExamInfo(int Id, int CourseId, ExamType ExamType, ExamFormat Forma
     public ExamSlot Slot => new(ExamType, Sequence);
     /// <summary>"Ara Sınav", "Kısa Sınav 1"...</summary>
     public string Name => ExamLabels.ExamName(ExamType, Sequence);
-    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Standart Form (Sürüm 1)"; yüklenmemişse null (Görev 25-C).</summary>
+    /// <summary>Optik dosyasını okuyan şablon sürümü, örn. "Fakülte Formu (2026) (Sürüm 1)"; yüklenmemişse null (Görev 25-C).</summary>
     public string? OptikTemplateLabel { get; init; }
 }
 

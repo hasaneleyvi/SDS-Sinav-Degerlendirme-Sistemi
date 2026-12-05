@@ -129,6 +129,6 @@ public interface IOptikSettingsService
     /// <summary>Kaydetmeden, verilen ayarla dosyanın ilk satırlarını ayrıştırır.</summary>
     OptikPreviewResult Preview(Stream optik, OptikSettingsForm form, UserRole role);
 
-    /// <summary>Örnek dosya ile önizleme (varsayılan SampleFiles/optik-ornek.txt; SampleFileNames'ten biri).</summary>
+    /// <summary>Örnek dosya ile önizleme (varsayılan SampleFiles/Hoca/ornek_optik_cikti.txt; SampleFileNames'ten biri).</summary>
     OptikPreviewResult PreviewSample(OptikSettingsForm form, UserRole role, string? sampleFileName = null);
 }

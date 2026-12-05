@@ -315,7 +315,7 @@ public sealed class OpenEndedExamTests : IDisposable
     [Fact]
     public void Sample_file_has_two_absent_students_one_out_of_range_cell_and_one_unknown_student()
     {
-        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", "klasik-notlar-ornek.xlsx"));
+        using var stream = File.OpenRead(TestSamples.File("klasik-notlar-ornek.xlsx"));
 
         var list = new ClassListReader().ReadQuestionScoreList(stream, 5);
 

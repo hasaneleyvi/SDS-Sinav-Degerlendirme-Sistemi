@@ -260,37 +260,44 @@ public sealed class MultiFacultyTests : IDisposable
     {
         var arch = (await Templates.ListAsync(UserRole.Admin, _ftekin.Id))!;
         var tech = (await Templates.ListAsync(UserRole.Admin, _hkaplan.Id))!;
-        // Her fakültenin kendi hazır şablonları ve kendi varsayılanı (Fakülte Formu)
-        Assert.Equal(3, arch.Count);
-        Assert.Equal(3, tech.Count);
+        // Her fakültenin kendi hazır şablonu ve kendi varsayılanı (Faz 4: tek hazır şablon Fakülte Formu)
+        Assert.Single(arch);
+        Assert.Single(tech);
         Assert.Empty(arch.Select(r => r.Id).Intersect(tech.Select(r => r.Id)));
         Assert.Equal(OptikTemplateStore.FacultyName, arch.Single(r => r.IsDefault).Name);
         Assert.Equal(OptikTemplateStore.FacultyName, tech.Single(r => r.IsDefault).Name);
         // Bölüm başkanı kendi fakültesinin şablonlarını görür
         Assert.Equal(tech.Select(r => r.Id).Order(), (await Templates.ListAsync(UserRole.BolumBaskani, _bmHead.Id))!.Select(r => r.Id).Order());
 
+        // Her Dekanlık kendi fakültesinde yeni şablon tanımlar (aynı ad iki fakültede kullanılabilir)
+        Assert.True((await Templates.CreateAsync(TestSamples.AlternativeForm(), UserRole.Admin, _hkaplan.Id)).Ok);
+        Assert.True((await Templates.CreateAsync(TestSamples.AlternativeForm(), UserRole.Admin, _ftekin.Id)).Ok);
+        arch = (await Templates.ListAsync(UserRole.Admin, _ftekin.Id))!;
+        tech = (await Templates.ListAsync(UserRole.Admin, _hkaplan.Id))!;
+        Assert.Equal((2, 2), (arch.Count, tech.Count));
+
         // ftekin Teknoloji şablonunu değiştiremez
-        var techStandard = tech.Single(r => r.Name == OptikTemplateStore.StandardName);
+        var techStandard = tech.Single(r => r.Name == OptikTemplateStore.FacultyName);
         var form = techStandard.Form.Copy();
         form.AnswersStart += 1;
         Assert.Equal(OptikSettingsStatus.Forbidden, (await Templates.UpdateAsync(techStandard.Id, form, UserRole.Admin, _ftekin.Id)).Status);
         Assert.Equal(OptikSettingsStatus.Forbidden, (await Templates.SetDefaultAsync(techStandard.Id, UserRole.Admin, _ftekin.Id)).Status);
         Assert.Equal(OptikSettingsStatus.Forbidden, (await Templates.SetActiveAsync(tech.Single(r => !r.IsDefault && r.Id != techStandard.Id).Id, false, UserRole.Admin, _ftekin.Id)).Status);
 
-        // ftekin kendi Standart Form'unu varsayılan yapar → Teknoloji'nin varsayılanı değişmez
-        var archStandard = arch.Single(r => r.Name == OptikTemplateStore.StandardName);
+        // ftekin kendi Alternatif Form'unu varsayılan yapar → Teknoloji'nin varsayılanı değişmez
+        var archStandard = arch.Single(r => r.Name == "Alternatif Form");
         Assert.True((await Templates.SetDefaultAsync(archStandard.Id, UserRole.Admin, _ftekin.Id)).Ok);
         Assert.Equal(OptikTemplateStore.FacultyName, (await Templates.ListAsync(UserRole.Admin, _hkaplan.Id))!.Single(r => r.IsDefault).Name);
         // Aynı ad başka fakültede kullanılabilir; kendi fakültesinde kullanılamaz
         var copy = archStandard.Form.Copy();
-        copy.Name = OptikTemplateStore.StandardName;
+        copy.Name = "Alternatif Form";
         Assert.Equal(OptikSettingsStatus.Invalid, (await Templates.CreateAsync(copy, UserRole.Admin, _ftekin.Id)).Status);
 
         // Sihirbaz: dersin fakültesinin şablonları; başka fakültenin şablonuyla okuma yapılamaz
         var wizard = await Templates.ActiveTemplatesAsync(_bmCourse.Id);
         Assert.Equal(tech.Select(r => r.Id).Order(), wizard.Select(t => t.Id).Order());
         var files = new ExamFileService(_db, Exams, new OptikParser(), new ClassListReader());
-        await using var optik = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "SampleFiles", "optik-ornek.txt"));
+        await using var optik = File.OpenRead(TestSamples.File("optik-ornek.txt"));
         var preview = await files.PreviewOptikAsync(_exam.Id, optik, archStandard.Id, _bmInstructor.Id, UserRole.OgretimUyesi);
         Assert.Equal(OptikSettingsStatus.Invalid, preview.Status);
         optik.Position = 0;
@@ -348,8 +355,10 @@ public sealed class MultiFacultyTests : IDisposable
         Assert.True(added.Ok, added.Message);
         Assert.Equal(DepartmentActionStatus.Invalid, (await faculties.AddAsync("tıp fakültesi", UserRole.Rektorluk, _rector.Id)).Status);
         Assert.True((await faculties.RenameAsync(added.FacultyId, "Tıp", UserRole.Rektorluk, _rector.Id)).Ok);
-        // Yeni fakülte hazır şablonlarla başlar
-        Assert.Equal(3, await _db.OptikTemplates.CountAsync(t => t.FacultyId == added.FacultyId));
+        // Faz 4 (Not 24): yeni fakülte tek hazır şablonla (Fakülte Formu, varsayılan) başlar
+        Assert.Equal(OptikTemplateStore.FacultyName,
+            (await _db.OptikTemplates.AsNoTracking().SingleAsync(t => t.FacultyId == added.FacultyId && t.IsDefault)).Name);
+        Assert.Equal(1, await _db.OptikTemplates.CountAsync(t => t.FacultyId == added.FacultyId));
 
         // Rektörlük sadece Dekanlık hesabı oluşturur; öğretim elemanını düzenleyemez
         Assert.Equal(UserActionStatus.Forbidden, (await users.CreateAsync(
