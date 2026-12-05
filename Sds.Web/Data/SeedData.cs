@@ -143,9 +143,13 @@ public static class SeedData
         var olderCloud = CreateCourse(olderTerm, bm, "3301767", "Bulut Bilişim", 4, instructor1);
         var dataScience = CreateCourse(term, bm, "3301753", "Veri Bilimi", 4, instructor2);
         var circuits = CreateCourse(term, eem, "3302101", "Devre Analizi", 2, eemInstructor);
+        // Faz 4: Fakülte Raporu'nda ikinci bölüm de dolu görünsün diye 2025-2026 Bahar'da EEM'nin tamamlanmış Devre Analizi dersi
+        // (tek Final %100; aynı sentetik sınıf ve Demo-Veri dosyası)
+        var pastCircuits = CreateCourse(pastTerm, eem, "3302101", "Devre Analizi", 2, eemInstructor);
         // Derse özel değerlendirme planları (Görev 23-A). Bulut Bilişim ve Büyük Veri dönemin varsayılan planını kullanır.
         AddPlan(dataScience, [new(ExamType.Vize, 1, 30), new(ExamType.KisaSinav, 1, 10), new(ExamType.Proje, 1, 20), new(ExamType.Final, 1, 40)]);
         AddPlan(circuits, [new(ExamType.Final, 1, 100)]);   // tek final örneği
+        AddPlan(pastCircuits, [new(ExamType.Final, 1, 100)]);
         db.Courses.AddRange(
             CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1),
             dataScience,
@@ -154,7 +158,8 @@ public static class SeedData
             CreateCourse(term, bm, "3301790", "Mühendislik Etiği", 4, dean),
             circuits,
             pastCloud,
-            olderCloud);
+            olderCloud,
+            pastCircuits);
 
         for (var i = 0; i < StudentNames.Length; i++)
         {
@@ -214,22 +219,25 @@ public static class SeedData
         // Faz 4 (Not 25): kaynak dosyalar SampleFiles/Demo-Veri (Fakülte Formu düzeni)
         var sampleDir = Path.Combine(provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath, "SampleFiles", DemoPastTermSeeder.DemoFolder);
         await SeedPastExamAsync(provider, db, pastTerm, term, pastCloud.Id, instructor1.Id, sampleDir);
+        await SeedPastCircuitsAsync(provider, db, pastTerm, term, pastCircuits.Id, eemInstructor.Id, sampleDir);
         await SeedOlderExamAsync(provider, db, olderTerm, term, olderCloud.Id, instructor1.Id, sampleDir);
         // Görev 30-A: soru bankası demosu — iki dönemin Ara Sınavına soru metinleri (bazıları aynı); puanlar değişmez
         await DemoQuestionBankSeeder.SeedAsync(db, olderCloud.Id, pastCloud.Id);
 
-        // Görev 28-C (MÜDEK): 2024-2025 Güz'de kararlaştırılıp 2025-2026 Bahar'da uygulanmış örnek iyileştirme eylemi (ÖÇ3).
-        // Etki kaydedilmez; Sürekli İyileştirme sayfası açılınca iki dönemin ÖÇ3 başarısından hesaplanır.
+        // Görev 28-C (MÜDEK), Faz 4: 2024-2025 Güz'de kararlaştırılıp 2025-2026 Bahar'da uygulanmış örnek iyileştirme eylemi (ÖÇ3).
+        // Etki kaydedilmez; Sürekli İyileştirme sayfası açılınca iki dönemin ÖÇ3 başarısından hesaplanır:
+        // Güz %61,8 (47/76; ÖÇ3 sadece 17, 20, 23. sorularla ölçüldü) → Bahar %86,8 (66/76), fark +25,0.
         db.ImprovementActions.Add(new ImprovementAction
         {
             CourseId = olderCloud.Id,
             ApplyTermId = pastTerm.Id,
             OutcomeCode = "ÖÇ3",
-            QuestionNos = "17, 18, 19",
-            Text = "ÖÇ3 (bulut uygulama mimarisi) için derse bir ölçeklenebilir mimari tasarım örneği ve haftalık uygulama ödevi eklenecek.",
+            QuestionNos = "17, 20, 23",
+            Text = "ÖÇ3 (bulut uygulama mimarisi) başarısı %61,8 kaldı: derse bir ölçeklenebilir mimari tasarım örneği ve haftalık uygulama "
+                + "ödevi eklenecek; ÖÇ3 sınavlarda daha fazla soruyla ölçülecek.",
             Status = ImprovementActionStatus.Uygulandi,
             Responsible = instructor1.FullName,
-            Notes = "Demo verisi: 2024-2025 Güz dönem sonu değerlendirmesinde kararlaştırıldı.",
+            Notes = "2024-2025 Güz dönem sonu değerlendirmesinde kararlaştırıldı; 2025-2026 Bahar'da uygulandı (mimari örnek + 6 haftalık ödev).",
             Source = "Elle",
             CreatedByUserId = instructor1.Id,
             CreatedByName = instructor1.FullName
@@ -241,55 +249,60 @@ public static class SeedData
     }
 
     /// <summary>
-    /// 2024-2025 Güz Bulut Bilişim (karşılaştırma demosu): aynı örnek dosyalar ters sırayla kullanılır
-    /// (Vize = optik-final-ornek.txt, Final = optik-ornek.txt) → 2025-2026 Bahar'dan farklı sayılar. ÖÇ3 metni farklıdır.
+    /// 2024-2025 Güz Bulut Bilişim (karşılaştırma + Faz 4 MÜDEK demosu): aynı örnek dosyalar ters sırayla kullanılır
+    /// (Vize = optik-final-ornek.txt, Final = optik-ornek.txt) → 2025-2026 Bahar'dan farklı sayılar. ÖÇ3 metni farklıdır ve
+    /// ÖÇ3 sadece 17, 20, 23. sorularla ölçülmüştür (<see cref="DemoPastTermSeeder.CreateOlderTermExamsAsync"/>).
     /// </summary>
-    private static async Task SeedOlderExamAsync(IServiceProvider provider, AppDbContext db,
-        AcademicTerm olderTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir)
-    {
-        if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.ClassListFile)))
-            return;
+    private static Task SeedOlderExamAsync(IServiceProvider provider, AppDbContext db,
+        AcademicTerm olderTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir) =>
+        RunInTermAsync(db, olderTerm, activeTerm, sampleDir,
+            () => DemoPastTermSeeder.CreateOlderTermExamsAsync(provider, courseId, instructorId, sampleDir));
 
-        await SetActiveTermAsync(db, olderTerm.Id);
-        try
-        {
-            await DemoPastTermSeeder.CreateCompletedExamAsync(provider, courseId, instructorId, sampleDir,
-                ExamType.Vize, DemoPastTermSeeder.FinalOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
-            await DemoPastTermSeeder.CreateCompletedExamAsync(provider, courseId, instructorId, sampleDir,
-                ExamType.Final, DemoPastTermSeeder.VizeOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex.Message);
-        }
-        finally
-        {
-            await SetActiveTermAsync(db, activeTerm.Id);
-        }
-    }
-
-    /// <summary>
-    /// Servisler kapalı dönemde değişikliği reddeder; bu yüzden sınav girilirken geçmiş dönem geçici olarak
-    /// aktif yapılır, sonra (hata olsa da) asıl aktif dönem geri yüklenir.
-    /// </summary>
-    private static async Task SeedPastExamAsync(IServiceProvider provider, AppDbContext db,
-        AcademicTerm pastTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir)
-    {
-        if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
-            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.ClassListFile)))
-        {
-            Console.WriteLine("Örnek dosyalar bulunamadı; geçmiş dönem sınavı eklenmedi.");
-            return;
-        }
-
-        await SetActiveTermAsync(db, pastTerm.Id);
-        try
+    /// <summary>2025-2026 Bahar Bulut Bilişim: tamamlanmış Vize (optik-ornek.txt) ve Final (optik-final-ornek.txt).</summary>
+    private static Task SeedPastExamAsync(IServiceProvider provider, AppDbContext db,
+        AcademicTerm pastTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir) =>
+        RunInTermAsync(db, pastTerm, activeTerm, sampleDir, async () =>
         {
             await DemoPastTermSeeder.CreateCompletedVizeAsync(provider, courseId, instructorId, sampleDir);
             await DemoPastTermSeeder.CreateCompletedFinalAsync(provider, courseId, instructorId, sampleDir);
+        });
+
+    /// <summary>ÖÇ metinleri Bologna örneğindeki Devre Analizi çıktılarıyla aynı (+ bir üçüncü çıktı).</summary>
+    private static readonly string[] CircuitOutcomeTexts =
+    [
+        "Temel devre yasalarını uygular.",
+        "Doğru ve alternatif akım devrelerini analiz eder.",
+        "Devre analiz yöntemlerini (düğüm, çevre, Thevenin) karşılaştırarak uygun olanı seçer."
+    ];
+
+    /// <summary>
+    /// Faz 4: 2025-2026 Bahar EEM Devre Analizi — tek Final (%100), optik-final-ornek.txt ile (Bulut Bilişim Final'iyle aynı cevaplar;
+    /// sentetik). Bölüm/Fakülte Raporu'nda ikinci bölüm dolu görünsün diye. Bulut Bilişim değerleri bundan etkilenmez.
+    /// </summary>
+    private static Task SeedPastCircuitsAsync(IServiceProvider provider, AppDbContext db,
+        AcademicTerm pastTerm, AcademicTerm activeTerm, int courseId, int instructorId, string sampleDir) =>
+        RunInTermAsync(db, pastTerm, activeTerm, sampleDir,
+            () => DemoPastTermSeeder.CreateCompletedExamAsync(provider, courseId, instructorId, sampleDir,
+                ExamType.Final, DemoPastTermSeeder.FinalOptikFile, CircuitOutcomeTexts));
+
+    /// <summary>
+    /// Servisler kapalı dönemde değişikliği reddeder; bu yüzden sınav girilirken geçmiş dönem geçici olarak
+    /// aktif yapılır, sonra (hata olsa da) asıl aktif dönem geri yüklenir. Örnek dosyalar yoksa hiçbir şey yapılmaz.
+    /// </summary>
+    private static async Task RunInTermAsync(AppDbContext db, AcademicTerm term, AcademicTerm activeTerm, string sampleDir, Func<Task> seed)
+    {
+        if (!File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.VizeOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.FinalOptikFile))
+            || !File.Exists(Path.Combine(sampleDir, DemoPastTermSeeder.ClassListFile)))
+        {
+            Console.WriteLine("Örnek dosyalar bulunamadı (SampleFiles/Demo-Veri); geçmiş dönem sınavı eklenmedi.");
+            return;
+        }
+
+        await SetActiveTermAsync(db, term.Id);
+        try
+        {
+            await seed();
         }
         catch (Exception ex)
         {

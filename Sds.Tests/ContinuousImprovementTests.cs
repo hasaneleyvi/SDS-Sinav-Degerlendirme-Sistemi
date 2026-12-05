@@ -113,15 +113,15 @@ public sealed class ContinuousImprovementTests : IDisposable
         _db.ChangeTracker.Clear();
     }
 
-    /// <summary>Demo ile aynı (SeedData): Güz ters dosyalar + eski ÖÇ3, Bahar normal dosyalar. Bahar Ara Sınav Id'si döner.</summary>
+    /// <summary>
+    /// Demo ile aynı (SeedData): Güz ters dosyalar + eski ÖÇ3 + Faz 4 Güz ÖÇ eşleştirmesi (ÖÇ3 = 17, 20, 23), Bahar normal dosyalar.
+    /// Bahar Ara Sınav Id'si döner.
+    /// </summary>
     private async Task<int> SeedAsync()
     {
         var sp = _scope.ServiceProvider;
         await ActivateAsync(_olderTerm);
-        await DemoPastTermSeeder.CreateCompletedExamAsync(sp, _olderCourseId, _ownerId, SampleDir,
-            ExamType.Vize, DemoPastTermSeeder.FinalOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
-        await DemoPastTermSeeder.CreateCompletedExamAsync(sp, _olderCourseId, _ownerId, SampleDir,
-            ExamType.Final, DemoPastTermSeeder.VizeOptikFile, DemoPastTermSeeder.OlderOutcomeTexts);
+        await DemoPastTermSeeder.CreateOlderTermExamsAsync(sp, _olderCourseId, _ownerId, SampleDir);
         await ActivateAsync(_pastTerm);
         var vize = await DemoPastTermSeeder.CreateCompletedVizeAsync(sp, _pastCourseId, _ownerId, SampleDir);
         await DemoPastTermSeeder.CreateCompletedFinalAsync(sp, _pastCourseId, _ownerId, SampleDir);
@@ -143,8 +143,9 @@ public sealed class ContinuousImprovementTests : IDisposable
         var row = Assert.Single((await Service.GetPageAsync(_activeCourseId, _ownerId, Role)).Rows);
         Assert.Equal(("2024-2025 Güz", "2025-2026 Bahar", "ÖÇ3"), (row.DecisionTerm, row.ApplyTerm, row.OutcomeCode));
         var effect = row.Effect;
-        // Beklenen demo değerleri: önce %86,8 (66/76) → sonra %86,8 (66/76), fark 0
-        Assert.Equal((86.8m, 66, 76, 86.8m, 66, 76, 0m),
+        // Faz 4 (MÜDEK, Yönerge §5): etki GÖRÜNÜR — önce %61,8 (47/76; Güz'de ÖÇ3 sadece 17, 20, 23. sorularla ölçüldü)
+        // → sonra %86,8 (66/76), fark +25,0. (Faz 4 öncesi: %86,8 → %86,8, fark 0.)
+        Assert.Equal((61.8m, 47, 76, 86.8m, 66, 76, 25.0m),
             (effect.Before, effect.BeforeSuccessful, effect.BeforeTotal, effect.After, effect.AfterSuccessful, effect.AfterTotal, effect.Difference));
         // ÖÇ3 metni iki dönemde farklı (Görev 23-C/24 demosu) → belirtilir
         Assert.Equal($"ÖÇ3 tanımı değişti: \"{DemoPastTermSeeder.OlderOutcomeTexts[2]}\" → \"{DemoPastTermSeeder.OutcomeTexts[2]}\"", effect.DefinitionChange);
@@ -156,6 +157,9 @@ public sealed class ContinuousImprovementTests : IDisposable
         Assert.Equal(autumn.Outcomes.Single(o => o.Code == "ÖÇ3").Rate, effect.Before);
         Assert.Equal([88.2m, 88.2m, 86.8m], spring.Outcomes.Select(o => o.Rate!.Value));
         Assert.Equal(63.20m, spring.Summary.Mean);
+        // Güz'de sadece soru ↔ ÖÇ ilişkisi değişti: dönem ortalaması 62,00 / %85,0 aynı; ÖÇ1 aynı, ÖÇ2 %93,4, ÖÇ3 %61,8
+        Assert.Equal((62.00m, 85.0m), (autumn.Summary.Mean, autumn.Summary.PassRate));
+        Assert.Equal([88.2m, 93.4m, 61.8m], autumn.Outcomes.Select(o => o.Rate!.Value));
     }
 
     [Fact]
