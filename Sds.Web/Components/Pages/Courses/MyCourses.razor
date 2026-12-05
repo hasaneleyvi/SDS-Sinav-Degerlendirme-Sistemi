@@ -8,8 +8,8 @@
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
     <MudText Typo="Typo.h4" Class="sds-page-title">@(_isDepartmentHead ? "Bölüm Dersleri" : "Derslerim")</MudText>
-    @* Ders sadece aktif döneme eklenir (sunucuda da kontrol edilir) *@
-    @if (CourseService.CanAddCourse(_role) && !SelectedTermClosed)
+    @* Ders sadece aktif döneme eklenir (sunucuda da kontrol edilir). Faz 4 (Not 33): unvanı "Arş. Gör." olan kullanıcı görmez *@
+    @if (_canAddCourse && !SelectedTermClosed)
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                    OnClick="AddCourseAsync">Yeni Ders Ekle</MudButton>
@@ -136,6 +136,7 @@ else
 
     private int _userId;
     private UserRole _role;
+    private bool _canAddCourse;
 
     protected override async Task OnInitializedAsync()
     {
@@ -143,6 +144,7 @@ else
         var user = (await AuthState).User;
         _role = user.GetRole();
         _userId = user.GetUserId();
+        _canAddCourse = await CourseService.CanAddCourseAsync(_userId, _role);
         // Görev 35: Öğretim Elemanı görünümündeki bölüm başkanı sadece kendi derslerini görür (görünüm; yetki aynı)
         _ownOnly = RoleViews.OwnCoursesOnly(_role, user.GetActiveRole());
         _isDepartmentHead = _role == UserRole.BolumBaskani && !_ownOnly;

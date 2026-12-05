@@ -125,9 +125,24 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
             .Select(u => new InstructorOption(u.Id, u.FullName))
             .ToListAsync();
 
+    /// <summary>
+    /// Faz 4 (Not 33): "Yeni Ders Ekle" bu kullanıcıya açık mı? Rol kuralı (<see cref="CanAddCourse"/>) + unvanı "Arş. Gör." olan
+    /// kullanıcı (<see cref="IsResearchAssistant"/>; "Arş. Gör. Dr." dahil) ders ekleyemez. Diğer öğretim elemanları için değişiklik yok.
+    /// </summary>
+    public async Task<bool> CanAddCourseAsync(int userId, UserRole role)
+    {
+        if (!CanAddCourse(role))
+            return false;
+        var title = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Title).FirstOrDefaultAsync();
+        return !IsResearchAssistant(title);
+    }
+
     public async Task<CourseAddResult> AddCourseAsync(NewCourseForm form, int userId, UserRole role)
     {
         if (!CanAddCourse(role))
+            return new CourseAddResult { Status = CourseAddStatus.Forbidden };
+        // Faz 4 (Not 33): araştırma görevlisi ders ekleyemez (düğme gizli olsa da sunucuda reddedilir)
+        if (!await CanAddCourseAsync(userId, role))
             return new CourseAddResult { Status = CourseAddStatus.Forbidden };
 
         // Öğretim üyesi sadece kendine ekler; hoca seçimi sadece bölüm başkanında geçerli

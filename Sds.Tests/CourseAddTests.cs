@@ -198,6 +198,46 @@ public sealed class CourseAddTests : IDisposable
         Assert.Contains(message, result.Errors);
     }
 
+    // ---------- Faz 4 (Not 33): unvanı "Arş. Gör." olan kullanıcı ders ekleyemez ----------
+
+    [Theory]
+    [InlineData("Arş. Gör.")]
+    [InlineData("ARŞ.GÖR.")]
+    [InlineData("Arş. Gör. Dr.")]
+    public async Task Research_assistant_cannot_add_course(string title)
+    {
+        _instructor.Title = title;
+        _db.SaveChanges();
+
+        Assert.False(await _service.CanAddCourseAsync(_instructor.Id, UserRole.OgretimUyesi));
+        var result = await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Forbidden, result.Status);
+        Assert.Empty(_db.Courses);
+    }
+
+    [Theory]
+    [InlineData("Dr. Öğr. Üyesi")]
+    [InlineData("Öğr. Gör.")]
+    [InlineData("")]
+    public async Task Other_instructors_can_still_add_course(string title)
+    {
+        _instructor.Title = title;
+        _db.SaveChanges();
+
+        Assert.True(await _service.CanAddCourseAsync(_instructor.Id, UserRole.OgretimUyesi));
+        var result = await _service.AddCourseAsync(Form(), _instructor.Id, UserRole.OgretimUyesi);
+
+        Assert.Equal(CourseAddStatus.Ok, result.Status);
+    }
+
+    [Fact]
+    public async Task Dean_still_cannot_add_course()
+    {
+        Assert.False(await _service.CanAddCourseAsync(_dean.Id, UserRole.Admin));
+        Assert.True(await _service.CanAddCourseAsync(_head.Id, UserRole.BolumBaskani));
+    }
+
     public void Dispose()
     {
         _db.Dispose();
