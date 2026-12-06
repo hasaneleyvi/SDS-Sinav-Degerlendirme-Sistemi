@@ -145,6 +145,30 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.Equal(["ÖÇ1", "ÖÇ2", "ÖÇ3"], matrix.Outcomes.Select(o => o.Label));
     }
 
+    /// <summary>Madde 16: Bölüm Dersleri kartlarında sorumlu öğretim elemanı ve "Öğretim elemanı" seçimi (Tümü / tek hoca).</summary>
+    [Fact]
+    public async Task Department_courses_show_instructor_and_filter_by_instructor()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var head = await db.Users.SingleAsync(u => u.Email == "myildirim@selcuk.edu.tr");
+        var aydogan = await db.Users.SingleAsync(u => u.Email == "saydogan@selcuk.edu.tr");
+        var courses = await scope.ServiceProvider.GetRequiredService<Sds.Web.Services.CourseService>()
+            .GetTermCoursesAsync(null, head.Id, UserRole.BolumBaskani);
+
+        var cloud = courses.Single(c => c.Code == "3301767");
+        Assert.Equal("Dr. Öğr. Üyesi Şükrü Aydoğan", cloud.InstructorText);
+        var options = Sds.Web.Services.CourseService.InstructorOptions(courses);
+        Assert.Contains(options, o => o.UserId == aydogan.Id);
+        Assert.Equal(options.Count, options.DistinctBy(o => o.UserId).Count());
+        // Tümü = hepsi; seçilen hoca = sadece onun (sorumlu olduğu) dersleri
+        Assert.Equal(courses.Count, Sds.Web.Services.CourseService.FilterByInstructor(courses, null).Count);
+        var onlyAydogan = Sds.Web.Services.CourseService.FilterByInstructor(courses, aydogan.Id);
+        Assert.NotEmpty(onlyAydogan);
+        Assert.All(onlyAydogan, c => Assert.Contains(c.Instructors!, i => i.UserId == aydogan.Id));
+        Assert.DoesNotContain(onlyAydogan, c => c.Code == "3301778");
+    }
+
     [Fact]
     public async Task Demo_departments_without_head_get_synthetic_heads()
     {

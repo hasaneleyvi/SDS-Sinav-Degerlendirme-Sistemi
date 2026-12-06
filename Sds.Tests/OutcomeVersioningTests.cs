@@ -336,7 +336,7 @@ public sealed class OutcomeVersioningTests : IDisposable
         Assert.Equal(TermActionStatus.Ok, result.Status);
 
         var copy = await _db.Courses.SingleAsync(c => c.AcademicTermId == next.Id);
-        Assert.Equal((7, 3, 5), (copy.CurriculumSemester!.Value, copy.Credit!.Value, copy.Ects!.Value));
+        Assert.Equal((7, 3, 4), (copy.CurriculumSemester!.Value, copy.Credit!.Value, copy.Ects!.Value));
         var copied = await _db.LearningOutcomes.Where(o => o.CourseId == copy.Id).OrderBy(o => o.OrderNo).ThenBy(o => o.Code).ToListAsync();
         Assert.Equal(["ÖÇ1:1", "ÖÇ2:1", "ÖÇ3:2", "ÖÇ4:1"], copied.Select(o => $"{o.Code}:{o.Version}"));
         Assert.All(copied, o => Assert.Null(o.RetiredAt));

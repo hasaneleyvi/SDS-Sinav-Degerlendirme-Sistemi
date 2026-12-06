@@ -7,7 +7,14 @@ namespace Sds.Web.Services;
 /// <param name="IsReadOnly">Ders aktif olmayan (kapalı) bir dönemde: sınav verileri sadece görüntülenebilir.</param>
 /// <param name="IsAssistant">Kullanıcı bu derste Yardımcı öğretim elemanı (sorumlu değil).</param>
 public record CourseSummary(int Id, string Code, string Name, int ClassLevel, string TermName, bool IsOwnCourse,
-    bool IsReadOnly = false, int TermId = 0, bool IsAssistant = false);
+    bool IsReadOnly = false, int TermId = 0, bool IsAssistant = false, IReadOnlyList<InstructorName>? Instructors = null)
+{
+    /// <summary>Görev 37 (Madde 16): kartta gösterilen öğretim elemanları (sorumlu), virgülle.</summary>
+    public string InstructorText => Instructors is { Count: > 0 } list ? string.Join(", ", list.Select(i => i.FullName)) : "Atanmamış";
+}
+
+/// <summary>Görev 37 (Madde 16): dersin sorumlu öğretim elemanı (Bölüm Dersleri kartı ve filtresi).</summary>
+public record InstructorName(int UserId, string FullName);
 
 public enum CourseAccessStatus
 {
@@ -247,15 +254,31 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
                 c.Id, c.Code, c.Name, c.ClassLevel,
                 c.AcademicTermId, c.AcademicTerm.Year, c.AcademicTerm.Semester, c.AcademicTerm.IsActive,
                 IsOwn = c.CourseInstructors.Any(ci => ci.UserId == userId),
-                IsAssistant = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Yardimci)
+                IsAssistant = c.CourseInstructors.Any(ci => ci.UserId == userId && ci.Role == InstructorRole.Yardimci),
+                Responsible = c.CourseInstructors.Where(ci => ci.Role == InstructorRole.Sorumlu)
+                    .Select(ci => new { ci.UserId, ci.User.FullName }).ToList()
             })
             .ToListAsync();
 
         return rows
             .Select(r => new CourseSummary(r.Id, r.Code, r.Name, r.ClassLevel,
-                TermLabels.Format(r.Year, r.Semester), r.IsOwn, !r.IsActive, r.AcademicTermId, r.IsAssistant))
+                TermLabels.Format(r.Year, r.Semester), r.IsOwn, !r.IsActive, r.AcademicTermId, r.IsAssistant,
+                r.Responsible.OrderBy(i => i.FullName, TurkishComparer).Select(i => new InstructorName(i.UserId, i.FullName)).ToList()))
             .ToList();
     }
+
+    private static readonly StringComparer TurkishComparer = StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), false);
+
+    /// <summary>Görev 37 (Madde 16): Bölüm Dersleri'ndeki "Öğretim elemanı" seçiminin seçenekleri (kartlardaki sorumlular, Türkçe sırayla).</summary>
+    public static List<InstructorName> InstructorOptions(IEnumerable<CourseSummary> courses) =>
+        courses.SelectMany(c => c.Instructors ?? []).DistinctBy(i => i.UserId)
+            .OrderBy(i => i.FullName, TurkishComparer).ToList();
+
+    /// <summary>Görev 37 (Madde 16): seçilen öğretim elemanının (sorumlu) dersleri; null = Tümü. Sadece görünüm süzmesi.</summary>
+    public static List<CourseSummary> FilterByInstructor(IEnumerable<CourseSummary> courses, int? instructorUserId) =>
+        instructorUserId is null
+            ? courses.ToList()
+            : courses.Where(c => c.Instructors?.Any(i => i.UserId == instructorUserId) == true).ToList();
 
     /// <summary>
     /// Görev 31 (Not 11): Bölüm Dersleri'nde başkanın SORUMLU olduğu dersler en üstte, sonra yardımcı olduğu dersler, sonra bölümün

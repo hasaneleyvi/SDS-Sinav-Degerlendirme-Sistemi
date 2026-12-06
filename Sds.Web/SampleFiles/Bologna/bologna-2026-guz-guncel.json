@@ -10,7 +10,7 @@
           "ad": "Bulut Bilişim",
           "yariyil": 7,
           "kredi": 3,
-          "akts": 5,
+          "akts": 4,
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Bulut bilişim kavramlarını ve hizmet modellerini (IaaS, PaaS, SaaS) açıklar." },
             { "kod": "ÖÇ2", "metin": "Sanallaştırma ve konteyner teknolojilerini karşılaştırır." },
@@ -23,7 +23,7 @@
           "ad": "Veri Bilimi",
           "yariyil": 7,
           "kredi": 3,
-          "akts": 6,
+          "akts": 5,
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Veri bilimi sürecinin aşamalarını açıklar." },
             { "kod": "ÖÇ2", "metin": "Veriyi temizler, dönüştürür ve keşifsel analiz yapar." },

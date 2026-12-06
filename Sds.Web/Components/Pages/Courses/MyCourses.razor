@@ -26,13 +26,28 @@
 @* Dönem seçici: varsayılan aktif dönem; geçmiş dönemler salt okunur *@
 @if (_terms.Count > 0)
 {
-    <MudSelect T="int?" Value="_termId" ValueChanged="OnTermChangedAsync" Label="Dönem" Variant="Variant.Outlined"
-               Margin="Margin.Dense" Class="mb-4" Style="max-width: 260px;">
-        @foreach (var term in _terms)
+    <div class="d-flex flex-wrap gap-3 mb-4">
+        <MudSelect T="int?" Value="_termId" ValueChanged="OnTermChangedAsync" Label="Dönem" Variant="Variant.Outlined"
+                   Margin="Margin.Dense" Style="width: 260px; max-width: 260px;">
+            @foreach (var term in _terms)
+            {
+                <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
+            }
+        </MudSelect>
+        @* Görev 37 (Madde 16): Bölüm Dersleri'nde öğretim elemanı seçimi (aynı boyut; varsayılan Tümü; sadece görünüm süzmesi) *@
+        @if (_isDepartmentHead)
         {
-            <MudSelectItem T="int?" Value="@((int?)term.Id)">@term.Name@(term.IsActive ? " (aktif)" : "")</MudSelectItem>
+            <MudSelect T="int?" @bind-Value="_instructorId" Label="Öğretim elemanı" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Style="width: 260px; max-width: 260px;"
+                       ToStringFunc="@(id => id is null ? "Tümü" : _instructorOptions.FirstOrDefault(i => i.UserId == id)?.FullName ?? "Tümü")">
+                <MudSelectItem T="int?" Value="@((int?)null)">Tümü</MudSelectItem>
+                @foreach (var instructor in _instructorOptions)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)instructor.UserId)">@instructor.FullName</MudSelectItem>
+                }
+            </MudSelect>
         }
-    </MudSelect>
+    </div>
 }
 @if (SelectedTermClosed)
 {
@@ -43,16 +58,17 @@
 {
     <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
 }
-else if (_courses.Count == 0)
+else if (VisibleCourses.Count == 0)
 {
     <MudAlert Severity="Severity.Info">
-        @(_isDepartmentHead ? "Bu dönemde kayıtlı ders bulunmuyor." : "Bu dönemde size atanmış ders bulunmuyor.")
+        @(_instructorId is not null ? "Seçilen öğretim elemanının bu dönemde dersi bulunmuyor."
+            : _isDepartmentHead ? "Bu dönemde kayıtlı ders bulunmuyor." : "Bu dönemde size atanmış ders bulunmuyor.")
     </MudAlert>
 }
 else
 {
     <MudGrid Spacing="3">
-        @foreach (var course in _courses)
+        @foreach (var course in VisibleCourses)
         {
             <MudItem xs="12" sm="6" md="4">
                 @* Tüm kart tek bağlantı; sol kenarda lacivert şerit *@
@@ -113,6 +129,14 @@ else
                                 </div>
                             </div>
                             <MudDivider Class="my-3" />
+                            @if (_isDepartmentHead)
+                            {
+                                @* Görev 37 (Madde 16): öğretim elemanı (mavi, kişi ikonlu; birden fazla ise virgülle) *@
+                                <div class="d-flex align-center gap-2 mb-1 sds-course-instructor">
+                                    <MudIcon Icon="@Icons.Material.Outlined.Person" Size="Size.Small" />
+                                    <MudText Typo="Typo.body2">@course.InstructorText</MudText>
+                                </div>
+                            }
                             <div class="d-flex align-center gap-2 mb-1 mud-text-secondary">
                                 <MudIcon Icon="@Icons.Material.Outlined.School" Size="Size.Small" />
                                 <MudText Typo="Typo.body2">Sınıf: @course.ClassLevel. sınıf</MudText>
@@ -163,7 +187,17 @@ else
     {
         var courses = await CourseService.GetTermCoursesAsync(_termId, _userId, _role, _ownOnly);
         _courses = _isDepartmentHead ? CourseService.OwnCoursesFirst(courses) : courses;
+        // Görev 37 (Madde 16): seçenekler dönemin derslerinden; seçili hoca bu dönemde yoksa Tümü'ne döner
+        _instructorOptions = CourseService.InstructorOptions(_courses);
+        if (_instructorOptions.All(i => i.UserId != _instructorId))
+            _instructorId = null;
     }
+
+    private int? _instructorId;
+    private List<InstructorName> _instructorOptions = [];
+
+    private List<CourseSummary> VisibleCourses =>
+        _isDepartmentHead ? CourseService.FilterByInstructor(_courses ?? [], _instructorId) : _courses ?? [];
 
     private async Task OnTermChangedAsync(int? termId)
     {

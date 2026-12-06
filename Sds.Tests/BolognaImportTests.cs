@@ -99,7 +99,7 @@ public sealed class BolognaImportTests : IDisposable
         var bm = await provider.GetDepartmentCoursesAsync("BM", Updated);
         Assert.Equal(["3301767", "3301753", "3301778", "3301785"], bm.Courses.Select(c => c.Code));
         var cloud = bm.Courses[0];
-        Assert.Equal((7, 3, 5), (cloud.Semester!.Value, cloud.Credit!.Value, cloud.Ects!.Value));
+        Assert.Equal((7, 3, 4), (cloud.Semester!.Value, cloud.Credit!.Value, cloud.Ects!.Value));
         Assert.Equal(["ÖÇ1", "ÖÇ2", "ÖÇ3", "ÖÇ4"], cloud.Outcomes.Select(o => o.Code));
 
         // Bilinmeyen anahtar (örn. yol denemesi) → varsayılan dosya
@@ -159,7 +159,7 @@ public sealed class BolognaImportTests : IDisposable
         var changed = c.ChangedCourses.ToDictionary(x => x.CourseId!.Value);
         Assert.Equal([_dataScienceId, _bigDataId], changed.Keys.Order());
         var ects = Assert.Single(changed[_dataScienceId].Fields);
-        Assert.Equal(("AKTS", "5", "6"), (ects.Field, ects.Old, ects.New));
+        Assert.Equal(("AKTS", "4", "5"), (ects.Field, ects.Old, ects.New));
         var name = Assert.Single(changed[_bigDataId].Fields);
         Assert.Equal(("Ad", "Büyük Veri Analitiği", "Büyük Veri Analitiği ve Uygulamaları"), (name.Field, name.Old, name.New));
 
@@ -228,7 +228,7 @@ public sealed class BolognaImportTests : IDisposable
         var cloudOutcomes = await _db.LearningOutcomes.Where(o => o.CourseId == _cloudId).OrderBy(o => o.OrderNo).ToListAsync();
         Assert.Equal(["ÖÇ1", "ÖÇ2", "ÖÇ3", "ÖÇ4"], cloudOutcomes.Select(o => o.Code));
         Assert.Equal(DemoPastTermSeeder.OutcomeTexts[2], cloudOutcomes[2].Text);                 // seçilmeyen metin değişikliği uygulanmadı
-        Assert.Equal(5, (await _db.Courses.FindAsync(_dataScienceId))!.Ects);                     // AKTS değişmedi
+        Assert.Equal(4, (await _db.Courses.FindAsync(_dataScienceId))!.Ects);                     // AKTS değişmedi
         Assert.Equal("Büyük Veri Analitiği", (await _db.Courses.FindAsync(_bigDataId))!.Name);   // ad değişmedi
         Assert.False(await _db.Courses.AnyAsync(x => x.Code == "3301785"));                        // yeni ders oluşmadı
 
@@ -246,7 +246,7 @@ public sealed class BolognaImportTests : IDisposable
         Assert.True(result.Ok);
         Assert.Equal((0, 3, 7, 3), (result.CoursesCreated, result.CoursesUpdated, result.OutcomesAdded, result.OutcomesLinked));
         var cloud = await _db.Courses.FindAsync(_cloudId);
-        Assert.Equal((7, 3, 5), (cloud!.CurriculumSemester!.Value, cloud.Credit!.Value, cloud.Ects!.Value));
+        Assert.Equal((7, 3, 4), (cloud!.CurriculumSemester!.Value, cloud.Credit!.Value, cloud.Ects!.Value));
         Assert.All(await _db.LearningOutcomes.ToListAsync(), o => Assert.Equal(OutcomeSource.Bologna, o.Source));
         // Tekrar getirince fark kalmaz
         var again = await CompareAsync(First);

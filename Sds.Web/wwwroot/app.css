@@ -624,3 +624,6 @@ h1:focus {
 .sds-qa-table .mud-table-body .mud-table-cell { text-align: center; white-space: nowrap; }
 .sds-qa-table .mud-table-head .mud-table-cell:first-child,
 .sds-qa-table .mud-table-body .mud-table-cell:first-child { text-align: left; }
+
+/* Görev 37 (Madde 16): Bölüm Dersleri kartında öğretim elemanı satırı (kurumsal mavi) */
+.sds-course-instructor { color: #1C458B; font-weight: 500; }
