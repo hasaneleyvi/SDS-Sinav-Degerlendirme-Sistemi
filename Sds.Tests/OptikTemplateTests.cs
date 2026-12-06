@@ -282,7 +282,7 @@ public sealed class OptikTemplateTests : IDisposable
     public async Task Only_dean_can_change_templates()
     {
         var standard = await FacultyFormAsync();
-        var form = (await _templates.ListAsync(UserRole.BolumBaskani))![0].Form;
+        var form = (await _templates.ListAsync(UserRole.Admin))![0].Form;
 
         foreach (var role in new[] { UserRole.BolumBaskani, UserRole.OgretimUyesi })
         {
@@ -292,6 +292,8 @@ public sealed class OptikTemplateTests : IDisposable
             Assert.Equal(OptikSettingsStatus.Forbidden, (await _templates.SetDefaultAsync(standard.Id, role)).Status);
         }
         Assert.Null(await _templates.ListAsync(UserRole.OgretimUyesi));
+        // Görev 37 (Madde 9): bölüm başkanı şablon listesini de göremez
+        Assert.Null(await _templates.ListAsync(UserRole.BolumBaskani));
     }
 
     // ---------- Sürümleme ----------

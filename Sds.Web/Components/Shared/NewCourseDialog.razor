@@ -40,7 +40,7 @@
                               Variant="Variant.Outlined" ReadOnly="true" />
                 @if (_instructors.Count > 0)
                 {
-                    <MudSelect T="int?" @bind-Value="_form.InstructorId" Label="Öğretim Üyesi" Variant="Variant.Outlined">
+                    <MudSelect T="int?" @bind-Value="_form.InstructorId" Label="Öğretim Elemanı" Variant="Variant.Outlined">
                         @foreach (var instructor in _instructors)
                         {
                             <MudSelectItem T="int?" Value="@((int?)instructor.Id)">@instructor.FullName</MudSelectItem>

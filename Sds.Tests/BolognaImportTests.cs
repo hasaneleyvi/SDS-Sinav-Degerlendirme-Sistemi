@@ -340,17 +340,16 @@ public sealed class BolognaImportTests : IDisposable
     }
 
     [Fact]
-    public async Task Dean_views_any_department_but_cannot_apply()
+    public async Task Dean_cannot_view_or_apply()
     {
+        // Görev 37 (Madde 8): Bologna Aktarımı Dekanlık'tan kaldırıldı (önce her bölümü görüntülüyor, uygulayamıyordu)
         var c = await CompareAsync(First, _adminId, UserRole.Admin, _bmId);
-        Assert.True(c.Ok);
-        Assert.False(c.CanApply);
-        Assert.Equal(3, c.ChangedCourses.Count());
-        var eem = await CompareAsync(First, _adminId, UserRole.Admin, _eemId);
-        Assert.Equal(["3302101"], eem.ChangedCourses.Select(x => x.CourseCode));
+        Assert.Equal(BolognaStatus.Forbidden, c.Status);
+        Assert.Equal(BolognaStatus.Forbidden, (await CompareAsync(First, _adminId, UserRole.Admin, _eemId)).Status);
+        var keys = (await CompareAsync(First)).Changes.Select(x => x.Key).ToList();
 
         var before = await SnapshotAsync();
-        var result = await Service().ApplyAsync(First, c.Changes.Select(x => x.Key).ToList(), _adminId, UserRole.Admin);
+        var result = await Service().ApplyAsync(First, keys, _adminId, UserRole.Admin);
         Assert.Equal(BolognaStatus.Forbidden, result.Status);
         Assert.Equal(before, await SnapshotAsync());
     }

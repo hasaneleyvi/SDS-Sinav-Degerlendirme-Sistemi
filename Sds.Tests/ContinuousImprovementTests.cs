@@ -206,8 +206,7 @@ public sealed class ContinuousImprovementTests : IDisposable
         Assert.Equal(ExamFileStatus.Forbidden, (await Service.UpdateAsync(_activeCourseId, id, Form(_olderCourseId, _pastTerm.Id), _headId, UserRole.BolumBaskani)).Status);
         var adminPage = await Service.GetPageAsync(_olderCourseId, _adminId, UserRole.Admin);
         Assert.Equal((true, false, 1), (adminPage.Ok, adminPage.CanEdit, adminPage.Rows.Count));
-        Assert.Single((await Service.GetAllAsync(UserRole.Admin))!);
-        Assert.Null(await Service.GetAllAsync(UserRole.BolumBaskani));
+        // Görev 37 (Madde 13): fakülte geneli liste (GetAllAsync, /yonetim/surekli-iyilestirme) kaldırıldı; HTTP testi Gorev37HttpTests
 
         // Güncelleme: durum Etkisi ölçüldü
         var updated = await Service.UpdateAsync(_activeCourseId, id, Form(_olderCourseId, _pastTerm.Id) with { Status = ImprovementActionStatus.EtkisiOlculdu }, _ownerId, Role);

@@ -73,9 +73,9 @@ else
             <MudTd DataLabel="E-posta">@context.Email</MudTd>
             <MudTd DataLabel="Sicil No">@context.EmployeeNumber</MudTd>
             <MudTd DataLabel="Rol">@context.Role.ToDisplayName()</MudTd>
-            @* Görev 31 (Not 15): Dekanlık hesabının ders verdiği bölüm (varsa) ayrıca yazılır *@
+            @* Görev 37 (Madde 1): Dekanlık hesabının ders verdiği bölüm artık burada yazılmaz (veri ve ayar aynı; Düzenle penceresinde) *@
             <MudTd DataLabel="Bölüm">@(context.Role == UserRole.Admin
-                ? (context.DeanOfFaculty is { } faculty ? $"Dekanlık · {faculty}" : "Dekanlık (fakülteye atanmamış)") + (context.DepartmentName is { } taught ? $" · ders verdiği bölüm: {taught}" : "")
+                ? (context.DeanOfFaculty is { } faculty ? $"Dekanlık · {faculty}" : "Dekanlık (fakülteye atanmamış)")
                 : context.DepartmentName ?? "-")</MudTd>
             <MudTd DataLabel="Durum">
                 <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">

@@ -33,8 +33,9 @@ public class OptikSettingsService(AppDbContext db, IOptikParser optikParser, IHo
         public long End => (long)Start + Length - 1;
     }
 
-    /// <summary>Ayarları görme ve önizleme.</summary>
-    public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+    /// <summary>Ayarları görme ve önizleme. Görev 37 (Madde 9): sadece Dekanlık (bölüm başkanından kaldırıldı; sihirbaz şablon
+    /// listesini <see cref="ActiveTemplatesAsync"/> ile ayrıca alır).</summary>
+    public static bool CanView(UserRole role) => role == UserRole.Admin;
 
     /// <summary>Ayarları değiştirme: sadece Dekanlık.</summary>
     public static bool CanManage(UserRole role) => role == UserRole.Admin;

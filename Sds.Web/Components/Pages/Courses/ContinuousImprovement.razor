@@ -197,9 +197,8 @@ else
     private string? _notes;
 
     private List<BreadcrumbItem> Breadcrumbs =>
-        _role == UserRole.Admin && _page?.CanEdit != true
-            ? [new("Sürekli İyileştirme (Fakülte)", "/yonetim/surekli-iyilestirme"), new(_page?.CourseName ?? "Ders", null, disabled: true)]
-            : [new("Derslerim", "/derslerim"), new(_page?.CourseName ?? "Ders", $"/dersler/{Id}"), new("Sürekli İyileştirme", null, disabled: true)];
+        // Görev 37 (Madde 13): "Sürekli İyileştirme (Fakülte)" sayfası kaldırıldı; yol herkes için ders sayfasından
+        [new("Derslerim", "/derslerim"), new(_page?.CourseName ?? "Ders", $"/dersler/{Id}"), new("Sürekli İyileştirme", null, disabled: true)];
 
     protected override async Task OnInitializedAsync()
     {

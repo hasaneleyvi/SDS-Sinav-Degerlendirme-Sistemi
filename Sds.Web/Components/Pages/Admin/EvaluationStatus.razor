@@ -1,5 +1,5 @@
 @page "/yonetim/degerlendirme-durumu"
-@attribute [Authorize(Roles = RoleNames.Managers)]
+@attribute [Authorize(Roles = RoleNames.BolumBaskani)]
 @* Görev 35: Değerlendirme Durumu (Yönerge §2: Bölüm Başkanlığı "değerlendirmelerin tamamlanmasını izler"). SADECE GÖRÜNTÜLEME.
    Yetki ve hesap EvaluationStatusService'te (sunucuda): bölüm başkanı sadece kendi bölümü, Dekanlık tüm bölümler. *@
 @inject EvaluationStatusService StatusService

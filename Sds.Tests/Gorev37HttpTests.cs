@@ -1,0 +1,136 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sds.Web.Data;
+using Sds.Web.Data.Entities;
+
+namespace Sds.Tests;
+
+/// <summary>
+/// Görev 37: gerçek HTTP isteğiyle (ortam "Testing", geçici veritabanı, gerçek açılış verisi) rol kaldırmaları SUNUCUDA:
+/// Hata Kayıtları Rektörlük'ten (Madde 6), Bologna Aktarımı / Değerlendirme Durumu / Sürekli İyileştirme (Fakülte) Dekanlık'tan
+/// (Madde 8, 11, 13), Optik Şablonlar bölüm başkanından (Madde 9). Menü ve panel kartları da kontrol edilir. Ayrıca demo bölüm
+/// başkanları (Madde 3) ve giriş sayfası (Madde 14).
+/// </summary>
+public sealed class Gorev37HttpTests : IDisposable
+{
+    private const string Password = "Test-Sifre-12345";
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"sds-test-{Guid.NewGuid():N}.db");
+    private readonly WebApplicationFactory<Program> _factory;
+
+    public Gorev37HttpTests()
+    {
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
+        });
+    }
+
+    public void Dispose()
+    {
+        _factory.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(_dbPath))
+            File.Delete(_dbPath);
+    }
+
+    private static string? PathOf(HttpResponseMessage response) =>
+        response.Headers.Location is { } location ? (location.IsAbsoluteUri ? location.AbsolutePath : location.OriginalString.Split('?')[0]) : null;
+
+    private static string TokenOf(string html) =>
+        Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+
+    private async Task SetPasswordsAsync(params string[] emails)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var user in await db.Users.Where(u => emails.Contains(u.Email)).ToListAsync())
+        {
+            user.PasswordHash = new PasswordHasher<User>().HashPassword(user, Password);
+            user.MustChangePassword = false;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<HttpClient> LoginAsync(string email)
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var token = TokenOf(await client.GetStringAsync("/giris"));
+        var signIn = await client.PostAsync("/giris", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["_handler"] = "login",
+            ["Input.Email"] = email,
+            ["Input.Password"] = Password
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, signIn.StatusCode);
+        return client;
+    }
+
+    private static async Task<string> PageAsync(HttpClient client, string url)
+    {
+        var response = await client.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Removed_pages_are_closed_on_server_and_hidden_in_menu()
+    {
+        await SetPasswordsAsync("rektorluk@selcuk.edu.tr", "hkaplan@selcuk.edu.tr", "myildirim@selcuk.edu.tr");
+
+        // Madde 6: Rektörlük Hata Kayıtları'nı göremez (menü, panel, sayfa); Dekanlık görür
+        var rector = await LoginAsync("rektorluk@selcuk.edu.tr");
+        Assert.DoesNotContain("Hata Kayıtları", await PageAsync(rector, "/rektorluk"));
+        Assert.Equal("/erisim-yok", PathOf(await rector.GetAsync("/yonetim/hata-kayitlari")));
+
+        // Madde 8, 11, 13: Dekanlık Bologna / Değerlendirme Durumu / Sürekli İyileştirme (Fakülte) yok; Madde 9: Optik Şablonlar var
+        var dean = await LoginAsync("hkaplan@selcuk.edu.tr");
+        var deanHome = await PageAsync(dean, "/yonetim");
+        Assert.DoesNotContain("Bologna Aktarımı", deanHome);
+        Assert.DoesNotContain("Değerlendirme Durumu", deanHome);
+        Assert.DoesNotContain("Sürekli İyileştirme", deanHome);
+        Assert.Contains("Optik Şablonlar", deanHome);
+        Assert.Contains("Hata Kayıtları", deanHome);
+        foreach (var url in new[] { "/yonetim/bologna", "/yonetim/degerlendirme-durumu" })
+            Assert.Equal("/erisim-yok", PathOf(await dean.GetAsync(url)));
+        // Sayfa silindi: adres hiçbir sayfaya gitmez
+        var overview = await dean.GetAsync("/yonetim/surekli-iyilestirme");
+        Assert.DoesNotContain("Sürekli İyileştirme (Fakülte)", await overview.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await dean.GetAsync("/yonetim/hata-kayitlari")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await dean.GetAsync("/yonetim/optik-ayarlari")).StatusCode);
+
+        // Madde 9: bölüm başkanı Optik Şablonlar'ı göremez; Bologna ve Değerlendirme Durumu kalır
+        var head = await LoginAsync("myildirim@selcuk.edu.tr");
+        var headHome = await PageAsync(head, "/yonetim");
+        Assert.DoesNotContain("Optik Şablonlar", headHome);
+        Assert.Contains("Bologna Aktarımı", headHome);
+        Assert.Contains("Değerlendirme Durumu", headHome);
+        Assert.Equal("/erisim-yok", PathOf(await head.GetAsync("/yonetim/optik-ayarlari")));
+        Assert.Equal(HttpStatusCode.OK, (await head.GetAsync("/yonetim/bologna")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await head.GetAsync("/yonetim/degerlendirme-durumu")).StatusCode);
+        // Madde 21: görünen rol adı
+        Assert.DoesNotContain("· Öğretim Üyesi", headHome);
+    }
+
+    [Fact]
+    public async Task Demo_departments_without_head_get_synthetic_heads()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var heads = await db.Departments.AsNoTracking().Include(d => d.HeadUser)
+            .Where(d => d.Code == "MM" || d.Code == "MKT")
+            .ToDictionaryAsync(d => d.Code, d => d.HeadUser!.Email);
+        Assert.Equal("karslan@selcuk.edu.tr", heads["MM"]);
+        Assert.Equal("sucar@selcuk.edu.tr", heads["MKT"]);
+        Assert.Equal(2, await db.Users.CountAsync(u => (u.Email == "karslan@selcuk.edu.tr" || u.Email == "sucar@selcuk.edu.tr")
+                                                     && u.Role == UserRole.BolumBaskani));
+        // Teknoloji Fakültesi'nde başkansız bölüm kalmadı
+        Assert.False(await db.Departments.AnyAsync(d => d.Faculty.Name == "Teknoloji Fakültesi" && d.HeadUserId == null));
+    }
+}

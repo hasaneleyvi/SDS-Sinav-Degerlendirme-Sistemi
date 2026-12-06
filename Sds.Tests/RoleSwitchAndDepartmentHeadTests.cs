@@ -281,9 +281,9 @@ public sealed class RoleSwitchAndDepartmentHeadTests : IDisposable
         Assert.True(approved.TemporaryPassword!.Length >= 12);
         Assert.True((await _db.Users.AsNoTracking().SingleAsync(u => u.Id == _candidate.Id)).MustChangePassword);
         Assert.Equal(PasswordResetStatus.Bekliyor, (await _db.PasswordResetRequests.AsNoTracking().SingleAsync(r => r.Id == foreign)).Status);
-        // EEM başkanı kendi talebini görür; Dekanlık hepsini
+        // EEM başkanı kendi bölümünün talebini görür. Görev 37 (Madde 2): Dekanlık öğretim elemanı taleplerini görmez (önce 1)
         Assert.Equal([foreign], (await resets.GetRequestsAsync(PasswordResetStatus.Bekliyor, _otherHead.Id, Head))!.Select(r => r.Id));
-        Assert.Equal(1, await resets.CountPendingAsync(_dean.Id, UserRole.Admin));
+        Assert.Equal(0, await resets.CountPendingAsync(_dean.Id, UserRole.Admin));
     }
 
     // ---------- 2c. Değerlendirme Durumu ----------
@@ -338,13 +338,14 @@ public sealed class RoleSwitchAndDepartmentHeadTests : IDisposable
         Assert.Equal(ReportStatus.Forbidden, (await service.GetAsync(null, _instructor.Id, Instructor)).Status);
         Assert.Equal([_bm.Id], (await service.GetDepartmentOptionsAsync(_head.Id, Head)).Select(d => d.Id));
 
-        // EEM başkanı kendi bölümü; Dekanlık her bölüm
+        // EEM başkanı kendi bölümü
         var eem = await service.GetAsync(null, _otherHead.Id, Head);
         Assert.Equal(["3302101"], eem.Courses.Select(c => c.Code));
         Assert.Equal((0, 1, 1), (eem.CompletedCount, eem.DraftCount, eem.NotEnteredCount));
-        Assert.Equal(2, (await service.GetDepartmentOptionsAsync(_dean.Id, UserRole.Admin)).Count);
-        Assert.Equal(["3302101"], (await service.GetAsync(_eem.Id, _dean.Id, UserRole.Admin)).Courses.Select(c => c.Code));
-        Assert.Equal(3, (await service.GetAsync(_bm.Id, _dean.Id, UserRole.Admin)).Courses.Count);
+        // Görev 37 (Madde 11): Değerlendirme Durumu Dekanlık'tan kaldırıldı (önce her bölümü görüyordu) — sunucuda Forbidden
+        Assert.Equal(ReportStatus.Forbidden, (await service.GetAsync(_eem.Id, _dean.Id, UserRole.Admin)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await service.GetAsync(_bm.Id, _dean.Id, UserRole.Admin)).Status);
+        Assert.False(EvaluationStatusService.CanView(UserRole.Admin));
     }
 
     // ---------- 3. Dosya adı ve Soru Bankası bağlama alanı ----------

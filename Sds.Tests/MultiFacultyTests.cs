@@ -175,14 +175,18 @@ public sealed class MultiFacultyTests : IDisposable
         form.DepartmentId = _mim.Id;
         Assert.True((await users.CreateAsync(form, _ftekin.Id, UserRole.Admin)).Ok);
 
-        // Şifre talepleri: sadece kendi fakültesi
+        // Şifre talepleri: sadece kendi fakültesi. Görev 37 (Madde 2): Dekanlık sadece bölüm başkanlarının taleplerini görür
+        // (öğretim elemanı talepleri bölüm başkanına gider; önce: fakültenin tüm kullanıcıları).
         var resets = new PasswordResetService(_db);
         await resets.CreateRequestAsync(_bmInstructor.Email);
         await resets.CreateRequestAsync(_mimInstructor.Email);
-        Assert.Equal(1, await resets.CountPendingAsync(_ftekin.Id, UserRole.Admin));
+        await resets.CreateRequestAsync(_bmHead.Email);
+        Assert.Equal(0, await resets.CountPendingAsync(_ftekin.Id, UserRole.Admin));
         Assert.Equal(1, await resets.CountPendingAsync(_hkaplan.Id, UserRole.Admin));
+        var headRequest = await _db.PasswordResetRequests.Where(r => r.UserId == _bmHead.Id).Select(r => r.Id).SingleAsync();
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await resets.ApproveAsync(headRequest, _ftekin.Id, UserRole.Admin)).Status);
         var bmRequest = await _db.PasswordResetRequests.Where(r => r.UserId == _bmInstructor.Id).Select(r => r.Id).SingleAsync();
-        Assert.Equal(PasswordResetActionStatus.Forbidden, (await resets.ApproveAsync(bmRequest, _ftekin.Id, UserRole.Admin)).Status);
+        Assert.Equal(PasswordResetActionStatus.Forbidden, (await resets.ApproveAsync(bmRequest, _hkaplan.Id, UserRole.Admin)).Status);
     }
 
     [Fact]
@@ -249,8 +253,10 @@ public sealed class MultiFacultyTests : IDisposable
         await errors.LogAsync(new InvalidOperationException("BM hatası"), "/x", _bmInstructor.Id);
         await errors.LogAsync(new InvalidOperationException("MIM hatası"), "/y", _mimInstructor.Id);
         Assert.Equal(["MIM hatası"], (await errors.SearchAsync(0, 25, UserRole.Admin, _ftekin.Id))!.Rows.Select(r => r.Message));
-        Assert.Equal(2, (await errors.SearchAsync(0, 25, UserRole.Rektorluk, _rector.Id))!.TotalCount);
-        Assert.Equal(["BM hatası"], (await errors.SearchAsync(0, 25, UserRole.Rektorluk, _rector.Id, _tech.Id))!.Rows.Select(r => r.Message));
+        Assert.Equal(["BM hatası"], (await errors.SearchAsync(0, 25, UserRole.Admin, _hkaplan.Id))!.Rows.Select(r => r.Message));
+        // Görev 37 (Madde 6): Hata Kayıtları Rektörlük'ten kaldırıldı (önce: tümü + fakülte filtresi)
+        Assert.Null(await errors.SearchAsync(0, 25, UserRole.Rektorluk, _rector.Id));
+        Assert.Null(await errors.SearchAsync(0, 25, UserRole.Rektorluk, _rector.Id, _tech.Id));
     }
 
     // ---------- 3. Fakülte bazlı optik şablonlar ve notlandırma kuralları ----------
@@ -266,8 +272,8 @@ public sealed class MultiFacultyTests : IDisposable
         Assert.Empty(arch.Select(r => r.Id).Intersect(tech.Select(r => r.Id)));
         Assert.Equal(OptikTemplateStore.FacultyName, arch.Single(r => r.IsDefault).Name);
         Assert.Equal(OptikTemplateStore.FacultyName, tech.Single(r => r.IsDefault).Name);
-        // Bölüm başkanı kendi fakültesinin şablonlarını görür
-        Assert.Equal(tech.Select(r => r.Id).Order(), (await Templates.ListAsync(UserRole.BolumBaskani, _bmHead.Id))!.Select(r => r.Id).Order());
+        // Görev 37 (Madde 9): bölüm başkanı Optik Şablonlar'ı göremez (önce kendi fakültesininkileri görüyordu)
+        Assert.Null(await Templates.ListAsync(UserRole.BolumBaskani, _bmHead.Id));
 
         // Her Dekanlık kendi fakültesinde yeni şablon tanımlar (aynı ad iki fakültede kullanılabilir)
         Assert.True((await Templates.CreateAsync(TestSamples.AlternativeForm(), UserRole.Admin, _hkaplan.Id)).Ok);

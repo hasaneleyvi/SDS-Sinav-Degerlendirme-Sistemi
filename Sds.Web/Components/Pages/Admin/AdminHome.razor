@@ -71,6 +71,8 @@
             </MudCardActions>
         </MudCard>
     </MudItem>
+    @* Görev 37 (Madde 8): Bologna Aktarımı sadece bölüm başkanı *@
+    <AuthorizeView Roles="@RoleNames.BolumBaskani" Context="bolognaContext">
     <MudItem xs="12" sm="6" md="4">
         <MudCard Elevation="0" Class="sds-full-height">
             <MudCardHeader>
@@ -91,6 +93,7 @@
             </MudCardActions>
         </MudCard>
     </MudItem>
+    </AuthorizeView>
     <AuthorizeView Roles="@RoleNames.Managers" Context="headContext">
         <MudItem xs="12" sm="6" md="4">
             <MudCard Elevation="0" Class="sds-full-height">
@@ -117,6 +120,8 @@
                 </MudCardActions>
             </MudCard>
         </MudItem>
+        @* Görev 37 (Madde 9): Optik Şablonlar sadece Dekanlık *@
+        <AuthorizeView Roles="@RoleNames.Admin" Context="optikContext">
         <MudItem xs="12" sm="6" md="4">
             <MudCard Elevation="0" Class="sds-full-height">
                 <MudCardHeader>
@@ -137,6 +142,7 @@
                 </MudCardActions>
             </MudCard>
         </MudItem>
+        </AuthorizeView>
         <MudItem xs="12" sm="6" md="4">
             <MudCard Elevation="0" Class="sds-full-height">
                 <MudCardHeader>
@@ -157,7 +163,8 @@
                 </MudCardActions>
             </MudCard>
         </MudItem>
-        @* Görev 35: Değerlendirme Durumu (Yönerge §2: başkan "değerlendirmelerin tamamlanmasını izler"; sadece görüntüleme) *@
+        @* Görev 35: Değerlendirme Durumu (Görev 37 Madde 11: sadece bölüm başkanı; Yönerge §2: başkan "değerlendirmelerin tamamlanmasını izler"; sadece görüntüleme) *@
+        <AuthorizeView Roles="@RoleNames.BolumBaskani" Context="statusContext">
         <MudItem xs="12" sm="6" md="4">
             <MudCard Elevation="0" Class="sds-full-height">
                 <MudCardHeader>
@@ -178,6 +185,7 @@
                 </MudCardActions>
             </MudCard>
         </MudItem>
+        </AuthorizeView>
     </AuthorizeView>
     @* İşlem ve hata kayıtları: sadece Dekanlık *@
     <AuthorizeView Roles="@RoleNames.Admin" Context="logContext">

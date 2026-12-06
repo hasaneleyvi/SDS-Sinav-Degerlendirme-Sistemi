@@ -12,7 +12,7 @@
                OnClick="OpenAdd" Disabled="_rows is null">Yeni Bölüm</MudButton>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-    Başkan atandığında kullanıcının rolü Bölüm Başkanı olur; önceki başkan Öğretim Üyesi'ne döner. Her bölümün tek başkanı vardır.
+    Başkan atandığında kullanıcının rolü Bölüm Başkanı olur; önceki başkan Öğretim Elemanı'ne döner. Her bölümün tek başkanı vardır.
     Bölümler silinmez.
 </MudText>
 
@@ -107,7 +107,7 @@ else
                 @if (_headDepartment?.HeadName is { } oldHead)
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        Şu anki başkan: @oldHead. Yeni başkan atanınca rolü Öğretim Üyesi olur.
+                        Şu anki başkan: @oldHead. Yeni başkan atanınca rolü Öğretim Elemanı olur.
                     </MudText>
                 }
             }

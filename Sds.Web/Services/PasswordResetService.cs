@@ -21,9 +21,10 @@ public class PasswordResetService(AppDbContext db, IAuditService? audit = null) 
     public static bool CanManage(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani or UserRole.Rektorluk;
 
     /// <summary>
-    /// İşlemi yapanın görebileceği talepler (Görev 36): Rektörlük → Dekanlık hesaplarının talepleri; Dekanlık → kendi fakültesinin
-    /// bölümlerindeki (Dekanlık/Rektörlük olmayan) kullanıcıların talepleri (tek fakülte uyumluluğunda hepsi); bölüm başkanı → kendi
-    /// bölümündeki (Admin olmayan) kullanıcıların talepleri. Yetki yoksa null.
+    /// İşlemi yapanın görebileceği talepler. Görev 37 (Madde 2) zinciri: Rektörlük → Dekanlık hesaplarının talepleri; Dekanlık →
+    /// SADECE kendi fakültesinin bölüm başkanlarının talepleri (tek fakülte uyumluluğunda tüm bölüm başkanları); bölüm başkanı →
+    /// SADECE kendi bölümündeki öğretim elemanlarının (yardımcılar dahil; rol Öğretim Elemanı) talepleri. Öğretim elemanı talebi
+    /// Dekanlık'ta görünmez, onaylanamaz. Yetki yoksa null.
     /// </summary>
     private async Task<IQueryable<PasswordResetRequest>?> ScopedRequestsAsync(int actorUserId, UserRole role)
     {
@@ -36,16 +37,16 @@ public class PasswordResetService(AppDbContext db, IAuditService? audit = null) 
             var faculty = await FacultyScope.DeanAsync(db, actorUserId, role);
             if (!faculty.Allowed)
                 return null;
+            var heads = db.PasswordResetRequests.Where(r => r.User.Role == UserRole.BolumBaskani);
             return faculty.Unrestricted
-                ? db.PasswordResetRequests.Where(r => r.User.Role != UserRole.Rektorluk)
-                : db.PasswordResetRequests.Where(r => r.User.Department != null && r.User.Department.FacultyId == faculty.FacultyId
-                    && r.User.Role != UserRole.Admin && r.User.Role != UserRole.Rektorluk);
+                ? heads
+                : heads.Where(r => r.User.Department != null && r.User.Department.FacultyId == faculty.FacultyId);
         }
 
         var departmentId = await DepartmentScope.HeadedDepartmentAsync(db, actorUserId, role);
         if (departmentId is null)
             return null;
-        return db.PasswordResetRequests.Where(r => r.User.DepartmentId == departmentId && r.User.Role != UserRole.Admin);
+        return db.PasswordResetRequests.Where(r => r.User.DepartmentId == departmentId && r.User.Role == UserRole.OgretimUyesi);
     }
 
     public async Task CreateRequestAsync(string email)

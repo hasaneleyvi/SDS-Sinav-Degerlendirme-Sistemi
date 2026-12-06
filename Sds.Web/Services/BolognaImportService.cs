@@ -101,7 +101,8 @@ public class BolognaApplyResult
 /// </summary>
 public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAuditService audit)
 {
-    public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+    // Görev 37 (Madde 8): Bologna aktarımı Dekanlık'tan kaldırıldı; görme de uygulama da sadece bölüm başkanı (kendi bölümü).
+    public static bool CanView(UserRole role) => role == UserRole.BolumBaskani;
     public static bool CanApply(UserRole role) => role == UserRole.BolumBaskani;
 
     // ---------- Saf karşılaştırma (veritabanı yok; testlerde doğrudan kullanılır) ----------

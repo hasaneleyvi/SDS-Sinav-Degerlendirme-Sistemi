@@ -27,7 +27,9 @@ public sealed partial class Gorev31Tests
     public async Task Approved_reset_password_can_also_be_emailed_but_never_logged(UserRole actorRole)
     {
         var resets = new PasswordResetService(_db);
-        await resets.CreateRequestAsync(_bmInstructor.Email);
+        // Görev 37 (Madde 2): Dekanlık sadece bölüm başkanının talebini onaylar (önce öğretim elemanınınkini de)
+        var requester = actorRole == UserRole.Admin ? _bmHead : _bmInstructor;
+        await resets.CreateRequestAsync(requester.Email);
         var request = await _db.PasswordResetRequests.AsNoTracking().SingleAsync();
         var actor = actorRole == UserRole.Admin ? _hkaplan.Id : _bmHead.Id;
 
@@ -36,10 +38,10 @@ public sealed partial class Gorev31Tests
         var email = new RecordingEmail();
         var mailer = new TemporaryPasswordMailer(email, NullLogger<TemporaryPasswordMailer>.Instance);
         // Kutucuk kapalı → gönderilmez; açık → kullanıcının adresine geçici şifreyle gider
-        Assert.Equal(TemporaryPasswordMailStatus.NotRequested, await mailer.SendAsync(false, _bmInstructor.Email, "saydogan", approved.TemporaryPassword!, "http://localhost/"));
-        Assert.Equal(TemporaryPasswordMailStatus.Sent, await mailer.SendAsync(true, _bmInstructor.Email, "saydogan", approved.TemporaryPassword!, "http://localhost/"));
+        Assert.Equal(TemporaryPasswordMailStatus.NotRequested, await mailer.SendAsync(false, requester.Email, "kullanici", approved.TemporaryPassword!, "http://localhost/"));
+        Assert.Equal(TemporaryPasswordMailStatus.Sent, await mailer.SendAsync(true, requester.Email, "kullanici", approved.TemporaryPassword!, "http://localhost/"));
         var sent = Assert.Single(email.Sent);
-        Assert.Equal(_bmInstructor.Email, sent.To);
+        Assert.Equal(requester.Email, sent.To);
         Assert.Contains(approved.TemporaryPassword!, sent.Body);
         // Şifre işlem kaydına yazılmaz
         Assert.DoesNotContain(await _db.AuditLogs.AsNoTracking().Select(a => a.Description).ToListAsync(), d => d.Contains(approved.TemporaryPassword!));

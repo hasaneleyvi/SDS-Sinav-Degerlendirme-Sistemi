@@ -143,19 +143,7 @@ public partial class ContinuousImprovementService(AppDbContext db, CourseService
         };
     }
 
-    /// <summary>
-    /// Dekanlık: fakültedeki tüm eylemler (salt okunur; Görev 36: sadece kendi fakültesinin dersleri). Diğer rollere null.
-    /// </summary>
-    public async Task<List<ImprovementActionRow>?> GetAllAsync(UserRole role, int? actorUserId = null)
-    {
-        var scope = await FacultyScope.DeanAsync(db, actorUserId, role);
-        if (!scope.Allowed)
-            return null;
-        var actions = db.ImprovementActions.AsQueryable();
-        if (!scope.Unrestricted)
-            actions = actions.Where(a => a.Course.Department.FacultyId == scope.FacultyId);
-        return await RowsAsync(actions);
-    }
+    // Görev 37 (Madde 13): Dekanlık'ın fakülte geneli listesi (GetAllAsync, /yonetim/surekli-iyilestirme) kaldırıldı.
 
     private async Task<List<ImprovementActionRow>> RowsAsync(IQueryable<ImprovementAction> query)
     {

@@ -25,7 +25,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
 
     /// <summary>
     /// Kullanıcı formunda verilebilecek roller. Görev 36: Rektörlük → sadece Dekanlık (Admin) hesabı; Dekanlık ve bölüm başkanı →
-    /// sadece Öğretim Üyesi (Dekanlık artık Dekanlık hesabı oluşturamaz: Dekanlık hesapları fakülteye bağlıdır ve Rektörlük'ündür).
+    /// sadece Öğretim Elemanı (Dekanlık artık Dekanlık hesabı oluşturamaz: Dekanlık hesapları fakülteye bağlıdır ve Rektörlük'ündür).
     /// "Bölüm Başkanı" rolü formdan verilmez; Bölümler sayfasında başkan atanınca verilir.
     /// </summary>
     public static IReadOnlyList<UserRole> AssignableRoles(UserRole actorRole) => actorRole switch

@@ -58,13 +58,16 @@ public class EvaluationStatusReport
 /// </summary>
 public class EvaluationStatusService(AppDbContext db)
 {
-    public static bool CanView(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
+    // Görev 37 (Madde 11): Dekanlık'tan kaldırıldı; sadece bölüm başkanı (kendi bölümü).
+    public static bool CanView(UserRole role) => role == UserRole.BolumBaskani;
 
     public Task<List<DepartmentOption>> GetDepartmentOptionsAsync(int userId, UserRole role) =>
         DepartmentReportService.GetDepartmentOptionsAsync(db, userId, role);
 
     public async Task<EvaluationStatusReport> GetAsync(int? departmentId, int userId, UserRole role)
     {
+        if (!CanView(role))
+            return new EvaluationStatusReport { Status = ReportStatus.Forbidden };
         var (status, id) = await DepartmentReportService.ResolveDepartmentAsync(db, departmentId, userId, role);
         if (status != ReportStatus.Ok)
             return new EvaluationStatusReport { Status = status };

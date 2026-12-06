@@ -57,7 +57,7 @@ public static class SeedData
         }
         var bm = new Department { Name = "Bilgisayar Mühendisliği", Code = "BM", Faculty = faculty };
         var eem = new Department { Name = "Elektrik-Elektronik Mühendisliği", Code = "EEM", Faculty = faculty };
-        // Görev 31 (Not 16): Teknoloji Fakültesi'nin diğer iki bölümü — başkanı ve dersi yok (başkan Bölümler sayfasından atanır)
+        // Görev 31 (Not 16): Teknoloji Fakültesi'nin diğer iki bölümü — dersi yok (Görev 37: başkanları aşağıda)
         var mm = new Department { Name = "Makine Mühendisliği", Code = "MM", Faculty = faculty };
         var mkt = new Department { Name = "Mekatronik Mühendisliği", Code = "MKT", Faculty = faculty };
         db.Departments.AddRange(bm, eem, mm, mkt);
@@ -102,7 +102,11 @@ public static class SeedData
         var eemInstructor = CreateUser("coz@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Canan", "Öz", "10008", UserRole.OgretimUyesi, eem);
         // Hiçbir derse atanmamış araştırma görevlisi (yardımcı öğretim elemanı atamasını denemek için)
         var assistant = CreateUser("myalin@selcuk.edu.tr", "Arş. Gör.", "Mert", "Yalın", "10009", UserRole.OgretimUyesi, bm);
-        db.Users.AddRange(dean, head, instructor1, instructor2, eemHead, eemInstructor, assistant);
+        // Görev 37 (Madde 3): başkanı olmayan Teknoloji bölümlerine (MM, MKT) birer sentetik öğretim üyesi, bölüm başkanı olarak
+        // (Fakülte Raporu'nda "Bölüm başkanı" sütunu dolu görünsün). Dersleri yok. Adlar hayalidir.
+        var mmHead = CreateUser("karslan@selcuk.edu.tr", "Prof. Dr.", "Kemal", "Arslan", "10013", UserRole.BolumBaskani, mm);
+        var mktHead = CreateUser("sucar@selcuk.edu.tr", "Doç. Dr.", "Selin", "Uçar", "10014", UserRole.BolumBaskani, mkt);
+        db.Users.AddRange(dean, head, instructor1, instructor2, eemHead, eemInstructor, assistant, mmHead, mktHead);
         // Görev 36: Üniversite Yönetimi (Rektörlük) — bölüme/fakülteye bağlı değil. Her ortamda oluşturulur (yoksa fakülte yönetimi ve
         // yedekleme kimsede kalmaz); şifre Development'ta demo şifresi, diğer ortamlarda rastgele (Dekanlık gibi konsola bir kez yazılır).
         var rectorate = CreateUser(RectorateEmail, "Prof. Dr.", "Ali Rıza", "Demir", RectorateEmployeeNumber, UserRole.Rektorluk, null);
@@ -110,12 +114,17 @@ public static class SeedData
         // Görev 36 demo (SADECE Development): ikinci fakülte, dersi olmayan bir bölüm ve fakültenin Dekanlık hesabı
         Faculty? architecture = null;
         User? architectureDean = null;
+        Department? mim = null;
+        User? mimHead = null;
         if (environment.IsDevelopment())
         {
             architecture = new Faculty { Name = "Mimarlık ve Tasarım Fakültesi" };
-            db.Departments.Add(new Department { Name = "Mimarlık", Code = "MIM", Faculty = architecture });
+            mim = new Department { Name = "Mimarlık", Code = "MIM", Faculty = architecture };
+            db.Departments.Add(mim);
             architectureDean = CreateUser("ftekin@selcuk.edu.tr", "Prof. Dr.", "Fatma", "Tekin", "10012", UserRole.Admin, null);
-            db.Users.Add(architectureDean);
+            // Görev 37 (Madde 3): Mimarlık bölüm başkanı (sentetik)
+            mimHead = CreateUser("daksoy@selcuk.edu.tr", "Prof. Dr.", "Deniz", "Aksoy", "10015", UserRole.BolumBaskani, mim);
+            db.Users.AddRange(architectureDean, mimHead);
         }
 
         Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor)
@@ -175,6 +184,10 @@ public static class SeedData
         // Başkanlar ayrı kaydedilir: bölüm ↔ başkan karşılıklı bağlı olduğu için aynı SaveChanges'te eklenemez
         bm.HeadUserId = head.Id;
         eem.HeadUserId = eemHead.Id;
+        mm.HeadUserId = mmHead.Id;
+        mkt.HeadUserId = mktHead.Id;
+        if (mim is not null && mimHead is not null)
+            mim.HeadUserId = mimHead.Id;
         // Görev 36: fakültelerin Dekanlık hesapları (Dekanlığın yetki kapsamı bu alandan okunur)
         faculty.DeanUserId = dean.Id;
         if (architecture is not null && architectureDean is not null)
@@ -190,7 +203,7 @@ public static class SeedData
         foreach (var t in new[] { olderTerm, pastTerm, term })
             await audit.LogAsync(AuditAction.TermCreated, dean.Id, $"Dönem eklendi: {TermLabels.Format(t.Year, t.Semester)} (demo verisi).", AuditTargets.Term, t.Id);
         await audit.LogAsync(AuditAction.TermActivated, dean.Id, $"Aktif dönem: {TermLabels.Format(term.Year, term.Semester)} (demo verisi).", AuditTargets.Term, term.Id);
-        foreach (var (department, departmentHead) in new (Department, User?)[] { (bm, head), (eem, eemHead), (mm, null), (mkt, null) })
+        foreach (var (department, departmentHead) in new (Department, User?)[] { (bm, head), (eem, eemHead), (mm, mmHead), (mkt, mktHead) })
         {
             await audit.LogAsync(AuditAction.DepartmentCreated, dean.Id, $"Bölüm eklendi: {department.Name} ({department.Code}) (demo verisi).",
                 AuditTargets.Department, department.Id, department.Id);

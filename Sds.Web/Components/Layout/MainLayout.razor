@@ -69,7 +69,7 @@
                     <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
                     <MudNavLink Href="/raporlar/fakulte" Icon="@Icons.Material.Outlined.Summarize">Fakülte Raporu</MudNavLink>
                     <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
-                    <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
+                    @* Görev 37 (Madde 6): Hata Kayıtları Rektörlük'ten kaldırıldı (Dekanlık'ta kalır) *@
                     <MudNavLink Href="/yonetim/yedekleme" Icon="@Icons.Material.Outlined.Backup">Yedekleme</MudNavLink>
                 }
                 @if (isManager)
@@ -86,12 +86,21 @@
                 {
                     <MudNavLink Href="/yonetim/kullanicilar" Icon="@Icons.Material.Outlined.ManageAccounts">Kullanıcılar</MudNavLink>
                     <MudNavLink Href="/yonetim/donemler" Icon="@Icons.Material.Outlined.CalendarMonth">Dönemler</MudNavLink>
-                    <MudNavLink Href="/yonetim/bologna" Icon="@Icons.Material.Outlined.CloudDownload">Bologna Aktarımı</MudNavLink>
+                    @* Görev 37 (Madde 8, 11): Bologna Aktarımı ve Değerlendirme Durumu sadece bölüm başkanı; (Madde 9) Optik Şablonlar sadece Dekanlık *@
+                    @if (navView == UserRole.BolumBaskani)
+                    {
+                        <MudNavLink Href="/yonetim/bologna" Icon="@Icons.Material.Outlined.CloudDownload">Bologna Aktarımı</MudNavLink>
+                    }
                     <MudNavLink Href="/yonetim/sifre-talepleri" Icon="@Icons.Material.Outlined.LockReset">Şifre Talepleri</MudNavLink>
-                    <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
+                    @if (isAdmin)
+                    {
+                        <MudNavLink Href="/yonetim/optik-ayarlari" Icon="@Icons.Material.Outlined.Tune">Optik Şablonlar</MudNavLink>
+                    }
                     <MudNavLink Href="/yonetim/notlandirma" Icon="@Icons.Material.Outlined.Grading">Notlandırma Kuralları</MudNavLink>
-                    @* Görev 35: değerlendirmelerin tamamlanmasını izleme (sadece görüntüleme) *@
-                    <MudNavLink Href="/yonetim/degerlendirme-durumu" Icon="@Icons.Material.Outlined.FactCheck">Değerlendirme Durumu</MudNavLink>
+                    @if (navView == UserRole.BolumBaskani)
+                    {
+                        <MudNavLink Href="/yonetim/degerlendirme-durumu" Icon="@Icons.Material.Outlined.FactCheck">Değerlendirme Durumu</MudNavLink>
+                    }
                     @* Görev 29: bölüm raporu (başkan kendi bölümü, Dekanlık tüm bölümler; yetki sunucuda) *@
                     <MudNavLink Href="/raporlar/bolum" Icon="@Icons.Material.Outlined.Summarize">Bölüm Raporu</MudNavLink>
                 }
@@ -102,7 +111,7 @@
                     <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
                     <MudNavLink Href="/yonetim/hata-kayitlari" Icon="@Icons.Material.Outlined.BugReport">Hata Kayıtları</MudNavLink>
                     <MudNavLink Href="/yonetim/yapay-zeka-kayitlari" Icon="@Icons.Material.Outlined.SmartToy">Yapay Zekâ Kayıtları</MudNavLink>
-                    <MudNavLink Href="/yonetim/surekli-iyilestirme" Icon="@Icons.Material.Outlined.TrendingUp">Sürekli İyileştirme</MudNavLink>
+                    @* Görev 37 (Madde 13): fakülte geneli Sürekli İyileştirme sayfası kaldırıldı (ders sayfasındaki kalır) *@
                     @* Yedekleme Görev 36'da Rektörlük'e taşındı (tüm veritabanını etkiler) *@
                 }
                 @* Görev 31 (Not 19): bölüm başkanı kendi bölümünün işlem kayıtlarını görür (sunucuda süzülür) *@

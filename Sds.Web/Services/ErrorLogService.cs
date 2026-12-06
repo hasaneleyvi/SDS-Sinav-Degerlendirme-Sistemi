@@ -65,9 +65,12 @@ public class ErrorLogService(DbContextOptions<AppDbContext> options, ILogger<Err
         }
     }
 
+    // Görev 37 (Madde 6): Hata Kayıtları Rektörlük'ten kaldırıldı; sadece Dekanlık (kendi fakültesinin kullanıcılarının hataları).
+    public static bool CanView(UserRole role) => role == UserRole.Admin;
+
     public async Task<ErrorLogPage?> SearchAsync(int page, int pageSize, UserRole role, int? actorUserId = null, int? facultyId = null)
     {
-        if (!AuditService.CanView(role))
+        if (!CanView(role))
             return null;
 
         await using var db = new AppDbContext(options);

@@ -254,11 +254,14 @@ public sealed class OptikSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task Department_head_can_read_and_preview_but_not_save()
+    public async Task Department_head_cannot_read_preview_or_save()
     {
+        // Görev 37 (Madde 9): Optik Şablonlar bölüm başkanından kaldırıldı (önce: görür + önizler, kaydedemez)
         const UserRole role = UserRole.BolumBaskani;
-        Assert.NotNull(await _settings.GetAsync(role));
-        Assert.Equal(OptikSettingsStatus.Ok, _settings.PreviewSample(Defaults(), role).Status);
+        Assert.Null(await _settings.GetAsync(role));
+        Assert.Null(await _settings.ListAsync(role));
+        Assert.Equal(OptikSettingsStatus.Forbidden, _settings.PreviewSample(Defaults(), role).Status);
+        Assert.Equal(OptikSettingsStatus.Forbidden, _settings.Preview(new MemoryStream(ShiftedSample()), Defaults(), role).Status);
         Assert.Equal(OptikSettingsStatus.Forbidden, (await _settings.SaveAsync(ShiftedForm(), role)).Status);
 
         Assert.Equal(0, (await _db.OptikFormSettings.AsNoTracking().SingleAsync()).StudentNoStart);
@@ -272,7 +275,7 @@ public sealed class OptikSettingsTests : IDisposable
         Assert.True(result.Ok, string.Join("; ", result.Errors));
         var saved = await _db.OptikFormSettings.AsNoTracking().SingleAsync();
         Assert.Equal((2, 22, 44), (saved.StudentNoStart, saved.BookletStart, saved.AnswersStart));
-        var form = await _settings.GetAsync(UserRole.BolumBaskani);
+        var form = await _settings.GetAsync(UserRole.Admin);
         Assert.Equal(45, form!.AnswersStart);
     }
 
@@ -282,12 +285,12 @@ public sealed class OptikSettingsTests : IDisposable
     public void Sample_preview_with_defaults_reads_first_rows()
     {
         // Varsayılan örnek = hocanın dosyası (15 öğrenci + 2 anahtar satırı)
-        var real = _settings.PreviewSample(Defaults(), UserRole.BolumBaskani);
+        var real = _settings.PreviewSample(Defaults(), UserRole.Admin);
         Assert.Equal((OptikSettingsStatus.Ok, 15, 2), (real.Status, real.RecordCount, real.KeyLineCount));
         Assert.Equal(("193301103", "A"), (real.Rows[2].StudentNo, real.Rows[2].Booklet));
 
         // Demo-Veri dosyası (40 kişilik sınıf, Fakülte Formu düzeni)
-        var preview = _settings.PreviewSample(Defaults(), UserRole.BolumBaskani, OptikSettingsService.DemoSampleFileName);
+        var preview = _settings.PreviewSample(Defaults(), UserRole.Admin, OptikSettingsService.DemoSampleFileName);
 
         Assert.Equal(OptikSettingsStatus.Ok, preview.Status);
         Assert.Equal(38, preview.RecordCount);
@@ -304,8 +307,8 @@ public sealed class OptikSettingsTests : IDisposable
     [Fact]
     public void Preview_uses_changed_setting()
     {
-        var good = _settings.Preview(new MemoryStream(ShiftedSample()), ShiftedForm(), UserRole.BolumBaskani);
-        var bad = _settings.Preview(new MemoryStream(ShiftedSample()), Defaults(), UserRole.BolumBaskani);
+        var good = _settings.Preview(new MemoryStream(ShiftedSample()), ShiftedForm(), UserRole.Admin);
+        var bad = _settings.Preview(new MemoryStream(ShiftedSample()), Defaults(), UserRole.Admin);
 
         Assert.Equal("233011001", good.Rows[2].StudentNo);
         Assert.Equal("Ahmet Yılmaz", good.Rows[2].Name);
@@ -319,7 +322,7 @@ public sealed class OptikSettingsTests : IDisposable
         var form = Defaults();
         form.NameLength = 0;
 
-        var preview = _settings.PreviewSample(form, UserRole.BolumBaskani);
+        var preview = _settings.PreviewSample(form, UserRole.Admin);
 
         Assert.Equal(OptikSettingsStatus.Invalid, preview.Status);
         Assert.Empty(preview.Rows);

@@ -58,7 +58,7 @@ public static class QuickTours
             new("Dekanlık Hesapları", "Dekanlık hesaplarını oluşturur, düzenler ve şifrelerini sıfırlarsınız.", Nav("/yonetim/kullanicilar"), "Menü: Dekanlık Hesapları"),
             new("Şifre Talepleri", "Dekanlık hesaplarından gelen şifre sıfırlama taleplerini burada onaylarsınız.", Nav("/yonetim/sifre-talepleri"), "Menü: Şifre Talepleri"),
             new("Fakülte Raporu", "Fakültelerin sınav başarı özetini görür, PDF, Excel veya Word olarak indirirsiniz.", Nav("/raporlar/fakulte"), "Menü: Fakülte Raporu"),
-            new("Kayıtlar", "Kim, ne zaman, ne yaptı (İşlem Kayıtları) ve sistem hataları (Hata Kayıtları) burada; fakülteye göre süzebilirsiniz.", Nav("/yonetim/islem-kayitlari"), "Menü: İşlem Kayıtları"),
+            new("Kayıtlar", "Kim, ne zaman, ne yaptı (İşlem Kayıtları) burada; fakülteye, bölüme, kullanıcıya ve işlem türüne göre süzebilirsiniz.", Nav("/yonetim/islem-kayitlari"), "Menü: İşlem Kayıtları"),
             new("Yedekleme", "Veritabanının yedeğini alır, indirir veya geri yüklersiniz. Bu işlem sadece Rektörlükte vardır.", Nav("/yonetim/yedekleme"), "Menü: Yedekleme")
         ],
         Dean =>

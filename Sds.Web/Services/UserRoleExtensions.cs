@@ -8,7 +8,7 @@ public static class UserRoleExtensions
     {
         UserRole.Admin => "Dekanlık",
         UserRole.BolumBaskani => "Bölüm Başkanı",
-        UserRole.OgretimUyesi => "Öğretim Üyesi",
+        UserRole.OgretimUyesi => "Öğretim Elemanı", // Görev 37 (Madde 21): görünen ad; enum adı aynı
         UserRole.Rektorluk => "Üniversite Yönetimi (Rektörlük)",
         _ => role.ToString()
     };

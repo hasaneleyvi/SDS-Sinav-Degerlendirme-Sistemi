@@ -36,7 +36,7 @@
                           HelperText="@($"{UserManagementService.EmailDomain} uzantılı olmalıdır")" />
             <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                           Variant="Variant.Outlined" MaxLength="20" />
-            @* Görev 31-B (Not 20): Rol her zaman açılır liste (tek seçenek olsa da, örn. sadece "Öğretim Üyesi", varsayılan seçili).
+            @* Görev 31-B (Not 20): Rol her zaman açılır liste (tek seçenek olsa da, örn. sadece "Öğretim Elemanı", varsayılan seçili).
                Rol değiştirilemiyorsa (kendi hesabı / bölüm başkanı) liste pasif ve nedeni altta yazar. Yetki sunucuda değişmedi. *@
             <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined" Disabled="@(!CanChangeRole)"
                        HelperText="@(IsSelf ? "Kendi rolünüzü değiştiremezsiniz." : IsHead ? UserManagementService.HeadRoleMessage : null)">

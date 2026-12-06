@@ -18,6 +18,6 @@ public static class RoleNames
     // açar (CourseService.GetCourseForUserAsync, sunucuda).
     public const string Instructors = BolumBaskani + "," + OgretimUyesi + "," + Admin;
 
-    // Yönetim paneline girebilen roller (bölüm başkanı = Admin + Öğretim Üyesi)
+    // Yönetim paneline girebilen roller (bölüm başkanı = Admin + Öğretim Elemanı)
     public const string Managers = Admin + "," + BolumBaskani;
 }
