@@ -15,7 +15,7 @@
     .course-link:hover ::deep .course-card,
     .course-link:focus-visible ::deep .course-card {
         transform: translateY(-3px);
-        box-shadow: 0 10px 24px rgba(27, 42, 74, 0.16);
+        box-shadow: 0 10px 24px rgba(15, 29, 64, 0.16);
     }
 
     .course-link ::deep .course-name {

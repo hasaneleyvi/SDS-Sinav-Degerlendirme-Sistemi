@@ -10,18 +10,18 @@ public static class SdsTheme
     {
         PaletteLight = new PaletteLight
         {
-            Primary = "#1B2A4A",
-            Secondary = "#E8A317",
-            SecondaryContrastText = "#1B2A4A",
+            Primary = "#0F1D40",
+            Secondary = "#EBB805",
+            SecondaryContrastText = "#0F1D40",
             Info = "#1E6FD9",
             Success = "#2E7D32",
             Warning = "#ED6C02",
             Error = "#D32F2F",
-            Background = "#F4F6F9",
+            Background = "#F8F9FA",
             Surface = "#FFFFFF",
             TextPrimary = "#1F2937",
             TextSecondary = "#5F6B7A",
-            AppbarBackground = "#1B2A4A",
+            AppbarBackground = "#0F1D40",
             DrawerBackground = "#FFFFFF",
             DrawerText = "#1F2937",
             DrawerIcon = "#5F6B7A",

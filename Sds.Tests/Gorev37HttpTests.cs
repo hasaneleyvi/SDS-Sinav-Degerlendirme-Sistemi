@@ -184,4 +184,35 @@ public sealed class Gorev37HttpTests : IDisposable
         // Teknoloji Fakültesi'nde başkansız bölüm kalmadı
         Assert.False(await db.Departments.AnyAsync(d => d.Faculty.Name == "Teknoloji Fakültesi" && d.HeadUserId == null));
     }
+
+    // Madde 20: "Derse özel plan oluştur" bayrakla gizli (DegerlendirmePlani:DerseOzelPlanOlustur = false); plan bölümü kalır
+    [Fact]
+    public async Task Course_specific_plan_button_is_hidden_by_flag()
+    {
+        await SetPasswordsAsync("saydogan@selcuk.edu.tr");
+        int courseId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            courseId = await db.Courses.Where(c => c.Code == "3301767" && c.AcademicTerm.IsActive).Select(c => c.Id).SingleAsync();
+        }
+        var html = await PageAsync(await LoginAsync("saydogan@selcuk.edu.tr"), $"/dersler/{courseId}");
+        Assert.Contains("Değerlendirme Planı", html);
+        Assert.DoesNotContain("Derse özel plan oluştur", html);
+    }
+
+    // Madde 14: giriş sayfası — kart başlığı (logo, üniversite, sistem adı), aynı form, alt bilgi; fakülte adı yok
+    [Fact]
+    public async Task Login_page_has_card_with_title_and_footer()
+    {
+        var html = System.Net.WebUtility.HtmlDecode(await _factory.CreateClient().GetStringAsync("/giris"));
+        Assert.Contains("SELÇUK ÜNİVERSİTESİ", html);
+        Assert.Contains("Sınav Değerlendirme Sistemi", html);
+        Assert.Contains("auth-card-header", html);
+        Assert.Contains("selcuk-logo.png", html);
+        Assert.Contains("© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.", html);
+        Assert.DoesNotContain("Teknoloji Fakültesi", html);
+        foreach (var part in new[] { "Input.Email", "Input.Password", "Giriş Yap", "Şifremi Unuttum" })
+            Assert.Contains(part, html);
+    }
 }

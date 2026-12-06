@@ -1,35 +1,25 @@
-@* Giriş ve şifre değiştirme için sade düzen (statik SSR, menü yok).
-   Geniş ekranda iki sütun: solda tanıtım paneli, sağda form kartı. Sadece CSS, JavaScript yok. *@
+@* Giriş, şifremi unuttum ve şifre değiştirme için sade düzen (statik SSR, menü yok, JavaScript yok).
+   Görev 37 (Madde 14): kampüs fotoğrafı tam ekran arka plan + lacivert yarı saydam katman; ortada kart:
+   lacivert başlık (logo, "SELÇUK ÜNİVERSİTESİ", altın "Sınav Değerlendirme Sistemi", altın çizgi), altında form (@Body, aynı).
+   Fakülte adı yok, animasyon yok. Dar ekranda kart tam genişlik. *@
 @inherits LayoutComponentBase
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 
 <div class="auth-page">
-    <aside class="auth-brand">
-        <div class="brand-mark">
-            <img class="brand-logo-img" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
-            @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
-            <span class="brand-name"><span>SELÇUK</span> <span>ÜNİVERSİTESİ</span></span>
-        </div>
-
-        <div class="brand-body">
-            <h1 class="brand-title">Sınav Değerlendirme Sistemi</h1>
-        </div>
-    </aside>
-
     <main class="auth-main">
-        @* Dar ekranda sol panel gizlenir, yerine bu küçük başlık görünür *@
-        <div class="auth-mobile-header">
-            <img class="mobile-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
-            <div>
-                <div class="mobile-title">Sınav Değerlendirme Sistemi</div>
-                <div class="mobile-org">Selçuk Üniversitesi</div>
+        <div class="auth-card">
+            <header class="auth-card-header">
+                <img class="auth-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
+                @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
+                <div class="auth-university">SELÇUK ÜNİVERSİTESİ</div>
+                <div class="auth-system">Sınav Değerlendirme Sistemi</div>
+                <div class="auth-rule" aria-hidden="true"></div>
+            </header>
+            <div class="auth-card-body">
+                @Body
             </div>
         </div>
-
-        <MudPaper Elevation="0" Class="auth-card">
-            @Body
-        </MudPaper>
 
         <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
     </main>
