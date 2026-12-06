@@ -6,7 +6,7 @@
         <MudText Typo="Typo.h6">Değerlendirme Planı · @CourseTitle</MudText>
     </TitleContent>
     <DialogContent>
-        <AssessmentPlanEditor @bind-Plan="_plan" />
+        <AssessmentPlanEditor @bind-Plan="_plan" DefaultPlan="false" />
         @if (Errors.Count > 0)
         {
             <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">
@@ -55,7 +55,7 @@
     private string? _serverError;
 
     // Arayüz doğrulaması sunucuyla aynı metot; toplam %100 değilse Kaydet pasif
-    private List<string> Errors => AssessmentPlans.Validate(_plan.ToList());
+    private List<string> Errors => AssessmentPlans.ValidateCourse(_plan.ToList());
 
     protected override void OnInitialized() => _plan = InitialPlan.ToList();
 

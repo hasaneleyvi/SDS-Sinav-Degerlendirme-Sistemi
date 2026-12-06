@@ -77,6 +77,24 @@ public class AssessmentPlanRulesTests
         Assert.Equal("KisaSinav2", ExamLabels.FileKey(ExamType.KisaSinav, 2));
         Assert.Equal(2, AssessmentPlans.NextSequence([P(ExamType.KisaSinav, 10)], ExamType.KisaSinav));
     }
+
+    // Görev 37 (Madde 10): varsayılan planda Ara Sınav + Final, derse özel planda Final silinemez
+    [Fact]
+    public void Required_rows_cannot_be_removed()
+    {
+        Assert.True(AssessmentPlans.IsRequiredRow(P(ExamType.Vize, 40), defaultPlan: true));
+        Assert.True(AssessmentPlans.IsRequiredRow(P(ExamType.Final, 60), defaultPlan: true));
+        Assert.False(AssessmentPlans.IsRequiredRow(new PlanComponent(ExamType.Vize, 2, 10), defaultPlan: true));
+        Assert.False(AssessmentPlans.IsRequiredRow(P(ExamType.KisaSinav, 10), defaultPlan: true));
+        Assert.False(AssessmentPlans.IsRequiredRow(P(ExamType.Vize, 40), defaultPlan: false));
+        Assert.True(AssessmentPlans.IsRequiredRow(P(ExamType.Final, 60), defaultPlan: false));
+
+        Assert.Empty(AssessmentPlans.ValidateDefault(AssessmentPlans.Default.ToList()));
+        Assert.Contains("Varsayılan planda Ara Sınav satırı silinemez.", AssessmentPlans.ValidateDefault([P(ExamType.Final, 100)]));
+        Assert.Contains("Varsayılan planda Final satırı silinemez.", AssessmentPlans.ValidateDefault([P(ExamType.Vize, 100)]));
+        Assert.Empty(AssessmentPlans.ValidateCourse([P(ExamType.Final, 100)]));   // derse özel: Ara Sınav silinebilir
+        Assert.Contains("Derse özel planda Final satırı silinemez.", AssessmentPlans.ValidateCourse([P(ExamType.Vize, 100)]));
+    }
 }
 
 /// <summary>
@@ -201,7 +219,10 @@ public sealed class AssessmentPlanServiceTests : IDisposable
     public async Task Single_final_and_project_plans_are_accepted()
     {
         Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Final, 1, 100)], _owner.Id, Instructor)).Ok);
-        Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Proje, 1, 100)], _owner.Id, Instructor)).Ok);
+        // Görev 37 (Madde 10): derse özel planda Final silinemez (önce "Proje %100" kabul ediliyordu)
+        var withoutFinal = await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Proje, 1, 100)], _owner.Id, Instructor);
+        Assert.Equal(CoursePlanStatus.Invalid, withoutFinal.Status);
+        Assert.Contains("Final satırı silinemez", withoutFinal.Message);
         Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Proje, 1, 60), new(ExamType.Final, 1, 40)], _owner.Id, Instructor)).Ok);
         Assert.Equal([ExamType.Proje, ExamType.Final], (await ViewAsync(_owner)).Plan.Select(p => p.Component));
     }
@@ -265,8 +286,9 @@ public sealed class AssessmentPlanServiceTests : IDisposable
 
         var result = await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Vize, 1, 50), new(ExamType.Proje, 1, 50)], _owner.Id, Instructor);
 
+        // Görev 37 (Madde 10): Final artık hiçbir derse özel planda silinemez (önce sadece Bütünleme sınavı varken reddediliyordu)
         Assert.Equal(CoursePlanStatus.Invalid, result.Status);
-        Assert.Contains("Bütünleme", result.Message);
+        Assert.Contains("Final satırı silinemez", result.Message);
     }
 
     [Fact]
@@ -290,7 +312,8 @@ public sealed class AssessmentPlanServiceTests : IDisposable
     [Fact]
     public async Task Exams_can_only_be_created_for_plan_components()
     {
-        PlanComponent[] plan = [new(ExamType.KisaSinav, 1, 10), new(ExamType.KisaSinav, 2, 10), new(ExamType.Proje, 1, 80)];
+        // Görev 37 (Madde 10): derse özel planda Final zorunlu (önce Final'siz plan: Kısa 1, Kısa 2, Proje %80)
+        PlanComponent[] plan = [new(ExamType.KisaSinav, 1, 10), new(ExamType.KisaSinav, 2, 10), new(ExamType.Proje, 1, 60), new(ExamType.Final, 1, 20)];
         Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, plan, _owner.Id, Instructor)).Ok);
 
         // Kısa Sınav 2: sıra no ile oluşur; yardımcı da sınav girebilir
@@ -301,9 +324,8 @@ public sealed class AssessmentPlanServiceTests : IDisposable
         Assert.Equal(CreateExamStatus.AlreadyExists,
             (await _exams.CreateExamAsync(_course.Id, ExamType.KisaSinav, ExamFormat.CoktanSecmeli, _owner.Id, Instructor, 2)).Status);
 
-        // Planda olmayan bileşen ve (Final yokken) Bütünleme oluşturulamaz
+        // Planda olmayan bileşen oluşturulamaz (Final'siz plan artık kaydedilemediği için "Final yokken Bütünleme" durumu AssessmentPlans testinde)
         Assert.Equal(CreateExamStatus.NotInPlan, (await _exams.CreateExamAsync(_course.Id, ExamType.Vize, ExamFormat.AcikUcLu, _owner.Id, Instructor)).Status);
-        Assert.Equal(CreateExamStatus.NotInPlan, (await _exams.CreateExamAsync(_course.Id, ExamType.Butunleme, ExamFormat.AcikUcLu, _owner.Id, Instructor)).Status);
         Assert.Equal(CreateExamStatus.NotInPlan, (await _exams.CreateExamAsync(_course.Id, ExamType.KisaSinav, ExamFormat.AcikUcLu, _owner.Id, Instructor, 3)).Status);
         Assert.Equal(1, await _db.Exams.CountAsync());
     }
@@ -311,17 +333,26 @@ public sealed class AssessmentPlanServiceTests : IDisposable
     [Fact]
     public async Task Default_plan_change_cannot_orphan_exams_of_courses_using_it()
     {
-        AddExam(ExamType.Vize);   // ders varsayılan planı kullanıyor
-
+        // Görev 37 (Madde 10): varsayılan planda Ara Sınav ve Final satırları silinemez (sınav olmasa da) — önceki örnek
+        // (Proje %40 + Final %60) artık bu kuralla reddedilir; "sınavı olan satır silinemez" kuralı Ödev satırıyla denenir.
         var withoutMidterm = GradeRules.Default with { Plan = [new(ExamType.Proje, 1, 40), new(ExamType.Final, 1, 60)] };
-        var result = await _rules.SaveRuleAsync(_activeTerm.Id, withoutMidterm, UserRole.Admin);
+        var refused = await _rules.SaveRuleAsync(_activeTerm.Id, withoutMidterm, UserRole.Admin);
+        Assert.Equal(GradingRuleStatus.Invalid, refused.Status);
+        Assert.Contains("Ara Sınav satırı silinemez", refused.Message);
+
+        var withHomework = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 30), new(ExamType.Odev, 1, 10), new(ExamType.Final, 1, 60)] };
+        Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, withHomework, UserRole.Admin)).Ok);
+        AddExam(ExamType.Odev);   // ders varsayılan planı kullanıyor
+
+        var withoutHomework = GradeRules.Default;
+        var result = await _rules.SaveRuleAsync(_activeTerm.Id, withoutHomework, UserRole.Admin);
 
         Assert.Equal(GradingRuleStatus.Invalid, result.Status);
-        Assert.Contains("Ara Sınav", result.Message);
+        Assert.Contains("Ödev", result.Message);
 
         // Ders derse özel plana geçince varsayılan plan serbestçe değişebilir
-        Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Vize, 1, 100)], _owner.Id, Instructor)).Ok);
-        Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, withoutMidterm, UserRole.Admin)).Ok);
+        Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Odev, 1, 20), new(ExamType.Final, 1, 80)], _owner.Id, Instructor)).Ok);
+        Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, withoutHomework, UserRole.Admin)).Ok);
     }
 
     [Fact]

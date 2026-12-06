@@ -605,3 +605,16 @@ h1:focus {
     }
 }
 
+
+/* Görev 37 (Madde 5): Rektörlük İşlem Kayıtları — 5 filtre + Filtrele/Temizle tek satır (geniş ekranda), dar alanlar */
+.sds-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sds-filter-row__item { flex: 1 1 150px; min-width: 150px; }
+.sds-filter-row__item--wide { flex-basis: 200px; min-width: 200px; }
+.sds-filter-row__item .mud-input-control { margin: 0 !important; }
+.sds-filter-row__buttons { display: flex; gap: 6px; flex: 0 0 auto; white-space: nowrap; }
+@media (min-width: 1280px) {
+    .sds-filter-row { flex-wrap: nowrap; }
+}
+
+/* Görev 37 (Madde 7): tablo satırı işlem butonları sabit sütunlarda (Bölümler: Düzenle | Başkan Ata/Başkanı Değiştir) */
+.sds-row-actions { display: inline-grid; grid-template-columns: 6.5rem 11rem; justify-items: start; align-items: center; column-gap: 4px; }

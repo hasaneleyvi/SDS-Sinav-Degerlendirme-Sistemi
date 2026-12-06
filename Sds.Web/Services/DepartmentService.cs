@@ -45,7 +45,7 @@ public class DepartmentActionResult
 
 /// <summary>
 /// Bölümler (sadece Dekanlık = Admin). Bölümler silinmez. Başkan atanınca kullanıcının rolü Bölüm Başkanı olur,
-/// eski başkan Öğretim Elemanı'ne döner; bir bölümün tek başkanı vardır.
+/// eski başkan Öğretim Elemanı'na döner; bir bölümün tek başkanı vardır.
 /// Görev 36: Dekanlık SADECE kendi fakültesinin bölümlerini görür/ekler/düzenler (kapsam her istekte veritabanından,
 /// <see cref="FacultyScope.DeanAsync"/>); başka fakültenin bölümü → Forbidden.
 /// </summary>
@@ -192,7 +192,7 @@ public partial class DepartmentService(AppDbContext db, IAuditService? audit = n
 
     /// <summary>
     /// Başkan atar/değiştirir (tek SaveChanges: ya hepsi ya hiçbiri). Yeni başkan bölümün aktif bir öğretim elemanı
-    /// olmalıdır; rolü Bölüm Başkanı olur. Eski başkanın rolü Öğretim Elemanı'ne döner.
+    /// olmalıdır; rolü Bölüm Başkanı olur. Eski başkanın rolü Öğretim Elemanı'na döner.
     /// </summary>
     public async Task<DepartmentActionResult> SetHeadAsync(int departmentId, int userId, UserRole role, int? actorUserId = null)
     {

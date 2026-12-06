@@ -92,6 +92,34 @@ public static class AssessmentPlans
         return errors;
     }
 
+    /// <summary>
+    /// Görev 37 (Madde 10): silinemeyen (zorunlu) satır mı? Final her planda zorunlu; Dekanlık'ın VARSAYILAN planında ayrıca
+    /// Ara Sınav (sıra 1). Arayüzde bu satırların sil butonu ve bileşen seçimi yoktur; sunucu <see cref="ValidateDefault"/> /
+    /// <see cref="ValidateCourse"/> ile reddeder.
+    /// </summary>
+    public static bool IsRequiredRow(PlanComponent item, bool defaultPlan) =>
+        item.Component == ExamType.Final || (defaultPlan && item.Component == ExamType.Vize && item.Sequence == 1);
+
+    /// <summary>Dekanlık varsayılan planı (Notlandırma Kuralları): genel kurallar + Ara Sınav ve Final silinemez.</summary>
+    public static List<string> ValidateDefault(IReadOnlyCollection<PlanComponent> plan)
+    {
+        var errors = Validate(plan);
+        if (plan.Count > 0 && !plan.Any(p => p.Component == ExamType.Vize && p.Sequence == 1))
+            errors.Add("Varsayılan planda Ara Sınav satırı silinemez.");
+        if (plan.Count > 0 && !HasFinal(plan))
+            errors.Add("Varsayılan planda Final satırı silinemez.");
+        return errors;
+    }
+
+    /// <summary>Derse özel plan: genel kurallar + Final silinemez (Ara Sınav silinebilir).</summary>
+    public static List<string> ValidateCourse(IReadOnlyCollection<PlanComponent> plan)
+    {
+        var errors = Validate(plan);
+        if (plan.Count > 0 && !HasFinal(plan))
+            errors.Add("Derse özel planda Final satırı silinemez.");
+        return errors;
+    }
+
     /// <summary>Bu yere sınav girilebilir mi: plan satırı veya (plan Final içeriyorsa) Bütünleme.</summary>
     public static bool AllowsSlot(IEnumerable<PlanComponent> plan, ExamSlot slot)
     {

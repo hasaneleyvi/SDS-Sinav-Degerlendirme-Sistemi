@@ -23,6 +23,16 @@
                     {
                         @item.Label
                     }
+                    else if (AssessmentPlans.IsRequiredRow(item, DefaultPlan))
+                    {
+                        @* Görev 37 (Madde 10): zorunlu satır — bileşeni değiştirilemez, silinemez (sadece ağırlık) *@
+                        <span class="d-inline-flex align-center gap-1">
+                            @item.Label
+                            <MudTooltip Text="Bu satır silinemez">
+                                <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" Class="mud-text-secondary" />
+                            </MudTooltip>
+                        </span>
+                    }
                     else
                     {
                         <div class="d-flex align-center gap-2">
@@ -59,8 +69,11 @@
                 @if (!ReadOnly)
                 {
                     <td>
-                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
-                                       aria-label="@($"{item.Label} satırını sil")" OnClick="() => RemoveAsync(index)" />
+                        @if (!AssessmentPlans.IsRequiredRow(item, DefaultPlan))
+                        {
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Error"
+                                           aria-label="@($"{item.Label} satırını sil")" OnClick="() => RemoveAsync(index)" />
+                        }
                     </td>
                 }
             </tr>
@@ -99,6 +112,10 @@
     [Parameter]
     public bool ReadOnly { get; set; }
 
+    /// <summary>Görev 37 (Madde 10): true = Dekanlık varsayılan planı (Ara Sınav + Final silinemez); false = derse özel plan (Final silinemez).</summary>
+    [Parameter]
+    public bool DefaultPlan { get; set; }
+
     private int Total => AssessmentPlans.Total(Plan);
 
     // Satırlar değişmez kayıt (record); her değişiklikte yeni liste üst bileşene verilir
@@ -107,6 +124,8 @@
     private Task ChangeComponentAsync(int index, ExamType component)
     {
         var plan = Plan.ToList();
+        if (AssessmentPlans.IsRequiredRow(plan[index], DefaultPlan))
+            return Task.CompletedTask;
         var others = plan.Where((_, i) => i != index);
         // Sıra no: bu bileşenin diğer satırlarından sonraki numara (Kısa Sınav 1 varsa → 2)
         plan[index] = plan[index] with { Component = component, Sequence = AssessmentPlans.NextSequence(others, component) };
@@ -130,6 +149,8 @@
     private Task RemoveAsync(int index)
     {
         var plan = Plan.ToList();
+        if (AssessmentPlans.IsRequiredRow(plan[index], DefaultPlan))
+            return Task.CompletedTask;
         plan.RemoveAt(index);
         return UpdateAsync(plan);
     }

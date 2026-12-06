@@ -152,7 +152,7 @@ public class AssessmentPlanService(AppDbContext db, CourseService courses, IAudi
 
         if (newPlan is not null)
         {
-            var errors = AssessmentPlans.Validate(newPlan);
+            var errors = AssessmentPlans.ValidateCourse(newPlan);
             if (errors.Count > 0)
                 return new CoursePlanSaveResult { Status = CoursePlanStatus.Invalid, Errors = errors };
         }

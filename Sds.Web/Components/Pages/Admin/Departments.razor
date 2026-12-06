@@ -12,7 +12,7 @@
                OnClick="OpenAdd" Disabled="_rows is null">Yeni Bölüm</MudButton>
 </MudStack>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
-    Başkan atandığında kullanıcının rolü Bölüm Başkanı olur; önceki başkan Öğretim Elemanı'ne döner. Her bölümün tek başkanı vardır.
+    Başkan atandığında kullanıcının rolü Bölüm Başkanı olur; önceki başkan Öğretim Elemanı'na döner. Her bölümün tek başkanı vardır.
     Bölümler silinmez.
 </MudText>
 
@@ -44,10 +44,13 @@ else
             <MudTd DataLabel="Kullanıcı">@context.UserCount</MudTd>
             <MudTd DataLabel="Ders">@context.CourseCount</MudTd>
             <MudTd DataLabel="İşlem" Style="text-align: right; white-space: nowrap;">
-                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit"
-                           OnClick="() => OpenEdit(context)">Düzenle</MudButton>
-                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonPin"
-                           OnClick="() => OpenHeadAsync(context)">@(context.HeadUserId is null ? "Başkan Ata" : "Başkanı Değiştir")</MudButton>
+                @* Görev 37 (Madde 7): iki sabit genişlikli sütun — "Başkan Ata" / "Başkanı Değiştir" metni farklı olsa da butonlar her satırda aynı hizada *@
+                <div class="sds-row-actions">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.Edit"
+                               OnClick="() => OpenEdit(context)">Düzenle</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonPin"
+                               OnClick="() => OpenHeadAsync(context)">@(context.HeadUserId is null ? "Başkan Ata" : "Başkanı Değiştir")</MudButton>
+                </div>
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>

@@ -26,50 +26,41 @@
 }
 else
 {
-    <MudPaper Outlined="true" Class="pa-3 mb-4">
-        <MudGrid Spacing="2">
-            @if (_role == UserRole.Rektorluk)
-            {
-                <MudItem xs="12" sm="6" md="3">
+    @if (_role == UserRole.Rektorluk)
+    {
+        @* Görev 37 (Madde 5): Rektörlük'te 5 filtre + Filtrele/Temizle tek satırda, daha dar (geniş ekranda; dar ekranda alt satıra kayar).
+           Diğer rollerin düzeni aynı (aşağıdaki MudGrid). *@
+        <MudPaper Outlined="true" Class="pa-3 mb-4">
+            <div class="sds-filter-row">
+                <div class="sds-filter-row__item">
                     <MudSelect T="int?" @bind-Value="_facultyId" Label="Fakülte" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                         @foreach (var faculty in _faculties)
                         {
                             <MudSelectItem T="int?" Value="@faculty.Id">@faculty.Name</MudSelectItem>
                         }
                     </MudSelect>
-                </MudItem>
-            }
-            <MudItem xs="12" sm="6" md="3">
-                <MudDateRangePicker @bind-DateRange="_range" Label="Tarih aralığı" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                    Clearable="true" DateFormat="dd.MM.yyyy" />
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudSelect T="int?" @bind-Value="_userId" Label="Kullanıcı" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                    @foreach (var user in _users ?? [])
-                    {
-                        <MudSelectItem T="int?" Value="@user.Id">@user.FullName</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" sm="6" md="3">
-                <MudSelect T="AuditAction?" @bind-Value="_action" Label="İşlem türü" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           Clearable="true" ToStringFunc="@(a => a is AuditAction x ? AuditLabels.ActionName(x) : string.Empty)">
-                    @foreach (var action in AuditLabels.AllActions)
-                    {
-                        <MudSelectItem T="AuditAction?" Value="@action">@AuditLabels.ActionName(action)</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
+                </div>
+                <div class="sds-filter-row__item sds-filter-row__item--wide">@DateFilter</div>
+                <div class="sds-filter-row__item">@UserFilter</div>
+                <div class="sds-filter-row__item">@ActionFilter</div>
+                <div class="sds-filter-row__item">@DepartmentFilter</div>
+                <div class="sds-filter-row__buttons">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="ApplyAsync">Filtrele</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="ClearAsync">Temizle</MudButton>
+                </div>
+            </div>
+        </MudPaper>
+    }
+    else
+    {
+    <MudPaper Outlined="true" Class="pa-3 mb-4">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="6" md="3">@DateFilter</MudItem>
+            <MudItem xs="12" sm="6" md="3">@UserFilter</MudItem>
+            <MudItem xs="12" sm="6" md="3">@ActionFilter</MudItem>
             @if (_role != UserRole.BolumBaskani)
             {
-            <MudItem xs="12" sm="6" md="3">
-                <MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                    @foreach (var department in _departments)
-                    {
-                        <MudSelectItem T="int?" Value="@department.Id">@department.Name</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
+            <MudItem xs="12" sm="6" md="3">@DepartmentFilter</MudItem>
             }
         </MudGrid>
         <MudStack Row="true" Spacing="2" Class="mt-3">
@@ -77,6 +68,7 @@ else
             <MudButton Variant="Variant.Text" OnClick="ClearAsync">Temizle</MudButton>
         </MudStack>
     </MudPaper>
+    }
 
     <MudTable @ref="_table" T="AuditLogRow" ServerData="LoadAsync" Dense="true" Hover="true" Striped="true" Elevation="0"
               RowsPerPage="25" HorizontalScrollbar="true">
@@ -122,6 +114,32 @@ else
 }
 
 @code {
+    // Ortak filtre alanları (iki düzende aynı bileşen; Görev 37 Madde 5)
+    private RenderFragment DateFilter => @<MudDateRangePicker @bind-DateRange="_range" Label="Tarih aralığı" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                             Clearable="true" DateFormat="dd.MM.yyyy" />;
+
+    private RenderFragment UserFilter => @<MudSelect T="int?" @bind-Value="_userId" Label="Kullanıcı" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+        @foreach (var user in _users ?? [])
+        {
+            <MudSelectItem T="int?" Value="@user.Id">@user.FullName</MudSelectItem>
+        }
+    </MudSelect>;
+
+    private RenderFragment ActionFilter => @<MudSelect T="AuditAction?" @bind-Value="_action" Label="İşlem türü" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                                       Clearable="true" ToStringFunc="@(a => a is AuditAction x ? AuditLabels.ActionName(x) : string.Empty)">
+        @foreach (var action in AuditLabels.AllActions)
+        {
+            <MudSelectItem T="AuditAction?" Value="@action">@AuditLabels.ActionName(action)</MudSelectItem>
+        }
+    </MudSelect>;
+
+    private RenderFragment DepartmentFilter => @<MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+        @foreach (var department in _departments)
+        {
+            <MudSelectItem T="int?" Value="@department.Id">@department.Name</MudSelectItem>
+        }
+    </MudSelect>;
+
     [CascadingParameter]
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 

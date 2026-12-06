@@ -71,7 +71,7 @@ public static class GradeRules
 
     public static List<string> Validate(GradingRuleData rule)
     {
-        var errors = AssessmentPlans.Validate(rule.Plan.ToList());
+        var errors = AssessmentPlans.ValidateDefault(rule.Plan.ToList());
         errors.AddRange(ValidateLetters(rule.Letters));
         if (rule.OutcomeThresholdPercent is < 1 or > 100)
             errors.Add("Öğrenme çıktısı başarı eşiği 1 ile 100 arasında olmalıdır.");
