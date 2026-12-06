@@ -2,7 +2,11 @@ using Sds.Web.Data.Entities;
 
 namespace Sds.Web.Services;
 
-public record AnswerKeySettings(decimal MaxScore, int BookletCount, bool DynamicScoring, bool AllowMultipleCorrect);
+/// <summary>
+/// Cevap anahtarı ayarları. Görev 37 (Madde 17): QuestionCount = Adım 2'de düzenlenen soru sayısı (null = değişmez);
+/// 1 ile optik şablonun cevap alanı uzunluğu arasında.
+/// </summary>
+public record AnswerKeySettings(decimal MaxScore, int BookletCount, bool DynamicScoring, bool AllowMultipleCorrect, int? QuestionCount = null);
 
 /// <summary>Anahtardaki bir soru. IsCancelled: iptal edilen soru (bu kitapçıktaki numarasıyla).</summary>
 public record AnswerKeyQuestion(int QuestionNo, string CorrectAnswers, decimal Points, bool IsCancelled = false);
@@ -17,8 +21,10 @@ public class AnswerKeyState
 {
     public ExamFileStatus Status { get; init; }
     public AnswerKeySettings Settings { get; init; } = new(100, 1, true, false);
-    /// <summary>Optik form ayarından türetilen soru sayısı.</summary>
+    /// <summary>Sınavın soru sayısı. Görev 37: varsayılan = anahtar satırındaki son dolu cevaba kadar; Adım 2'de değiştirilebilir.</summary>
     public int QuestionCount { get; init; }
+    /// <summary>Görev 37 (Madde 17): optik şablonun okuyabildiği en fazla soru (cevap alanı uzunluğu).</summary>
+    public int MaxQuestionCount { get; init; }
     public List<string> SavedBooklets { get; init; } = [];
     /// <summary>İptal edilen soru varsa kullanılan yöntem.</summary>
     public CancelMethod CancelMethod { get; init; }

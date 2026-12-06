@@ -43,11 +43,20 @@ else
             </MudSelect>
         </MudItem>
         <MudItem xs="12" sm="4">
-            <MudTextField T="int" Value="_state.QuestionCount" Label="Soru Sayısı (optik ayarından)"
-                          Variant="Variant.Outlined" ReadOnly="true" />
+            @* Görev 37 (Madde 17): düzenlenebilir. Varsayılan = anahtar satırındaki son dolu cevaba kadar; 1 .. şablonun cevap alanı.
+               Fazlası girilirse açık uyarı ve kaydedilmez (sunucu da reddeder: AnswerKeyService.ValidateQuestionCount). *@
+            <MudNumericField T="int" Value="_questionCount" ValueChanged="OnQuestionCountChanged" Label="Soru Sayısı"
+                             Min="1" Variant="Variant.Outlined" Disabled="@(settingsLocked || EditMode)"
+                             Error="@(_questionCountError is not null)" ErrorText="@_questionCountError"
+                             HelperText="@($"Varsayılan: anahtar satırındaki son dolu cevap · en fazla {_state.MaxQuestionCount}")" />
         </MudItem>
         <MudItem xs="12" sm="6">
             <MudCheckBox T="bool" Value="_dynamic" ValueChanged="OnDynamicChanged" Label="Puanları Dinamik Dağıt" Disabled="settingsLocked" />
+            @* Görev 37 (Madde 17): tam bölünmüyorsa yuvarlama farkı açıkça yazılır (toplam her zaman tam 100) *@
+            @if (_dynamic && AnswerKeyService.DistributionNote(_maxScore, _state.QuestionCount) is string note)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block ml-8">@note</MudText>
+            }
         </MudItem>
         <MudItem xs="12" sm="6">
             <MudCheckBox T="bool" Value="_multiple" ValueChanged="OnMultipleChanged" Label="Birden fazla şıkkı doğru kabul et" Disabled="settingsLocked" />
@@ -338,6 +347,8 @@ else
             return;
 
         _maxScore = _state.Settings.MaxScore;
+        _questionCount = _state.QuestionCount;
+        _questionCountError = null;
         _bookletCount = _state.Settings.BookletCount;
         _dynamic = _state.Settings.DynamicScoring;
         _multiple = _state.Settings.AllowMultipleCorrect;
@@ -422,6 +433,20 @@ else
         return SaveSettingsAsync();
     }
 
+    // Görev 37 (Madde 17): soru sayısı
+    private int _questionCount;
+    private string? _questionCountError;
+
+    private async Task OnQuestionCountChanged(int value)
+    {
+        _questionCount = value;
+        _questionCountError = AnswerKeyService.ValidateQuestionCount(value, _state!.MaxQuestionCount);
+        if (_questionCountError is not null || value == _state.QuestionCount)
+            return;
+        if (await SaveSettingsAsync())
+            await LoadAsync();   // anahtar tabloları yeni soru sayısıyla yeniden kurulur
+    }
+
     private Task OnBookletCountChanged(int value)
     {
         _bookletCount = Math.Clamp(value, 1, 4);
@@ -440,15 +465,19 @@ else
         return SaveSettingsAsync();
     }
 
-    private async Task SaveSettingsAsync()
+    private async Task<bool> SaveSettingsAsync()
     {
         var user = (await AuthState).User;
-        var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple);
+        var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple,
+            _questionCountError is null ? _questionCount : null);
         var result = await AnswerKeys.SaveSettingsAsync(ExamId, settings, user.GetUserId(), user.GetRole());
         if (!result.Ok)
+        {
             Snackbar.Add(result.Errors.FirstOrDefault() ?? "Ayarlar kaydedilemedi.", Severity.Error);
-        else
-            await OnSettingsSaved.InvokeAsync();
+            return false;
+        }
+        await OnSettingsSaved.InvokeAsync();
+        return true;
     }
 
     private bool IsKeyReady() =>

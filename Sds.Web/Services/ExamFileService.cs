@@ -135,11 +135,14 @@ public class ExamFileService(
 
         // Dosyalar değişti: eski cevap anahtarı geçersiz, sihirbaz 1. adımda kalır
         var exam = await db.Exams.FirstAsync(e => e.Id == examId);
+        // Görev 37 (Madde 17): soru sayısı varsayılanı = anahtar satırındaki son dolu cevaba kadar (Adım 2'de değiştirilebilir;
+        // en fazla şablonun cevap alanı). Anahtar satırı yoksa cevap alanının tamamı (eski davranış).
+        var questionCount = AnswerKeyService.DefaultQuestionCount(optikResult.KeyLines.Select(k => k.Answers), answerLength);
         if (MixedExam.IsMixed(exam.Format))
         {
             // Karma: açık uçlu sorular N+1'den devam eder; ÇS soru sayısı değiştiyse numaralar kaydırılır.
             // Listeden çıkan öğrencilerin açık uçlu puanları silinir (açık uçlu sınıf listesi kuralıyla aynı).
-            await MixedExam.RenumberOpenQuestionsAsync(db, examId, exam.QuestionCount, answerLength);
+            await MixedExam.RenumberOpenQuestionsAsync(db, examId, exam.QuestionCount, questionCount);
             var numbers = listResult.Students.Select(s => s.StudentNumber).ToList();
             await db.QuestionScores.Where(s => s.ExamId == examId && !numbers.Contains(s.StudentNumber)).ExecuteDeleteAsync();
         }
@@ -148,7 +151,7 @@ public class ExamFileService(
         // satır sayısı olur (2 satır → "2 kitapçık (A, B)"); Adım 2'de her kitapçıkta kendi satırı seçili gelir, kullanıcı değiştirebilir.
         if (BookletCountFromKeyLines(optikResult.KeyLines.Count) is int bookletCount)
             exam.BookletCount = bookletCount;
-        exam.QuestionCount = answerLength;
+        exam.QuestionCount = questionCount;
         exam.OptikFileName = optik.FileName;
         exam.OptikFormSettingId = setting.Id;
         exam.ClassListFileNames = JoinFileNames(classLists);

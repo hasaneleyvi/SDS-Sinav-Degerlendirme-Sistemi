@@ -29,6 +29,49 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         return points;
     }
 
+    /// <summary>
+    /// Görev 37 (Madde 17): varsayılan soru sayısı = cevap anahtarı satırlarındaki SON DOLU cevaba kadar olan soru sayısı (birden çok
+    /// anahtar satırında en büyüğü). Anahtar satırı yoksa veya hepsi boşsa şablonun cevap alanı uzunluğu. Sonuç 1..answerLength.
+    /// </summary>
+    public static int DefaultQuestionCount(IEnumerable<string> keyLineAnswers, int answerLength)
+    {
+        var last = keyLineAnswers
+            .Select(a => a.Length > answerLength ? a[..answerLength] : a)
+            .Select(a => a.LastIndexOfAny(Choices.ToCharArray()) + 1)
+            .DefaultIfEmpty(0).Max();
+        return Math.Clamp(last == 0 ? answerLength : last, 1, Math.Max(1, answerLength));
+    }
+
+    /// <summary>Görev 37 (Madde 17): şablonun sınırını aşan soru sayısı için mesaj.</summary>
+    public static string QuestionCountLimitMessage(int max) =>
+        $"Bu optik şablon en fazla {max} soru okuyabilir; Dekanlık daha geniş bir şablon tanımlamalı.";
+
+    /// <summary>Soru sayısı doğrulaması (arayüz ve sunucu aynı). Hata yoksa null.</summary>
+    public static string? ValidateQuestionCount(int count, int max) =>
+        count < 1 ? "Soru sayısı en az 1 olmalıdır." : count > max ? QuestionCountLimitMessage(max) : null;
+
+    /// <summary>
+    /// "Puanları Dinamik Dağıt" yuvarlama açıklaması (tam bölünmüyorsa): "100 / 30 = 3,33 puan; yuvarlama farkı son soruya eklendi
+    /// (S30: 3,43), toplam tam 100." Tam bölünüyorsa null.
+    /// </summary>
+    public static string? DistributionNote(decimal maxScore, int questionCount)
+    {
+        var points = DistributePoints(maxScore, questionCount);
+        if (points.Count < 2 || points[0] == points[^1])
+            return null;
+        return $"{ExamLabels.Points(maxScore)} / {questionCount} = {ExamLabels.Points(points[0])} puan; yuvarlama farkı son soruya eklendi " +
+               $"(S{questionCount}: {ExamLabels.Points(points[^1])}), toplam tam {ExamLabels.Points(points.Sum())}.";
+    }
+
+    /// <summary>Sınavın optik şablon sürümünün cevap alanı uzunluğu (optik yüklenmemişse sınavın soru sayısı).</summary>
+    private async Task<int> MaxQuestionCountAsync(Exam exam)
+    {
+        if (exam.OptikFormSettingId is int settingId
+            && await db.OptikFormSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Id == settingId) is { } setting)
+            return Math.Max(ExamFileService.AnswerLength(setting), exam.QuestionCount);
+        return exam.QuestionCount;
+    }
+
     /// <summary>Kayıtlı anahtar satırlarını kitapçık → sorular (soru no sırasıyla) sözlüğüne çevirir.</summary>
     public static Dictionary<string, List<AnswerKeyQuestion>> ToKeys(IEnumerable<AnswerKeyItem> items) =>
         items
@@ -64,6 +107,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
             // Karmada "Maksimum Puan" ayarı ÇS bölüm puanıdır (sınavın toplamı açık uçlu soru ayarında)
             Settings = new AnswerKeySettings(MixedExam.MultipleChoiceMax(exam), exam.BookletCount, exam.DynamicScoring, exam.AllowMultipleCorrect),
             QuestionCount = questionCount,
+            MaxQuestionCount = await MaxQuestionCountAsync(exam),
             SavedBooklets = SplitSaved(exam.KeyBookletsSaved),
             CancelMethod = exam.CancelMethod,
             Keys = keys,
@@ -202,6 +246,17 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         if (!MixedExam.IsMixed(exam.Format) && ExamMaxScore.Validate(settings.MaxScore, exam.MaxScore) is string maxError)
             return Invalid(maxError);
 
+        // Görev 37 (Madde 17): soru sayısı (1 .. şablonun cevap alanı); karmada açık uçlu sorular N+1'den kaydırılır
+        var oldCount = exam.QuestionCount;
+        if (settings.QuestionCount is int newCount && newCount != oldCount)
+        {
+            if (ValidateQuestionCount(newCount, await MaxQuestionCountAsync(exam)) is string countError)
+                return Invalid(countError);
+            if (MixedExam.IsMixed(exam.Format))
+                await MixedExam.RenumberOpenQuestionsAsync(db, examId, oldCount, newCount);
+            exam.QuestionCount = newCount;
+        }
+
         var multipleChanged = exam.AllowMultipleCorrect != settings.AllowMultipleCorrect;
         SetMultipleChoiceMax(exam, settings.MaxScore);
         exam.BookletCount = settings.BookletCount;
@@ -212,6 +267,9 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         if (multipleChanged)
             await _audit.LogExamAsync(AuditAction.AnswerKeySettingsChanged, userId, examId,
                 $"birden fazla doğru şık {(settings.AllowMultipleCorrect ? "açıldı" : "kapatıldı")}.");
+        if (exam.QuestionCount != oldCount)
+            await _audit.LogExamAsync(AuditAction.AnswerKeySettingsChanged, userId, examId,
+                $"soru sayısı {oldCount} → {exam.QuestionCount}.");
         return new SaveBookletResult { Status = ExamFileStatus.Ok };
     }
 
