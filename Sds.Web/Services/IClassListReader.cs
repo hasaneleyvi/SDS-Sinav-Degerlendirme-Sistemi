@@ -11,6 +11,8 @@ public class ClassListResult
     public List<string> Headers { get; } = [];
     public List<string> Warnings { get; } = [];
     public List<string> Errors { get; } = [];
+    /// <summary>Görev 37 (Madde 12): okunamayan (bozuk) dosyaların asıl hatası — Hata Kayıtları'na yazılır; kullanıcı Errors'daki metni görür.</summary>
+    public List<(string Message, Exception Error)> ReadFailures { get; } = [];
 }
 
 /// <summary>Notlu listedeki bir satır (OGRENCINO, ADSOYAD, SINAVNOTU); Excel satır numarasıyla.</summary>

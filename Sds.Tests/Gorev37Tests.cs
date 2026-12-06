@@ -67,6 +67,51 @@ public sealed class Gorev37Tests : IDisposable
         return new ExamUploadFile("optik-ornek.txt", new MemoryStream(Encoding.UTF8.GetBytes(string.Join("\r\n", lines))));
     }
 
+    // ---------- Madde 12: bozuk dosya → Türkçe mesaj + Hata Kayıtları (kullanıcının fakültesi, Dekanlık görür) ----------
+
+    private async Task<(ExamFileUploadResult Result, ErrorLogService Errors, User Dean)> UploadWithErrorLogAsync(string optik, string classList)
+    {
+        var errors = new ErrorLogService(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
+        var dean = new User { Email = "hkaplan@selcuk.edu.tr", FullName = "Prof. Dr. Hüseyin Kaplan", EmployeeNumber = "10001", Role = UserRole.Admin, PasswordHash = "x" };
+        _db.Users.Add(dean);
+        await _db.SaveChangesAsync();
+        var faculty = await _db.Faculties.SingleAsync();
+        faculty.DeanUserId = dean.Id;
+        await _db.SaveChangesAsync();
+
+        var exams = new ExamService(_db, new CourseService(_db));
+        var files = new ExamFileService(_db, exams, new OptikParser(), new ClassListReader(), errorLog: errors);
+        var result = await files.UploadAsync(_examId, Open(optik), [Open(classList)], _owner.Id, Instructor);
+        return (result, errors, dean);
+    }
+
+    [Fact]
+    public async Task Corrupt_class_list_shows_turkish_message_and_is_logged_for_dean()
+    {
+        var (result, errors, dean) = await UploadWithErrorLogAsync("optik-ornek.txt", "bozuk-sinif-listesi.xlsx");
+
+        Assert.Equal(ExamFileStatus.Invalid, result.Status);
+        Assert.Contains("Dosya 1: Excel dosyası okunamadı (geçerli bir .xlsx değil).", result.Errors);
+        Assert.Empty(await _db.OptikRecords.ToListAsync());          // hiçbir şey kaydedilmedi
+        var log = Assert.Single((await errors.SearchAsync(0, 25, UserRole.Admin, dean.Id))!.Rows);
+        Assert.Equal("Uyarı", log.Level);
+        Assert.Contains("bozuk-sinif-listesi.xlsx", log.Message);
+        Assert.Equal(_owner.Id, (await _db.ErrorLogs.SingleAsync()).UserId);
+    }
+
+    [Fact]
+    public async Task Corrupt_optik_txt_shows_turkish_message_and_is_logged_for_dean()
+    {
+        var (result, errors, dean) = await UploadWithErrorLogAsync("bozuk-optik.txt", "sinif-listesi-ornek.xlsx");
+
+        Assert.Equal(ExamFileStatus.Invalid, result.Status);
+        Assert.Contains($"bozuk-optik.txt: {ExamFileService.CorruptOptikMessage}", result.Errors);
+        var log = Assert.Single((await errors.SearchAsync(0, 25, UserRole.Admin, dean.Id))!.Rows);
+        Assert.Contains("bozuk-optik.txt", log.Message);
+        // Rektörlük Hata Kayıtları'nı görmez (Madde 6)
+        Assert.Null(await errors.SearchAsync(0, 25, UserRole.Rektorluk));
+    }
+
     [Fact]
     public void Default_question_count_is_last_filled_answer_of_key_lines()
     {

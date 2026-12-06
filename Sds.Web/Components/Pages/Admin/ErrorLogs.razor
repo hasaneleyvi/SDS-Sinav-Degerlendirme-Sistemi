@@ -30,7 +30,7 @@
             <MudIcon Icon="@(_open.Contains(context.Id) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
         </MudTd>
         <MudTd Style="white-space: nowrap;">@context.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</MudTd>
-        <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@context.Level</MudChip></MudTd>
+        <MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Level == "Uyarı" ? Color.Warning : Color.Error)" Variant="Variant.Outlined">@context.Level</MudChip></MudTd>
         <MudTd>@(context.UserName ?? "-")</MudTd>
         <MudTd><code>@(context.Path ?? "-")</code></MudTd>
         <MudTd>@context.Message</MudTd>

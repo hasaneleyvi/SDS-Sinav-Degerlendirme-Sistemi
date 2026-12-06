@@ -9,10 +9,28 @@ public class ExamFileService(
     IExamService examService,
     IOptikParser optikParser,
     IClassListReader classListReader,
-    IAuditService? audit = null) : IExamFileService
+    IAuditService? audit = null,
+    IErrorLogService? errorLog = null) : IExamFileService
 {
     // Görev 31 (Not 19): yükleme işlem kaydına yazılır (testlerde verilmezse aynı veritabanıyla)
     private readonly IAuditService _audit = audit ?? new AuditService(db);
+
+    /// <summary>Görev 37 (Madde 12): bozuk optik dosyasında kullanıcıya gösterilen mesaj.</summary>
+    public const string CorruptOptikMessage =
+        "Optik dosyasında okunabilir öğrenci satırı bulunamadı. Dosya bozuk veya seçilen optik şablonuna uygun değil olabilir; " +
+        "optik okuyucunun ürettiği .txt dosyasını yeniden seçin.";
+
+    /// <summary>
+    /// Görev 37 (Madde 12): bozuk dosya Hata Kayıtları'na "Uyarı" düzeyinde yazılır (kullanıcının fakültesiyle görünür; Dekanlık görür).
+    /// Kullanıcı sadece Türkçe mesajı görür; ayrıntı (dosya adı, asıl hata) kayıtta.
+    /// </summary>
+    private async Task LogCorruptFileAsync(int examId, int userId, string fileName, string userMessage, Exception? inner = null)
+    {
+        if (errorLog is null)
+            return;
+        var error = new InvalidDataException($"Bozuk dosya yüklendi (Adım 1): {fileName} — {userMessage}", inner);
+        await errorLog.LogAsync(error, $"/sinav/{examId} (Adım 1: Dosya Yükleme)", userId, "Uyarı");
+    }
 
     public const long MaxFileSize = 5 * 1024 * 1024;
 
@@ -77,12 +95,32 @@ public class ExamFileService(
                 ? "Optik form ayarı bulunamadı; yönetici ayarlarını kontrol edin."
                 : TemplateMissing);
 
-        var optikResult = optikParser.Parse(optikBuffer, setting);
+        OptikParseResult optikResult;
+        try
+        {
+            optikResult = optikParser.Parse(optikBuffer, setting);
+        }
+        catch (Exception ex)
+        {
+            // Görev 37 (Madde 12): okuma sırasında beklenmeyen hata — kullanıcıya Türkçe mesaj, ayrıntı Hata Kayıtları'na
+            await LogCorruptFileAsync(examId, userId, optik.FileName, CorruptOptikMessage, ex);
+            return Fail(ExamFileStatus.Invalid, $"{optik.FileName}: {CorruptOptikMessage}");
+        }
         var listResult = classListReader.Read(listBuffers);
 
         if (optikResult.Records.Count == 0)
-            errors.Add("Optik dosyasında okunabilir öğrenci satırı bulunamadı.");
+        {
+            errors.Add($"{optik.FileName}: {CorruptOptikMessage}");
+            await LogCorruptFileAsync(examId, userId, optik.FileName, CorruptOptikMessage);
+        }
         errors.AddRange(listResult.Errors);
+        // Sınıf listesi: "Dosya 2: …" → kayıtta dosyanın adı
+        foreach (var (message, failure) in listResult.ReadFailures)
+        {
+            var index = int.TryParse(message.Split(':')[0].Replace("Dosya ", ""), out var n) ? n - 1 : -1;
+            var name = index >= 0 && index < classLists.Count ? classLists[index].FileName : "sınıf listesi";
+            await LogCorruptFileAsync(examId, userId, name, message, failure);
+        }
         if (listResult.Students.Count == 0 && listResult.Errors.Count == 0)
             errors.Add("Sınıf listesinde öğrenci bulunamadı.");
         if (errors.Count > 0)

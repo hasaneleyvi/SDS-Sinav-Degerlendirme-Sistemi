@@ -23,9 +23,11 @@ public class ClassListReader : IClassListReader
                 using var workbook = new XLWorkbook(stream);
                 ReadWorkbook(workbook, fileIndex, result, seen);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                result.Errors.Add($"Dosya {fileIndex}: Excel dosyası okunamadı (geçerli bir .xlsx değil).");
+                var message = $"Dosya {fileIndex}: Excel dosyası okunamadı (geçerli bir .xlsx değil).";
+                result.Errors.Add(message);
+                result.ReadFailures.Add((message, ex));
             }
         }
 
