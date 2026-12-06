@@ -14,7 +14,7 @@ Gerçek kişisel veri yoktur. `Demo-Veri/`, `Ozel-Durumlar/` ve `Yapay-Zeka/` do
 |---|---|---|
 | `Hoca/` | `ornek_optik_cikti.txt`, `Sinif_Listesi.xlsx` | Hocanın gerçek biçimdeki örneği. **Sunumda canlı sınav girişi** bu dosyalarla yapılır (15 giren, ortalama 30,13). |
 | `Demo-Veri/` | `optik-ornek.txt`, `optik-final-ornek.txt`, `sinif-listesi-ornek.xlsx` | **Demo veritabanının kaynağı:** açılışta `SeedData` geçmiş dönem sınavlarını bu dosyalarla, sihirbazın servisleri üzerinden kurar (62,74 / 63,20 / 62,00 bunlardan hesaplanır). Silinmez. 40 kişilik sınıf listesi `Ozel-Durumlar/` dosyalarıyla da kullanılır. |
-| `Ozel-Durumlar/` | `optik-cift-isaret-ornek.txt`, `karma-acik-uclu-ornek.xlsx`, `klasik-notlar-ornek.xlsx`, `proje-notlari-ornek.xlsx` | Hoca dosyalarında karşılığı olmayan durumlar (çift/geçersiz işaret, karma sınav, açık uçlu sınav, proje notu). Sınıf listesi: `Demo-Veri/sinif-listesi-ornek.xlsx`. |
+| `Ozel-Durumlar/` | `optik-cift-isaret-ornek.txt`, `karma-acik-uclu-ornek.xlsx`, `klasik-notlar-ornek.xlsx`, `proje-notlari-ornek.xlsx`, `bozuk-optik.txt`, `bozuk-sinif-listesi.xlsx` | Hoca dosyalarında karşılığı olmayan durumlar (çift/geçersiz işaret, karma sınav, açık uçlu sınav, proje notu, bozuk dosya — Görev 37). Sınıf listesi: `Demo-Veri/sinif-listesi-ornek.xlsx`. |
 | `Yapay-Zeka/` | `soru-kitapcigi-A.pdf`, `soru-kitapcigi-A.docx` | Yapay zekâ ile cevap anahtarı ve soru ↔ ÖÇ önerisi. |
 | `Bologna/` | `bologna-2026-guz.json`, `bologna-2026-guz-guncel.json` | Bologna aktarımı (sentetik kaynak) ve ÖÇ sürümleme. |
 
@@ -562,3 +562,40 @@ bu yüzden sunumdan hemen önce bir kez başlatın ve sunum bitene kadar yeniden
 
 Testler: `Faz4DemoDataTests` (gerçek açılış verisiyle 6 test: tek şablon, aktif dönem boş, referans değerler, MÜDEK etkisi, Fakülte Raporu,
 temiz adlar), `CourseAddTests` +7 (Arş. Gör.), `OptikTemplateTests` (yeni şablonu test kendisi tanımlar). Toplam **1001** test.
+
+## Görev 37: tarayıcı turu sonrası düzeltmeler
+Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sinif-listesi.xlsx`. Bologna JSON'unda AKTS değişti
+(aşağıda). **Referans değerler aynı:** Bahar 62,74 / 63,20 / %82,5 · EEM 65,60 / %87,5 · Hoca dosyası 30,13 / 24 / 24,47 / 84 / 0.
+
+### Önce / sonra
+| Madde | Önce | Sonra |
+|---|---|---|
+| 1 | Dekanlık Hesapları'nda "· ders verdiği bölüm: …" | yazı yok (alan formda aynı) |
+| 2 | Dekanlık tüm fakülte kullanıcılarının şifre taleplerini görüyordu | Rektörlük → Dekanlık; Dekanlık → **sadece bölüm başkanları**; başkan → kendi bölümünün öğretim elemanları/yardımcıları (sunucuda) |
+| 3 | MM, MKT (ve MIM) başkansız; Fakülte Raporu "Bölüm başkanı" boş | `karslan@` (MM), `sucar@` (MKT), `daksoy@` (MIM, sadece Development) |
+| 4 | Lacivert #1B2A4A, altın #E8A317 | selcuk.edu.tr renkleri (#0F1D40, #EBB805, #1C458B, #DDEFFD, #F8F9FA) + hover kuralları |
+| 5 | Rektörlük İşlem Kayıtları filtreleri iki satır | 5 filtre + Filtrele / Temizle tek satır |
+| 6 | Rektörlük'te Hata Kayıtları | yok (menü, panel, sunucu); Dekanlık'ta var |
+| 7 | Bölümler'de butonlar satıra göre kayıyordu | her satırda aynı hizada |
+| 8, 11, 13 | Dekanlık'ta Bologna Aktarımı, Değerlendirme Durumu, Sürekli İyileştirme (Fakülte) | yok (sunucuda da); Sürekli İyileştirme ders sayfasında kalır |
+| 9 | Bölüm başkanı Optik Şablonlar'ı görüyordu | sadece Dekanlık |
+| 10 | Plan satırları serbestçe silinebiliyordu | varsayılan planda Ara Sınav ve Final, derse özel planda Final silinemez (kilit ikonu, sunucu) |
+| 12 | Bozuk dosyada mesaj vardı ama hata kaydı yoktu | açık Türkçe mesaj + Hata Kayıtları'nda "Uyarı" (yükleyenin fakültesi) |
+| 14 | İki sütunlu giriş sayfası | tam ekran kampüs fotoğrafı + lacivert katman, ortada lacivert başlıklı kart; form aynı |
+| 15 | Bulut Bilişim AKTS 5, Veri Bilimi 5 → 6 | ikisi **AKTS 4**, yarıyıl 7; güncel dosyada Veri Bilimi **4 → 5** |
+| 16 | Bölüm Dersleri kartında öğretim elemanı yok | mavi satır (kişi ikonu) + "Öğretim elemanı" seçimi (Tümü) |
+| 17 | Soru Sayısı sabit (şablonun cevap alanı) | düzenlenebilir: varsayılan anahtar satırındaki son dolu cevap; 1..25; dağıtım notu |
+| 18, 19 | En Zor / En Kolay 3 Soru kutuları; Zorluk sütunu | kutular yok; "Doğru Oranı (Güçlük)", "En Çok Yanlış"; Excel aynı |
+| 20 | "Derse özel plan oluştur" görünüyordu | `DegerlendirmePlani:DerseOzelPlanOlustur = false` → gizli |
+| 21 | Rol adı "Öğretim Üyesi" | "Öğretim Elemanı" (unvanlar aynı) |
+| 22 | Bologna sonrası Adım 5'te "Henüz öğrenme çıktısı eklenmedi" | adım her açılışta yeniden yüklenir; mesaj netleşti |
+
+### Tarayıcı kontrolü
+1. Çıkış yapın → **giriş sayfası**: kampüs fotoğrafı + lacivert katman, kart başlığında logo, "SELÇUK ÜNİVERSİTESİ", altın "Sınav Değerlendirme Sistemi"; altta "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır." Telefon genişliğinde kart tam genişlik.
+2. **`rektorluk@`**: menüde Hata Kayıtları yok, `/yonetim/hata-kayitlari` → "Erişim yok". İşlem Kayıtları filtreleri tek satır. Dekanlık Hesapları'nda "ders verdiği bölüm" yazısı yok.
+3. **`hkaplan@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
+4. **`myildirim@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Şükrü Aydoğan seçilince sadece Bulut Bilişim. Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
+5. **`saydogan@`** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → Yeni Sınav Girişi: Adım 1'de `Ozel-Durumlar/bozuk-optik.txt` → Türkçe mesaj; sonra hoca dosyalarıyla devam → Adım 2 Soru Sayısı **25** (26 yazınca "Bu optik şablon en fazla 25 soru okuyabilir; Dekanlık daha geniş bir şablon tanımlamalı."), soru başı 4 → Adım 4 **30,13**; Soru Analizi'nde Zorluk sütunu ve En Zor/En Kolay kutuları yok. Adım 5'te ÖÇ1–ÖÇ3 görünür. Ders sayfasında "Derse özel plan oluştur" yok.
+6. **`hkaplan@`** → Hata Kayıtları: 5. adımdaki bozuk dosya "Uyarı" satırı.
+
+Testler: `Gorev37Tests` (10), `Gorev37HttpTests` (6). Toplam **1018** test.
