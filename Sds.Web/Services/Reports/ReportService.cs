@@ -358,11 +358,12 @@ public class ReportService(
         if (r.OpenQuestions.Count > 0)
         {
             questions.Heading("Açık Uçlu Soru Analizi").Table(
-                ["Soru", "Soru Puanı", "Ortalama", "Başarı", "En Düşük", "En Yüksek", "Zorluk"],
+                // Görev 37 (Madde 19): ekranla aynı — Zorluk sütunu yok
+                ["Soru", "Soru Puanı", "Ortalama", "Başarı (Güçlük)", "En Düşük", "En Yüksek"],
                 r.OpenQuestions.Select(q => (IReadOnlyList<ReportCell>)
                 [
                     Q(q.QuestionNo), ReportCell.Points(q.MaxPoints), ReportCell.Points(q.Mean), ReportCell.Percent(q.SuccessRate),
-                    ReportCell.Points(q.Min), ReportCell.Points(q.Max), QuestionAnalysisService.DifficultyLabel(q.Difficulty)
+                    ReportCell.Points(q.Min), ReportCell.Points(q.Max)
                 ]));
         }
 

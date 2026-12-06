@@ -18,9 +18,10 @@ public static class QuestionAnalysisExcel
         var headers = new List<string> { "Soru No", "Doğru Cevap", "Doğru", "Yanlış", "Boş", "Çift" };
         if (hasInvalid)
             headers.Add("Geçersiz");
-        headers.Add("Doğru Oranı (%)");
+        // Görev 37 (Madde 19): ekranla aynı — Zorluk sütunu yok, "Doğru Oranı (Güçlük)", "En Çok Yanlış"
+        headers.Add("Doğru Oranı (Güçlük) (%)");
         headers.AddRange(QuestionAnalysisService.Choices.Select(c => $"{c} (%)"));
-        headers.AddRange(["En Çok Seçilen Yanlış", "Zorluk"]);
+        headers.Add("En Çok Yanlış");
         return headers;
     }
 
@@ -63,8 +64,7 @@ public static class QuestionAnalysisExcel
                 sheet.Cell(r, col++).Value = q.CorrectRate;
                 foreach (var option in q.Options)
                     sheet.Cell(r, col++).Value = option.Percent;
-                sheet.Cell(r, col++).Value = q.MostChosenWrong?.ToString() ?? "-";
-                sheet.Cell(r, col).Value = $"{QuestionAnalysisService.DifficultyLabel(q.Difficulty)} ({q.Difficulty})";
+                sheet.Cell(r, col).Value = q.MostChosenWrong?.ToString() ?? "-";
                 r++;
             }
             sheet.Columns().AdjustToContents();

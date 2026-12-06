@@ -118,6 +118,33 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.DoesNotContain("· Öğretim Üyesi", headHome);
     }
 
+    /// <summary>
+    /// Madde 22: 2026-2027 Güz Bulut Bilişim'e bologna-2026-guz.json uygulandıktan sonra yeni sınavın Adım 5'i dersin ÖÇ'lerini
+    /// (ÖÇ1–ÖÇ3) görür; kitapçık eşleştirmesi kaydedilmemişse matris "eşleştirme eksik" der.
+    /// </summary>
+    [Fact]
+    public async Task Bologna_outcomes_are_visible_in_step5_of_a_new_exam()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<AppDbContext>();
+        var head = await db.Users.SingleAsync(u => u.Email == "myildirim@selcuk.edu.tr");
+        var owner = await db.Users.SingleAsync(u => u.Email == "saydogan@selcuk.edu.tr");
+        var bologna = sp.GetRequiredService<Sds.Web.Services.BolognaImportService>();
+        var comparison = await bologna.CompareAsync(null, "bologna-2026-guz.json", head.Id, UserRole.BolumBaskani);
+        Assert.True(comparison.Ok);
+        var applied = await bologna.ApplyAsync("bologna-2026-guz.json", comparison.Changes.Select(c => c.Key).ToList(), head.Id, UserRole.BolumBaskani);
+        Assert.True(applied.Ok, applied.Message);
+
+        var course = await db.Courses.AsNoTracking().SingleAsync(c => c.Code == "3301767" && c.AcademicTerm.IsActive);
+        var created = await sp.GetRequiredService<Sds.Web.Services.IExamService>()
+            .CreateExamAsync(course.Id, ExamType.Vize, ExamFormat.CoktanSecmeli, owner.Id, UserRole.OgretimUyesi);
+        var outcomes = sp.GetRequiredService<Sds.Web.Services.ILearningOutcomeService>();
+        var matrix = await outcomes.GetMatrixAsync(created.Exam!.Id, owner.Id, UserRole.OgretimUyesi);
+        Assert.True(matrix.Ok);
+        Assert.Equal(["ÖÇ1", "ÖÇ2", "ÖÇ3"], matrix.Outcomes.Select(o => o.Label));
+    }
+
     [Fact]
     public async Task Demo_departments_without_head_get_synthetic_heads()
     {

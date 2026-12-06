@@ -618,3 +618,9 @@ h1:focus {
 
 /* Görev 37 (Madde 7): tablo satırı işlem butonları sabit sütunlarda (Bölümler: Düzenle | Başkan Ata/Başkanı Değiştir) */
 .sds-row-actions { display: inline-grid; grid-template-columns: 6.5rem 11rem; justify-items: start; align-items: center; column-gap: 4px; }
+
+/* Görev 37 (Madde 19): Soru Analizi tablosu — başlıklar tek satır, sayılar ortalı, sütunlar dengeli */
+.sds-qa-table .mud-table-head .mud-table-cell { white-space: nowrap; text-align: center; }
+.sds-qa-table .mud-table-body .mud-table-cell { text-align: center; white-space: nowrap; }
+.sds-qa-table .mud-table-head .mud-table-cell:first-child,
+.sds-qa-table .mud-table-body .mud-table-cell:first-child { text-align: left; }

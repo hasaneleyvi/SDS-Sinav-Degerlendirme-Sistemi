@@ -15,15 +15,15 @@ else if (_result.Ok)
     }
     else
     {
-        <MudTable Items="_result.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Outlined="true" Class="mb-6">
+        @* Görev 37 (Madde 19): Zorluk sütunu kaldırıldı; başarı oranı = güçlük *@
+        <MudTable Items="_result.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Outlined="true" Class="mb-6 sds-qa-table">
             <HeaderContent>
                 <MudTh>Soru</MudTh>
                 <MudTh>Soru Puanı</MudTh>
                 <MudTh>Ortalama</MudTh>
-                <MudTh>Başarı Oranı</MudTh>
+                <MudTh>Başarı Oranı (Güçlük)</MudTh>
                 <MudTh>En Düşük</MudTh>
                 <MudTh>En Yüksek</MudTh>
-                <MudTh>Zorluk</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>S@(context.QuestionNo)</MudTd>
@@ -34,7 +34,6 @@ else if (_result.Ok)
                 </MudTd>
                 <MudTd>@ExamLabels.Points(context.Min)</MudTd>
                 <MudTd>@ExamLabels.Points(context.Max)</MudTd>
-                <MudTd>@QuestionAnalysisService.DifficultyLabel(context.Difficulty) (@context.Difficulty)</MudTd>
             </RowTemplate>
         </MudTable>
     }

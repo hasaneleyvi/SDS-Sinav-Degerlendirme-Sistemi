@@ -140,7 +140,9 @@ else
                 </MudStack>
             </MudStep>
             <MudStep Title="@steps[LastIndex]" Completed="@(exam.Status == ExamStatus.Tamamlandi)" Disabled="@(ReachableIndex < LastIndex)">
-                <StepOutcomes ExamId="ExamId" CourseId="course.Id" />
+                @* Görev 37 (Madde 22): adım her açıldığında yeniden oluşturulur → ÖÇ listesi güncel veritabanından okunur
+                   (sihirbaz açıkken Bologna'dan ÖÇ aktarılırsa eski boş liste görünmesin) *@
+                <StepOutcomes @key="(_activeIndex == LastIndex)" ExamId="ExamId" CourseId="course.Id" />
             </MudStep>
         </ChildContent>
         <ActionContent>

@@ -296,7 +296,8 @@ else
         <MudPaper Outlined="true" Class="mb-6 report-block">
             <MudSimpleTable Dense="true" Elevation="0" Striped="true">
                 <thead>
-                    <tr><th>Soru</th><th>Soru Puanı</th><th>Ortalama</th><th>Başarı</th><th>En Düşük</th><th>En Yüksek</th><th>Zorluk</th></tr>
+                    @* Görev 37 (Madde 19): Zorluk sütunu kaldırıldı (güçlük = başarı; Madde Güçlük tablosu aşağıda) *@
+                    <tr><th>Soru</th><th>Soru Puanı</th><th>Ortalama</th><th>Başarı (Güçlük)</th><th>En Düşük</th><th>En Yüksek</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var q in r.OpenQuestions)
@@ -308,7 +309,6 @@ else
                             <td><MudChip T="string" Size="Size.Small" Color="@RateColor(q.SuccessRate)">%@Percent(q.SuccessRate)</MudChip></td>
                             <td>@ExamLabels.Points(q.Min)</td>
                             <td>@ExamLabels.Points(q.Max)</td>
-                            <td>@QuestionAnalysisService.DifficultyLabel(q.Difficulty)</td>
                         </tr>
                     }
                 </tbody>

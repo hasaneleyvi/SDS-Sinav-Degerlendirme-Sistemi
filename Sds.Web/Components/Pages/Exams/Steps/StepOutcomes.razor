@@ -127,7 +127,10 @@ else
     <MudPaper Outlined="true" Class="pa-3 mb-6">
         @if (_matrix.Outcomes.Count == 0)
         {
-            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">Henüz öğrenme çıktısı eklenmedi.</MudText>
+            @* Görev 37 (Madde 22): liste sadece dersin gerçekten ÖÇ'si yoksa boştur (kitapçık eşleştirmesinden bağımsız) *@
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+                Bu dersin henüz öğrenme çıktısı yok. Bölüm başkanı Bologna'dan aktarabilir veya aşağıdan ekleyebilirsiniz.
+            </MudText>
         }
         @foreach (var outcome in _matrix.Outcomes)
         {
@@ -188,7 +191,10 @@ else
     <AiOutcomePanel @ref="_aiPanel" ExamId="ExamId" OnApplied="OnSuggestionsApplied" />
     @if (MatrixBlocked)
     {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">Önce kitapçık soru eşleştirmesini kaydedin.</MudAlert>
+        @* Görev 37 (Madde 22): eşleştirme kaydedilmeden matris açılmaz; dersin ÖÇ sayısı yine de yazılır *@
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-6">
+            Önce kitapçık eşleştirmesini kaydedin; dersin @CurrentOutcomeCount öğrenme çıktısı var.
+        </MudAlert>
     }
     else if (_matrix.Outcomes.Count == 0)
     {
@@ -416,6 +422,9 @@ else
     private bool MapComplete => _mapRows.Values.All(r => r.All(v => v is not null));
     // Kaydedilmiş eşleştirme yoksa (veya düzenleniyorsa) matris kullanılamaz
     private bool MatrixBlocked => _map!.Required && (!_map.Saved || _editingMap);
+
+    // Görev 37 (Madde 22): dersin güncel ÖÇ sayısı (eski sürümler hariç)
+    private int CurrentOutcomeCount => _matrix!.Outcomes.Count(o => !o.Retired);
 
     // Karma: ÇS 1..N + açık uçlu N+1.. (OpenFrom > 1). Açık uçlu sınavda OpenFrom = 1.
     private bool Mixed => _matrix?.OpenFrom is > 1;

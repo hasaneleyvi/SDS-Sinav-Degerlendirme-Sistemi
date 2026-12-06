@@ -28,23 +28,10 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                 }
                 else
                 {
-                    <MudGrid Spacing="2" Class="mb-3">
-                        <MudItem xs="12" sm="6">
-                            <MudPaper Outlined="true" Class="pa-3">
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">En Zor 3 Soru</MudText>
-                                <MudText Typo="Typo.body1">@Summary(booklet.Hardest)</MudText>
-                            </MudPaper>
-                        </MudItem>
-                        <MudItem xs="12" sm="6">
-                            <MudPaper Outlined="true" Class="pa-3">
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">En Kolay 3 Soru</MudText>
-                                <MudText Typo="Typo.body1">@Summary(booklet.Easiest)</MudText>
-                            </MudPaper>
-                        </MudItem>
-                    </MudGrid>
-
-                    @* İptal edilen soru gri ve "İptal" etiketli; sayımları ve özetleri yok *@
-                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0"
+                    @* Görev 37 (Madde 18): "En Zor 3 Soru" / "En Kolay 3 Soru" kutuları kaldırıldı.
+                       (Madde 19): Zorluk sütunu yok; doğru oranı = güçlük ("Doğru Oranı (Güçlük)"); başlıklar tek satır, sütunlar dengeli.
+                       İptal edilen soru gri ve "İptal" etiketli; sayımları yok *@
+                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Class="sds-qa-table"
                               RowStyleFunc="@((q, _) => q.IsCancelled ? "opacity: 0.55; background-color: var(--mud-palette-action-disabled-background);" : string.Empty)">
                         <HeaderContent>
                             <MudTh>Soru No</MudTh>
@@ -57,13 +44,12 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                             {
                                 <MudTh>Geçersiz</MudTh>
                             }
-                            <MudTh>Doğru Oranı</MudTh>
+                            <MudTh>Doğru Oranı (Güçlük)</MudTh>
                             @foreach (var option in QuestionAnalysisService.Choices)
                             {
                                 <MudTh>@option</MudTh>
                             }
-                            <MudTh>En Çok Seçilen Yanlış</MudTh>
-                            <MudTh>Zorluk</MudTh>
+                            <MudTh>En Çok Yanlış</MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>@context.QuestionNo</MudTd>
@@ -84,7 +70,6 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                                     <MudTd>-</MudTd>
                                 }
                                 <MudTd>-</MudTd>
-                                <MudTd>İptal</MudTd>
                             }
                             else
                             {
@@ -107,7 +92,6 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                                 </MudTd>
                             }
                             <MudTd>@(context.MostChosenWrong?.ToString() ?? "-")</MudTd>
-                            <MudTd>@QuestionAnalysisService.DifficultyLabel(context.Difficulty) (@context.Difficulty)</MudTd>
                             }
                         </RowTemplate>
                     </MudTable>
@@ -134,8 +118,6 @@ else if (_result.Ok && _result.Booklets.Count > 0)
 
     private static string Percent(decimal value) => value.ToString("0.#");
 
-    private static string Summary(List<QuestionStat> questions) =>
-        string.Join(", ", questions.Select(q => $"{q.QuestionNo}. soru (%{Percent(q.CorrectRate)})"));
 
     private static Color RateColor(decimal rate) => QuestionAnalysisService.Band(rate) switch
     {

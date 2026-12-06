@@ -242,5 +242,13 @@ public sealed class OptikDoubleMarkTests : IDisposable
         }
         // A kitapçığında S1, S2 (Mehmet) ve S3 (Mustafa) çift işaretli
         Assert.Equal([1, 1, 1], bookletA.Questions.Take(3).Select(q => q.DoubleCount));
+
+        // Görev 37 (Madde 19): Zorluk sütunu yok; "Doğru Oranı (Güçlük)" ve "En Çok Yanlış" son sütun (ekranla aynı)
+        Assert.DoesNotContain("Zorluk", headers);
+        Assert.Contains("Doğru Oranı (Güçlük) (%)", headers);
+        Assert.Equal("En Çok Yanlış", headers[^1]);
+        Assert.Equal("En Çok Yanlış", sheet.Cell(4, headers.Count).GetString());
+        Assert.True(sheet.Cell(4, headers.Count + 1).IsEmpty());
+        Assert.Equal(bookletA.Questions[0].CorrectRate, (decimal)sheet.Cell(5, headers.IndexOf("Doğru Oranı (Güçlük) (%)") + 1).GetDouble());
     }
 }
