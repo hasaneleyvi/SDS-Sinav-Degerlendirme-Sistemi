@@ -222,5 +222,20 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.DoesNotContain("Teknoloji Fakültesi", html);
         foreach (var part in new[] { "Input.Email", "Input.Password", "Giriş Yap", "Şifremi Unuttum" })
             Assert.Contains(part, html);
+        // Görev 38-G: formun üstündeki "Giriş Yap" başlığı ve alt yazısı yok (düğme kalır); başlık Poppins, yerel dosyadan
+        Assert.DoesNotContain("Sisteme erişim için bilgilerinizi girin", html);
+        Assert.DoesNotContain("auth-heading", html);
+        Assert.Contains("auth-title", html);
+    }
+
+    [Fact]
+    public async Task Login_title_font_is_served_locally()
+    {
+        var client = _factory.CreateClient();
+        var css = await client.GetStringAsync("/app.css");
+        Assert.Contains("font-family: \"Poppins\"", css);
+        Assert.DoesNotContain("fonts.googleapis.com", css);
+        foreach (var file in new[] { "/fonts/Poppins-Regular.ttf", "/fonts/Poppins-SemiBold.ttf", "/fonts/OFL-Poppins.txt" })
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(file)).StatusCode);
     }
 }

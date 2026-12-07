@@ -9,6 +9,25 @@
     font-display: swap;
 }
 
+/* Görev 38-G: giriş sayfası başlığı ("SDS" SemiBold 600, "Sınav Değerlendirme Sistemi" Regular 400) için Poppins
+   (SIL Open Font License 1.1, wwwroot/fonts/OFL-Poppins.txt). Kaynak: github.com/google/fonts → ofl/poppins,
+   Poppins-Regular.ttf + Poppins-SemiBold.ttf (latin-ext: ç ğ ı İ ö ş ü). CDN yok, yerel dosya. */
+@font-face {
+    font-family: "Poppins";
+    src: url("/fonts/Poppins-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Poppins";
+    src: url("/fonts/Poppins-SemiBold.ttf") format("truetype");
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+
 h1:focus {
     outline: none;
 }
