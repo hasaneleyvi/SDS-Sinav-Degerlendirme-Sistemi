@@ -1,26 +1,27 @@
 @* Giriş, şifremi unuttum ve şifre değiştirme için sade düzen (statik SSR, menü yok, JavaScript yok).
-   Görev 37 (Madde 14): kampüs fotoğrafı tam ekran arka plan + lacivert yarı saydam katman; ortada kart:
-   lacivert başlık (logo, "SELÇUK ÜNİVERSİTESİ", altın "Sınav Değerlendirme Sistemi", altın çizgi), altında form (@Body, aynı).
-   Fakülte adı yok, animasyon yok. Dar ekranda kart tam genişlik. *@
+   Görev 38-A (Tasarım 4): kampüs fotoğrafı tam ekran arka plan + lacivert yarı saydam katman;
+   solda marka (logo, büyük beyaz "Sınav Değerlendirme Sistemi", ince altın çizgi, küçük "SELÇUK ÜNİVERSİTESİ"),
+   sağda giriş kartı (sol kenarı altın, içerik @Body aynı) ve altında telif satırı.
+   Animasyon yok. Dar ekranda marka kartın üstüne geçer. *@
 @inherits LayoutComponentBase
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 
 <div class="auth-page">
     <main class="auth-main">
-        <div class="auth-card">
-            <header class="auth-card-header">
-                <img class="auth-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
-                @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
-                <div class="auth-university">SELÇUK ÜNİVERSİTESİ</div>
-                <div class="auth-system">Sınav Değerlendirme Sistemi</div>
-                <div class="auth-rule" aria-hidden="true"></div>
-            </header>
-            <div class="auth-card-body">
+        <section class="auth-brand">
+            <img class="auth-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
+            <h1 class="auth-system">Sınav Değerlendirme Sistemi</h1>
+            <div class="auth-rule" aria-hidden="true"></div>
+            @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
+            <div class="auth-university">SELÇUK ÜNİVERSİTESİ</div>
+        </section>
+
+        <div class="auth-side">
+            <div class="auth-card">
                 @Body
             </div>
+            <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
         </div>
-
-        <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
     </main>
 </div>

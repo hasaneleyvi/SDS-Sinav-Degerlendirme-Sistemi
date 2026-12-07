@@ -581,7 +581,7 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 | 9 | Bölüm başkanı Optik Şablonlar'ı görüyordu | sadece Dekanlık |
 | 10 | Plan satırları serbestçe silinebiliyordu | varsayılan planda Ara Sınav ve Final, derse özel planda Final silinemez (kilit ikonu, sunucu) |
 | 12 | Bozuk dosyada mesaj vardı ama hata kaydı yoktu | açık Türkçe mesaj + Hata Kayıtları'nda "Uyarı" (yükleyenin fakültesi) |
-| 14 | İki sütunlu giriş sayfası | tam ekran kampüs fotoğrafı + lacivert katman, ortada lacivert başlıklı kart; form aynı |
+| 14 | İki sütunlu giriş sayfası | tam ekran kampüs fotoğrafı + lacivert katman, ortada lacivert başlıklı kart; form aynı (Görev 38-A: Tasarım 4, aşağıda) |
 | 15 | Bulut Bilişim AKTS 5, Veri Bilimi 5 → 6 | ikisi **AKTS 4**, yarıyıl 7; güncel dosyada Veri Bilimi **4 → 5** |
 | 16 | Bölüm Dersleri kartında öğretim elemanı yok | mavi satır (kişi ikonu) + "Öğretim elemanı" seçimi (Tümü) |
 | 17 | Soru Sayısı sabit (şablonun cevap alanı) | düzenlenebilir: varsayılan anahtar satırındaki son dolu cevap; 1..25; dağıtım notu |
@@ -591,7 +591,7 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 | 22 | Bologna sonrası Adım 5'te "Henüz öğrenme çıktısı eklenmedi" | adım her açılışta yeniden yüklenir; mesaj netleşti |
 
 ### Tarayıcı kontrolü
-1. Çıkış yapın → **giriş sayfası**: kampüs fotoğrafı + lacivert katman, kart başlığında logo, "SELÇUK ÜNİVERSİTESİ", altın "Sınav Değerlendirme Sistemi"; altta "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır." Telefon genişliğinde kart tam genişlik.
+1. Çıkış yapın → **giriş sayfası** (Görev 38-A Tasarım 4): kampüs fotoğrafı + lacivert katman; solda logo, büyük beyaz "Sınav Değerlendirme Sistemi", altın çizgi, "SELÇUK ÜNİVERSİTESİ"; sağda sol kenarı altın kart, altın "Giriş Yap"; altta "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır." Dar ekranda başlık kartın üstünde.
 2. **`rektorluk@`**: menüde Hata Kayıtları yok, `/yonetim/hata-kayitlari` → "Erişim yok". İşlem Kayıtları filtreleri tek satır. Dekanlık Hesapları'nda "ders verdiği bölüm" yazısı yok.
 3. **`hkaplan@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
 4. **`myildirim@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Şükrü Aydoğan seçilince sadece Bulut Bilişim. Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
@@ -599,3 +599,18 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 6. **`hkaplan@`** → Hata Kayıtları: 5. adımdaki bozuk dosya "Uyarı" satırı.
 
 Testler: `Gorev37Tests` (10), `Gorev37HttpTests` (6). Toplam **1018** test.
+
+## Görev 38-A: Giriş sayfası Tasarım 4 (sadece görünüm)
+
+| Önce (Görev 37) | Sonra (Görev 38-A) |
+|---|---|
+| Ortada tek kart: lacivert başlık (logo, "SELÇUK ÜNİVERSİTESİ", altın "Sınav Değerlendirme Sistemi") + altında form | Solda marka: logo, büyük beyaz "Sınav Değerlendirme Sistemi", ince altın çizgi, küçük "SELÇUK ÜNİVERSİTESİ"; sağda beyaz kart (sol kenarı 5px altın) + altında telif satırı |
+| "Giriş Yap" lacivert, hover altın | altın zemin + lacivert yazı, hover koyu altın (geçiş animasyonu yok) |
+| Dar ekranda kart tam genişlik | 900px altında marka kartın üstüne geçer (ortalı); 600px altında yazı/boşluk küçülür; yatay kaydırma yok |
+
+Arka plan aynı kampüs fotoğrafı (`wwwroot/images/login-bg.jpg`) + lacivert katman; renkler `SdsTheme` → MudBlazor CSS değişkenleri (`--mud-palette-primary`, `--mud-palette-secondary`, `-rgb`, `-darken`). Form alanları, metinler, "Şifremi Unuttum" ve telif satırı aynı. Düzen (`AuthLayout`) ortak olduğu için Şifremi Unuttum ve Şifre Değiştir sayfaları da aynı görünümü alır (sayfa dosyaları değişmedi). Giriş mantığı, yetki, migration, paket değişmedi.
+
+### Tarayıcı kontrolü (Görev 38-A)
+1. Geniş ekran (≥ 1200px) `/giris`: solda marka, sağda kart; kartın sol kenarı altın; "Giriş Yap" altın / lacivert yazı; fareyle üzerine gelince koyu altın, animasyon yok.
+2. Pencereyi 900px altına daraltın: marka (ortalı) kartın üstüne geçer. 375px (telefon): yatay kaydırma çubuğu yok, başlık satıra sığar.
+3. `/sifremi-unuttum` ve ilk girişteki `/sifre-degistir`: aynı düzen, formlar aynı.

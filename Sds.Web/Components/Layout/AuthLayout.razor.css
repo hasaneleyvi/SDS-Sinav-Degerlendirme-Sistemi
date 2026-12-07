@@ -1,10 +1,13 @@
-/* Görev 37 (Madde 14): kurumsal renkler (SdsTheme ile aynı) — lacivert #0F1D40, altın #EBB805, mavi #1C458B.
-   Kampüs fotoğrafı tam ekran + lacivert yarı saydam katman; ortada kart (lacivert başlık + beyaz form). Animasyon yok. */
+/* Görev 38-A (Tasarım 4): renkler SdsTheme'den (MudThemeProvider'ın CSS değişkenleri):
+   lacivert = --mud-palette-primary (#0F1D40), altın = --mud-palette-secondary (#EBB805).
+   Kampüs fotoğrafı tam ekran + lacivert yarı saydam katman; solda marka, sağda kart. Animasyon yok. */
 .auth-page {
     min-height: 100vh;
     display: flex;
-    background:
-        linear-gradient(rgba(15, 29, 64, 0.78), rgba(15, 29, 64, 0.86)),
+    overflow-x: hidden;
+    background-color: var(--mud-palette-primary);
+    background-image:
+        linear-gradient(rgba(var(--mud-palette-primary-rgb), 0.80), rgba(var(--mud-palette-primary-rgb), 0.88)),
         url("/images/login-bg.jpg");
     background-size: cover;
     background-position: 60% center;
@@ -15,61 +18,72 @@
 .auth-main {
     flex: 1;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 32px 16px;
-}
-
-.auth-card {
+    gap: 72px;
     width: 100%;
-    max-width: 440px;
-    border-radius: 16px;
-    overflow: hidden;
-    background: #fff;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 40px 32px;
+    box-sizing: border-box;
 }
 
-.auth-card-header {
+/* ---- Sol: marka ---- */
+.auth-brand {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 28px 24px 22px;
-    background: #0F1D40;
+    align-items: flex-start;
     color: #fff;
 }
 
 .auth-logo {
-    height: 76px;
+    height: 92px;
     width: auto;
-    margin-bottom: 12px;
-}
-
-.auth-university {
-    font-size: 1.15rem;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    line-height: 1.3;
+    margin-bottom: 24px;
 }
 
 .auth-system {
-    margin-top: 4px;
-    font-size: 1rem;
-    font-weight: 500;
-    color: #EBB805;
+    margin: 0;
+    font-size: 2.75rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: #fff;
+    overflow-wrap: break-word;
 }
 
 .auth-rule {
-    width: 56px;
+    width: 72px;
     height: 3px;
-    margin-top: 14px;
+    margin: 20px 0 14px;
     border-radius: 2px;
-    background: #EBB805;
+    background: var(--mud-palette-secondary);
 }
 
-.auth-card-body {
-    padding: 32px 36px 28px;
+.auth-university {
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---- Sağ: kart + telif ---- */
+.auth-side {
+    flex: 0 1 440px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.auth-card {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 36px 36px 28px;
+    border-left: 5px solid var(--mud-palette-secondary);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 
 .auth-footer {
@@ -79,6 +93,7 @@
     color: rgba(255, 255, 255, 0.75);
     text-align: center;
 }
+
 /* Statik SSR'da MudTextField form post yapamadığı için yerleşik InputText kullanılıyor */
 .auth-page ::deep .auth-heading {
     font-weight: 500;
@@ -146,40 +161,84 @@
     color: #d32f2f;
 }
 
-.auth-page ::deep .auth-submit {
+/* Giriş düğmesi: altın zemin, lacivert yazı (Tasarım 4); hover koyu altın, geçiş animasyonu yok */
+.auth-page ::deep .auth-submit,
+.auth-page ::deep .auth-submit.mud-button-filled-primary {
     border-radius: 10px;
     text-transform: none;
-    font-weight: 500;
+    font-weight: 600;
     letter-spacing: 0.02em;
-    transition: background-color 0.15s ease;
+    background-color: var(--mud-palette-secondary);
+    color: var(--mud-palette-primary);
+    transition: none;
 }
 
-.auth-page ::deep .auth-submit.mud-button-filled-primary:hover {
-    background-color: #EBB805;
-    color: #0F1D40;
+    .auth-page ::deep .auth-submit.mud-button-filled-primary:hover {
+        background-color: var(--mud-palette-secondary-darken);
+        color: var(--mud-palette-primary);
+    }
+
+/* ---- Orta genişlik: iki sütun sığmıyorsa marka kartın üstüne geçer ---- */
+@media (max-width: 900px) {
+    .auth-main {
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: 28px;
+        padding: 32px 16px;
+    }
+
+    .auth-brand {
+        flex: none;
+        align-items: center;
+        text-align: center;
+        width: 100%;
+    }
+
+    .auth-logo {
+        height: 72px;
+        margin-bottom: 16px;
+    }
+
+    .auth-system {
+        font-size: 2rem;
+    }
+
+    .auth-rule {
+        margin: 14px 0 10px;
+    }
+
+    .auth-side {
+        flex: none;
+        width: 100%;
+        max-width: 440px;
+    }
 }
 
-/* ---- Dar ekran (telefon): kart tam genişlik, iç boşluk az; mobilde sabit arka plan kaydırma sorunu yapmasın ---- */
+/* ---- Dar ekran (telefon): iç boşluk az; mobilde sabit arka plan kaydırma sorunu yapmasın ---- */
 @media (max-width: 600px) {
     .auth-page {
         background-attachment: scroll;
     }
 
     .auth-main {
-        justify-content: flex-start;
         padding: 20px 12px;
+        gap: 20px;
     }
 
-    .auth-card-body {
+    .auth-card {
         padding: 24px 18px 20px;
     }
 
     .auth-logo {
-        height: 64px;
+        height: 60px;
+    }
+
+    .auth-system {
+        font-size: 1.6rem;
     }
 
     .auth-university {
-        font-size: 1rem;
-        letter-spacing: 0.1em;
+        font-size: 0.8rem;
+        letter-spacing: 0.12em;
     }
 }
