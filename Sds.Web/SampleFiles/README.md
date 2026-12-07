@@ -591,7 +591,7 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 | 22 | Bologna sonrası Adım 5'te "Henüz öğrenme çıktısı eklenmedi" | adım her açılışta yeniden yüklenir; mesaj netleşti |
 
 ### Tarayıcı kontrolü
-1. Çıkış yapın → **giriş sayfası** (Görev 38-B Tasarım 5, deneme): solda kampüs fotoğrafı, üstte lacivert kutuda logo + "SELÇUK" / "ÜNİVERSİTESİ", alt köşede "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır."; sağda beyaz zeminde "SDS", "Sınav Değerlendirme Sistemi", form; altta solda Şifremi Unuttum, sağda altın "Giriş Yap". Dar ekranda fotoğraf üstte kısa şerit.
+1. Çıkış yapın → **giriş sayfası** (Görev 38-B Tasarım 5, deneme): solda kampüs fotoğrafı, sol üstte kutusuz logo + "Selçuk Üniversitesi" (Görev 38-C, Cormorant Garamond), alt köşede "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır."; sağda beyaz zeminde "SDS", "Sınav Değerlendirme Sistemi", form; altta solda Şifremi Unuttum, sağda altın "Giriş Yap". Dar ekranda fotoğraf üstte kısa şerit.
 2. **`rektorluk@`**: menüde Hata Kayıtları yok, `/yonetim/hata-kayitlari` → "Erişim yok". İşlem Kayıtları filtreleri tek satır. Dekanlık Hesapları'nda "ders verdiği bölüm" yazısı yok.
 3. **`hkaplan@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
 4. **`myildirim@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Şükrü Aydoğan seçilince sadece Bulut Bilişim. Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
@@ -634,3 +634,24 @@ E-posta ve Şifre alanları (ikon, placeholder), "Giriş Yap" başlığı ve alt
 1. Geniş ekran `/giris`: sol yarı fotoğraf net, sol üstte lacivert kutu (logo, SELÇUK / ÜNİVERSİTESİ), sol altta telif. Sağ yarı beyaz, ortada SDS + sistem adı + altın çizgi + form; alt satırda solda Şifremi Unuttum, sağda altın Giriş Yap.
 2. 900px altı / 375px: fotoğraf üstte kısa şerit, form altta; yatay kaydırma yok.
 3. `/sifremi-unuttum` ve ilk girişte `/sifre-degistir`: aynı iki yarım düzen.
+
+## Görev 38-C: Giriş sayfası — logo kutusu yerine logo + "Selçuk Üniversitesi"
+
+Tek commit: `git revert <38-C commit>` ile Görev 38-B'deki lacivert logo kutusuna dönülür (font dosyaları da kalkar).
+
+| Önce (Görev 38-B) | Sonra (Görev 38-C) |
+|---|---|
+| Sol üstte yarı saydam lacivert kutu (arka plan, köşe) | Kutu yok; fotoğraf görünür |
+| Logo + iki satır "SELÇUK" / "ÜNİVERSİTESİ" (harf aralıklı) | Logo (64px, `filter: drop-shadow`) + sağında dikey ortalı tek satır **"Selçuk Üniversitesi"** |
+| Sistem yazı tipi | **Cormorant Garamond** 700, 2rem, beyaz, normal harf aralığı, `text-shadow: 0 2px 8px rgba(5, 20, 40, 0.6)`; yedek Georgia, serif |
+| Dar ekranda kutu üst şeritte | Aynı logo + yazı üst şeritte, yazı 1.5rem; yatay kaydırma yok |
+
+- **Font:** Cormorant Garamond (Cormorant Project), **SIL Open Font License 1.1** — `wwwroot/fonts/OFL.txt`.
+- **Dosya:** `wwwroot/fonts/CormorantGaramond-wght.ttf` = Google Fonts deposundaki `ofl/cormorantgaramond/CormorantGaramond[wght].ttf` (değişken ağırlık 300–700, alt kümeler latin + latin-ext → ç ğ ı İ ö ş ü; ad köşeli parantezsiz kaydedildi). Depoda ayrı Bold dosyası yok; 700 değişken dosyadan seçilir.
+- **Tanım:** `wwwroot/app.css` başında `@font-face` (`font-weight: 300 700`, `font-display: swap`). CDN yok, NuGet paketi yok.
+- Konum 38-B kutusuyla aynı (geniş ekranda üst/sol 32px, dar ekranda 20px / 16px). Sağ taraf, telif satırı, Şifremi Unuttum ve Şifre Değiştir değişmedi.
+
+### Tarayıcı kontrolü (Görev 38-C)
+1. Geniş ekran `/giris`: sol üstte kutusuz logo (hafif gölge) + tırnaklı (serif) beyaz "Selçuk Üniversitesi"; "ç" ve "Ü" doğru. F12 → Ağ: `CormorantGaramond-wght.ttf` 200.
+2. 900px altı / 375px: üst şeritte aynı logo + biraz küçük yazı; yatay kaydırma yok.
+3. Fotoğrafın açık bölgesinde yazı gölge sayesinde okunuyor mu bakın.

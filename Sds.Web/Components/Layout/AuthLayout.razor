@@ -1,7 +1,7 @@
 @* Giriş, şifremi unuttum ve şifre değiştirme için sade düzen (statik SSR, menü yok, JavaScript yok).
    Görev 38-B (Tasarım 5, deneme): ekran ikiye bölünür.
-   Sol yarı: kampüs fotoğrafı (çok hafif lacivert katman), üstte yarı saydam lacivert kutu (logo, "SELÇUK", "ÜNİVERSİTESİ"),
-   alt köşede telif satırı. Sağ yarı: beyaz zemin, ortada büyük "SDS", "Sınav Değerlendirme Sistemi", altın çizgi
+   Sol yarı: kampüs fotoğrafı (çok hafif lacivert katman), sol üstte kutusuz logo + tek satır "Selçuk Üniversitesi"
+   (Görev 38-C: Cormorant Garamond, gölgeli beyaz), alt köşede telif satırı. Sağ yarı: beyaz zemin, ortada büyük "SDS", "Sınav Değerlendirme Sistemi", altın çizgi
    ve altında form (@Body; kart çerçevesi yok). Animasyon yok. Dar ekranda fotoğraf üstte kısa şerit, form altta. *@
 @inherits LayoutComponentBase
 
@@ -9,13 +9,9 @@
 
 <div class="auth-page">
     <section class="auth-photo">
-        <div class="auth-brand-box">
-            <img class="auth-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
-            <div class="auth-brand-text">
-                @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
-                <div class="auth-brand-name">SELÇUK</div>
-                <div class="auth-brand-sub">ÜNİVERSİTESİ</div>
-            </div>
+        <div class="auth-brand">
+            <img class="auth-logo" src="images/selcuk-logo.png" alt="" />
+            <div class="auth-brand-name">Selçuk Üniversitesi</div>
         </div>
         <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
     </section>

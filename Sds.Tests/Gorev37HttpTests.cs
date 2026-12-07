@@ -201,14 +201,16 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.DoesNotContain("Derse özel plan oluştur", html);
     }
 
-    // Madde 14 + Görev 38-B (Tasarım 5): sol yarı fotoğraf (logo kutusu "SELÇUK" / "ÜNİVERSİTESİ", telif),
+    // Madde 14 + Görev 38-B (Tasarım 5) + 38-C: sol yarı fotoğraf (kutusuz logo + tek satır "Selçuk Üniversitesi", telif),
     // sağ yarı "SDS" + sistem adı + aynı form, Şifremi Unuttum ve Giriş Yap tek satırda; fakülte adı yok
     [Fact]
     public async Task Login_page_has_card_with_title_and_footer()
     {
         var html = System.Net.WebUtility.HtmlDecode(await _factory.CreateClient().GetStringAsync("/giris"));
-        Assert.Contains(">SELÇUK<", html);
-        Assert.Contains(">ÜNİVERSİTESİ<", html);
+        Assert.Contains("auth-brand", html);
+        Assert.Contains(">Selçuk Üniversitesi<", html);
+        Assert.DoesNotContain(">SELÇUK<", html);
+        Assert.DoesNotContain("auth-brand-box", html);
         Assert.Contains(">SDS<", html);
         Assert.Contains("Sınav Değerlendirme Sistemi", html);
         Assert.Contains("auth-photo", html);

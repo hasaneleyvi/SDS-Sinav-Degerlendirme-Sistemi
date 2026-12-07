@@ -1,3 +1,14 @@
+/* Görev 38-C: giriş sayfası sol üstündeki "Selçuk Üniversitesi" yazısı için Cormorant Garamond
+   (SIL Open Font License 1.1, wwwroot/fonts/OFL.txt). Kaynak: github.com/google/fonts → ofl/cormorantgaramond,
+   CormorantGaramond[wght].ttf (değişken ağırlık 300–700, latin-ext: ç ğ ı İ ö ş ü). CDN yok, yerel dosya. */
+@font-face {
+    font-family: "Cormorant Garamond";
+    src: url("/fonts/CormorantGaramond-wght.ttf") format("truetype");
+    font-weight: 300 700;
+    font-style: normal;
+    font-display: swap;
+}
+
 h1:focus {
     outline: none;
 }

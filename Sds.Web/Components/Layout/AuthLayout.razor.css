@@ -23,40 +23,34 @@
     background-repeat: no-repeat;
 }
 
-.auth-brand-box {
+/* Görev 38-C: kutu yok (arka plan, kenar, köşe yok); logo + tek satır yazı, fotoğraf görünür.
+   Konum 38-B'deki kutuyla aynı (üst/sol 32px). Font @font-face'i app.css'te. */
+.auth-brand {
     position: absolute;
     top: 32px;
     left: 32px;
     max-width: calc(100% - 64px);
-    box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 14px 22px 14px 16px;
-    border-radius: 10px;
-    background: rgba(var(--mud-palette-primary-rgb), 0.82);
-    color: #fff;
 }
 
 .auth-logo {
     height: 64px;
     width: auto;
     flex-shrink: 0;
+    filter: drop-shadow(0 2px 6px rgba(5, 20, 40, 0.5));
 }
 
 .auth-brand-name {
-    font-size: 1.6rem;
+    min-width: 0;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 2rem;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: normal;
     line-height: 1.1;
-}
-
-.auth-brand-sub {
-    margin-top: 2px;
-    font-size: 0.78rem;
-    font-weight: 500;
-    letter-spacing: 0.2em;
-    color: rgba(255, 255, 255, 0.85);
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(5, 20, 40, 0.6);
 }
 
 .auth-footer {
@@ -220,10 +214,14 @@
         min-height: 220px;
     }
 
-    .auth-brand-box {
+    .auth-brand {
         top: 20px;
         left: 16px;
         max-width: calc(100% - 32px);
+    }
+
+    .auth-brand-name {
+        font-size: 1.5rem;
     }
 
     .auth-footer {
@@ -242,14 +240,6 @@
 @media (max-width: 600px) {
     .auth-photo {
         min-height: 190px;
-    }
-
-    .auth-logo {
-        height: 48px;
-    }
-
-    .auth-brand-name {
-        font-size: 1.3rem;
     }
 
     .auth-sds {
