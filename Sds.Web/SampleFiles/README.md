@@ -191,7 +191,7 @@ Kasıtlı durumlar:
 |---|---|---|---|---|
 | 7 | Sadece "7. (4 puan)" + görsel (soru, seçenekler ve cevap görselin içinde) | **Okunamadı**, cevap boş (uydurulmaz), sarı satır | **D** | D girer (zorunlu) → "AI: (okunamadı) → Öğretim elemanı: D" |
 | 14 | "Cevap: D ya da C" | **Düşük güven**, öneri **D** | **C** | C yapar → "AI: D → Öğretim elemanı: C" |
-| Başlık | "Öğretim Elemanı: Dr. Öğr. Üyesi Şükrü Aydoğan - E-posta: saydogan@selcuk.edu.tr" | gönderilmeden önce maskelenir | | "[AD SOYAD]", "[E-POSTA]" → **2 öğe** (1 e-posta, 0 numara, 1 ad soyad) |
+| Başlık | "Öğretim Elemanı: Doç. Dr. Onur İNAN - E-posta: oinan@selcuk.edu.tr" | gönderilmeden önce maskelenir | | "[AD SOYAD]", "[E-POSTA]" → **2 öğe** (1 e-posta, 0 numara, 1 ad soyad) |
 
 - Önerilen anahtar (düzeltmeden önce): `ABEEEA_EDBEACDABCACDAEBEB` (`_` = boş) → 23 okundu, 1 düşük güven, 1 okunamadı.
 - S7 = D ve S14 = C yapılıp onaylanınca anahtar `optik-ornek.txt` A anahtarıyla aynı olur. B kitapçığı optik dosyasındaki anahtar satırından
@@ -283,12 +283,12 @@ Dosya adı: `SDS_<RaporKodu>_<DersKodu>_<Dönem>_<tarih>` (ör. `SDS_SBA01_33017
 | Bölüm Raporu | Menü → Bölüm Raporu (dönem: 2025-2026 Bahar) | Bulut Bilişim: 40 öğrenci, 63,20, %82,5, "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8", tamamlandı: Evet |
 | Fakülte Raporu (sadece Dekanlık) | Menü → Fakülte Raporu (dönem: 2025-2026 Bahar) | BM: 1 ders, 63,20 / %82,5 · EEM (Faz 4): 1 ders (Devre Analizi), 65,60 / %87,5 |
 
-Yetki denemesi: `ekaratas@` (Veri Bilimi) Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu: `hkaplan@` sadece Teknoloji Fakültesi, `rektorluk@` tüm fakülteler (Görev 36).
+Yetki denemesi: `zacar@` (Veri Bilimi; Bulut Bilişim'de sadece 2026-2027 Güz yardımcısı) 2025-2026 Bahar Bulut Bilişim sınavının rapor adresini açarsa erişim engellenir; `akurt@` (EEM başkanı) BM bölüm raporunu açamaz; Fakülte Raporu: `hornek@` sadece Teknoloji Fakültesi, `rektorluk@` tüm fakülteler (Görev 36).
 
 ## Görev 30-A: Soru Bankası — demo beklenen değerleri
 Yeni örnek dosya yok. Demo verisi (`DemoQuestionBankSeeder`, **BİZİM EKLEME**) 2024-2025 Güz ve 2025-2026 Bahar Bulut Bilişim **Ara Sınavlarına** A kitapçığı soru metinlerini ekler (Bahar metinleri `Yapay-Zeka/soru-kitapcigi-A` ile aynı). Sadece metin eklenir: puanlar, anahtar ve ÖÇ bağlantıları değişmez (Ara Sınav ortalaması **62,74**, dönem **63,20** / **62,00**, ÖÇ3 **%86,8** aynı).
 
-Nereden: ders sayfası (2025-2026 Bahar veya 2024-2025 Güz Bulut Bilişim, `saydogan@`) → **Soru Bankası** · Sınav analizi → "Madde Güçlük ve Ayırt Edicilik" tablosunda **"Bankada: 2 kullanım"** (tıklayınca geçmiş).
+Nereden: ders sayfası (2025-2026 Bahar veya 2024-2025 Güz Bulut Bilişim, `oinan@`) → **Soru Bankası** · Sınav analizi → "Madde Güçlük ve Ayırt Edicilik" tablosunda **"Bankada: 2 kullanım"** (tıklayınca geçmiş).
 
 Beklenen: 4 tamamlanmış sınav tarandı, **44 banka sorusu**, **6 tanesi 2 kez kullanıldı** (üstte):
 
@@ -305,7 +305,7 @@ Elle bağlama denemesi: Güz S14 ("…hizmet düzeyini tanımlayan sözleşmeye 
 
 Faz 4: 2024-2025 Güz'de ÖÇ eşleştirmesi değiştiği için Güz kullanımlarının ÖÇ etiketi farklı olabilir (S19 Güz'de ÖÇ2); başarı ve D değerleri aynı.
 
-Yetki: `myildirim@` (BM başkanı) görür, bağ düzenleyemez; `ekaratas@` ve `akurt@` açamaz; Dekanlık (`hkaplan@`) soru bankasını görmez. Yardımcı (`myalin@`, sadece bir döneme atanırsa) sadece o dönemin sorularını görür.
+Yetki: `fbasciftci@` (BM başkanı) görür, bağ düzenleyemez; `zacar@` ve `akurt@` açamaz; Dekanlık (`hornek@`) soru bankasını görmez. Yardımcı (`myalin@`, sadece bir döneme atanırsa) sadece o dönemin sorularını görür.
 
 ## Görev 30-B: Yedekleme / Geri Yükleme (Yönerge §6)
 §6 "yedekleme, veri kurtarma ve işlem geri alma" üç parçası:
@@ -351,7 +351,7 @@ Sabit `F` alanı **yok**. İlk iki satır cevap anahtarı (A, B). Bilerek konmu�
 Testler: `Sds.Tests/FacultyFormTests.cs` (yukarıdaki tüm sayılar).
 
 ## Görev 32: Örnek kâğıtlar (N), optik form görseli, tekrarlanan sorularda başarı düşüşü
-Yeni örnek dosya yok. Veri: 2025-2026 Bahar Bulut Bilişim **Ara Sınav** (`optik-ornek.txt`, 38 giren, ortalama **62,74**, medyan **62**) + soru bankası metinleri (Görev 30-A). Hesap: `saydogan@`.
+Yeni örnek dosya yok. Veri: 2025-2026 Bahar Bulut Bilişim **Ara Sınav** (`optik-ornek.txt`, 38 giren, ortalama **62,74**, medyan **62**) + soru bankası metinleri (Görev 30-A). Hesap: `oinan@`.
 
 ### 1. Örnek Kâğıtlar (analiz sayfası → "Örnek Kâğıtlar")
 - **Her gruptan kâğıt sayısı**: 1, 3, 5, 10 (varsayılan **3**). Gruplar: **En yüksek N · Ortalamaya en yakın N · En düşük N** (her öğrenci tek grupta; önce en yüksek, sonra en düşük, sonra kalanlardan ortaya en yakın; eşitlikte küçük numara).
@@ -388,19 +388,19 @@ Yeni örnek dosya yok. Veri: 2025-2026 Bahar Bulut Bilişim **Ara Sınav** (`opt
 Testler: `Sds.Tests/SamplePaperOptikSheetTests.cs`, `Sds.Tests/RepeatTrendReportTests.cs`.
 
 ## Görev 35: Rol değiştirme, Değerlendirme Durumu, küçük düzeltmeler
-Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `myildirim@` (Bölüm Başkanı BM + Büyük Veri Analitiği sorumlusu).
+Yeni örnek dosya yok. Dönem: **2026-2027 Güz** (aktif). Hesap: `fbasciftci@` (Bölüm Başkanı BM + Büyük Veri Analitiği sorumlusu).
 
 ### 1. Rol değiştirme
-- (Görev 31: "Rol: … ▾" menüsü yerine üst çubukta iki parçalı anahtar **[ Yönetim | Derslerim ]** — aşağıdaki "Görev 31" bölümü.) Sadece birden fazla görünümü olan kullanıcıda (ör. `myildirim@`, `akurt@`; Görev 31'den sonra bölümü tanımlı Dekanlık hesabı `hkaplan@` da). `saydogan@` gibi tek rollü hesaplarda anahtar yok.
+- (Görev 31: "Rol: … ▾" menüsü yerine üst çubukta iki parçalı anahtar **[ Yönetim | Derslerim ]** — aşağıdaki "Görev 31" bölümü.) Sadece birden fazla görünümü olan kullanıcıda (ör. `fbasciftci@`, `akurt@`; Görev 31'den sonra bölümü tanımlı Dekanlık hesabı `hornek@` da). `oinan@` gibi tek rollü hesaplarda anahtar yok.
 - **Bölüm Başkanı** görünümü: giriş sonrası **Yönetim** sayfası; menüde Yönetim Paneli, Kullanıcılar, Dönemler, Bologna Aktarımı, Şifre Talepleri, Optik Şablonlar, Notlandırma Kuralları, **Değerlendirme Durumu**, Bölüm Raporu, **Bölüm Dersleri** (bölümün tüm dersleri; eğitmeni olunmayanlar salt okunur).
-- **Öğretim Elemanı** görünümü: ana sayfa ve tek menü **Derslerim** — sadece kendi dersleri + yardımcı olduğu dersler (`myildirim@` için 2026-2027 Güz: **3301778 Büyük Veri Analitiği**).
+- **Öğretim Elemanı** görünümü: ana sayfa ve tek menü **Derslerim** — sadece kendi dersleri + yardımcı olduğu dersler (`fbasciftci@` için 2026-2027 Güz: **3301778 Büyük Veri Analitiği**).
 - Tekrar giriş yok; seçim oturum boyunca (cookie) hatırlanır, çıkışta sıfırlanır. Yetki değişmez: Öğretim Elemanı görünümündeyken `/yonetim/kullanicilar` adresle açılabilir (sunucu asıl rolü kullanır). İşlem Kayıtları'nda **Rol değiştirme**: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)."
 
 ### 2. Değerlendirme Durumu (`/yonetim/degerlendirme-durumu`, sadece görüntüleme)
 - Her ders: plandaki bileşenler (ağırlık · **Tamamlandı / Taslak / Girilmedi**), Bütünleme girilmişse ayrıca; **Dönem değerlendirmesi: Hazır / Hazır değil (eksik: …)** — ders sayfasındaki Dönem Değerlendirme kartıyla aynı kural.
 - Mevcut sds.db (19-11-2026, aktif dönemde sınav yok) → BM: **Hazır 0 / 3**, Tamamlandı 0, Taslak 0, **Girilmedi 8** (Veri Bilimi 4 bileşen: Ara Sınav %30, Kısa Sınav 1 %10, Proje %20, Final %40; Bulut Bilişim ve Büyük Veri Analitiği: Ara Sınav %40, Final %60). EEM (`akurt@`): Devre Analizi Final %100 → Girilmedi 1.
 - Bir dersin Ara Sınav girişine başlanınca (Yeni Sınav Girişi, Adım 1) o bileşen **Taslak**, sihirbaz bitince **Tamamlandı** olur.
-- Dekanlık (`hkaplan@`) **Bölüm** seçerek kendi fakültesinin tüm bölümlerini görür (Görev 36); bölüm başkanı sadece kendi bölümü (başka bölüm sunucuda reddedilir).
+- Dekanlık (`hornek@`) **Bölüm** seçerek kendi fakültesinin tüm bölümlerini görür (Görev 36); bölüm başkanı sadece kendi bölümü (başka bölüm sunucuda reddedilir).
 
 ### 3. Küçük düzeltmeler
 - PDF: "Cevaplar (optik form)" başlığı optik çizimle birlikte kalır; **Örnek Kâğıtlar** raporunda her öğrenci yeni sayfada başlar (Word'de de). Öğrenci Performans Raporu'nda başlık + çizim birlikte.
@@ -414,8 +414,8 @@ Yeni örnek dosya yok. Demo (sadece Development, `DemoVerisiniSifirla` ile sıf�
 
 | E-posta | Rol | Ad Soyad | Sicil | Fakülte |
 |---|---|---|---|---|
-| `rektorluk@selcuk.edu.tr` | Üniversite Yönetimi (Rektörlük) | Prof. Dr. Ali Rıza Demir | 10011 | — (tüm fakülteler) |
-| `hkaplan@selcuk.edu.tr` | Dekanlık (Görev 31: ders verdiği bölüm BM) | Prof. Dr. Hüseyin Kaplan | 10001 | Teknoloji Fakültesi (BM, EEM; Görev 31: + MM, MKT) |
+| `rektorluk@selcuk.edu.tr` | Üniversite Yönetimi (Rektörlük) | Selçuk Üniversitesi Rektörlüğü | 10011 | — (tüm fakülteler) |
+| `hornek@selcuk.edu.tr` | Dekanlık (Görev 31: ders verdiği bölüm BM) | Prof. Dr. Humar KAHRAMANLI ÖRNEK | 10001 | Teknoloji Fakültesi (BM, EEM; Görev 31: + MM, MKT) |
 | `ftekin@selcuk.edu.tr` | Dekanlık | Prof. Dr. Fatma Tekin | 10012 | Mimarlık ve Tasarım Fakültesi (bölüm **Mimarlık**, kod MIM, dersi yok) |
 
 Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2026 Bahar Bulut Bilişim Dönem Değerlendirme **63,20 / %82,5**; Fakülte Raporu BM satırı aynı).
@@ -423,13 +423,13 @@ Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2
 
 ### Tarayıcı kontrolü
 1. **`rektorluk@`** → giriş sonrası **/rektorluk** (Rektörlük Paneli). Menü: Rektörlük Paneli, Fakülteler, Dekanlık Hesapları, Şifre Talepleri, Fakülte Raporu, İşlem Kayıtları, Hata Kayıtları, Yedekleme. Ders/Derslerim/Bologna/Bölümler menüsü YOK; `/yonetim`, `/yonetim/bolumler`, `/derslerim`, `/yonetim/notlandirma` → "Erişim yok".
-2. **Fakülteler** (`/yonetim/fakulteler`): 2 satır — Mimarlık ve Tasarım Fakültesi (Dekanlık: Prof. Dr. Fatma Tekin, Bölüm 1, Kullanıcı 0, Ders 0) ve Teknoloji Fakültesi (Prof. Dr. Hüseyin Kaplan, Bölüm 2, Kullanıcı 6, Ders 4; Dekanlık hesapları bölüme bağlı olmadığı için sayılmaz). **Yeni Fakülte** "Tıp Fakültesi" → 3. satır, Dekanlık "Atanmamış". **Adını Düzenle** çalışır; aynı ad → "Bu adla bir fakülte zaten kayıtlı."
-3. **Dekanlık Hesapları** (`/yonetim/kullanicilar`): sadece Dekanlık hesapları (+ kendiniz); Bölüm sütununda "Dekanlık · Teknoloji Fakültesi". **Yeni Dekanlık Hesabı** (rol sabit: Dekanlık) → geçici şifre bir kez gösterilir. Fakülteler → Tıp → **Dekanlık Hesabı Ata** → yeni hesap. Başka fakülteye atanmış hesap listede pasif (seçilemez). `hkaplan@` için **Şifreyi Sıfırla** çalışır; atanmış hesap **Pasifleştir** → Görev 31'den sonra onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (onaylanırsa fakültenin Dekanlık ataması kalkar).
+2. **Fakülteler** (`/yonetim/fakulteler`): 2 satır — Mimarlık ve Tasarım Fakültesi (Dekanlık: Prof. Dr. Fatma Tekin, Bölüm 1, Kullanıcı 0, Ders 0) ve Teknoloji Fakültesi (Prof. Dr. Humar KAHRAMANLI ÖRNEK, Bölüm 2, Kullanıcı 6, Ders 4; Dekanlık hesapları bölüme bağlı olmadığı için sayılmaz). **Yeni Fakülte** "Tıp Fakültesi" → 3. satır, Dekanlık "Atanmamış". **Adını Düzenle** çalışır; aynı ad → "Bu adla bir fakülte zaten kayıtlı."
+3. **Dekanlık Hesapları** (`/yonetim/kullanicilar`): sadece Dekanlık hesapları (+ kendiniz); Bölüm sütununda "Dekanlık · Teknoloji Fakültesi". **Yeni Dekanlık Hesabı** (rol sabit: Dekanlık) → geçici şifre bir kez gösterilir. Fakülteler → Tıp → **Dekanlık Hesabı Ata** → yeni hesap. Başka fakülteye atanmış hesap listede pasif (seçilemez). `hornek@` için **Şifreyi Sıfırla** çalışır; atanmış hesap **Pasifleştir** → Görev 31'den sonra onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (onaylanırsa fakültenin Dekanlık ataması kalkar).
 4. **Fakülte Raporu**: Fakülte seçimi (Mimarlık / Teknoloji). Teknoloji · 2025-2026 Bahar → BM ortalama **63,20**, geçme **%82,5** (Görev 29 ile aynı). İndirilen PDF/Excel/Word aynı fakülte.
 5. **İşlem Kayıtları / Hata Kayıtları**: **Fakülte** filtresi (boş = tümü). Demo: "Fakülte eklendi" ve "Dekanlık hesabı atama" kayıtları (Rektörlük adına).
 6. **Yedekleme**: sadece burada (Görev 30-B'deki tarayıcı testi `rektorluk@` ile).
 7. **`ftekin@`** → `/yonetim`. **Bölümler**: sadece Mimarlık. **Kullanıcılar**: sadece Mimarlık bölümü (+ kendisi); Teknoloji'nin kullanıcıları görünmez, form bölüm listesinde sadece Mimarlık. **Optik Şablonlar**: kendi 3 şablonu (Fakülte Formu (2026) varsayılan, Standart, Alternatif) — Teknoloji'nin şablonlarından bağımsız; burada varsayılanı değiştirmek Teknoloji'yi etkilemez. **Notlandırma Kuralları**: başlıkta "Mimarlık ve Tasarım Fakültesi"; varsayılan kural (Ara Sınav %40, Final %60); kaydedilen değişiklik sadece Mimarlık'a uygulanır. **Fakülte Raporu**: seçim yok, sadece Mimarlık. **Değerlendirme Durumu / Bölüm Raporu / İşlem Kayıtları / Sürekli İyileştirme**: sadece Mimarlık. Menüde **Yedekleme yok**; `/yonetim/yedekleme` → "Erişim yok".
-8. **`hkaplan@`**: Bölümler = BM, EEM (Mimarlık yok); Kullanıcılar'da `ftekin@` ve `rektorluk@` yok; Fakülte Raporu sadece Teknoloji; Optik Şablonlar ve Notlandırma Kuralları önceki gibi (değerler aynı). Kullanıcı formunda rol seçeneği sadece Öğretim Üyesi (Dekanlık hesabını artık Rektörlük oluşturur).
+8. **`hornek@`**: Bölümler = BM, EEM (Mimarlık yok); Kullanıcılar'da `ftekin@` ve `rektorluk@` yok; Fakülte Raporu sadece Teknoloji; Optik Şablonlar ve Notlandırma Kuralları önceki gibi (değerler aynı). Kullanıcı formunda rol seçeneği sadece Öğretim Üyesi (Dekanlık hesabını artık Rektörlük oluşturur).
 
 ### Açık sorular (danışmana sorulacak)
 - **Dönemler** şimdilik üniversite geneli: dönem ekleme ve **Aktif Yap** her Dekanlıkta (değiştirilmedi); bir Dekanlığın "Aktif Yap"ı tüm fakülteleri etkiler. Dönemleri Rektörlük mü yönetmeli, yoksa fakülte bazlı mı olmalı? (Dönemler sayfasındaki ders sayısı ve **Dersleri Aktar** Dekanlık için kendi fakültesiyle sınırlı.)
@@ -437,27 +437,27 @@ Teknoloji Fakültesi'nin tüm verileri ve referans değerleri aynı (ör. 2025-2
 - Yapay Zekâ Kayıtları Dekanlıkta (kendi fakültesi) kaldı; Rektörlük görmez.
 
 ## Görev 31: Arayüz sadeleştirme + düzeltmeler (Dekanlık, Bölüm Başkanı, Rektörlük, raporlar)
-Yeni örnek dosya yok. Demo değişiklikleri (`DemoVerisiniSifirla` ile sıfırlanınca oluşur): Teknoloji Fakültesi'ne **Makine Mühendisliği (MM)** ve **Mekatronik Mühendisliği (MKT)** (başkanı ve dersi yok); `hkaplan@` Dekanlık hesabının **ders verdiği bölüm BM**; 2026-2027 Güz'de BM'de YENİ ders **3301790 Mühendislik Etiği** (sorumlu: Prof. Dr. Hüseyin Kaplan, sınavı yok). Mevcut BM/EEM verileri ve referans değerler aynı: 2025-2026 Bahar Bulut Bilişim **63,20 / %82,5** (AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7), optik **72 / 52 / 62,74**, hoca dosyası **30,13**.
+Yeni örnek dosya yok. Demo değişiklikleri (`DemoVerisiniSifirla` ile sıfırlanınca oluşur): Teknoloji Fakültesi'ne **Makine Mühendisliği (MM)** ve **Mekatronik Mühendisliği (MKT)** (başkanı ve dersi yok); `hornek@` Dekanlık hesabının **ders verdiği bölüm BM**; 2026-2027 Güz'de BM'de YENİ ders **3301571 Makine Öğrenmesi** (sorumlu: Prof. Dr. Humar KAHRAMANLI ÖRNEK, sınavı yok). Mevcut BM/EEM verileri ve referans değerler aynı: 2025-2026 Bahar Bulut Bilişim **63,20 / %82,5** (AA 2 · BA 4 · BB 6 · CB 6 · CC 7 · DC 8 · FF 7), optik **72 / 52 / 62,74**, hoca dosyası **30,13**.
 
 - **Dekanlık hesabı ders verebilir:** Rektörlük → Dekanlık Hesapları → Düzenle → "Ders verdiği bölüm (isteğe bağlı)". O bölümün başkanı Dönemler → **Eğitmenleri Düzenle**'de hesabı seçip derse atar. Hesap üst çubuktaki **[ Yönetim | Derslerim ]** anahtarıyla Derslerim'e geçer ve sadece eğitmeni olduğu derslerde öğretim elemanı gibi çalışır; Dekanlık yetkisi değişmez, geçiş İşlem Kayıtları'na yazılır. **Dekan değişirse (Rektörlük fakülteye başka bir hesap atarsa) dersler eski hesapta kalır;** gerekirse bölüm başkanı derslerin eğitmenini değiştirir.
 - **Denetim kaydı (İşlem Kayıtları):** sınav oluşturma/tamamlama/silme, optik + öğrenci listesi, öğrenci listesi, not/proje Excel'i yükleme, cevap anahtarı oluşturma/değiştirme/sıfırlama, birden fazla doğru şık, iptal soru, bonus, tekil not değişikliği (gerekçeyle, ör. "Kopya"), not geri alma, ÖÇ/kitapçık eşleştirme, yardımcı atama/kaldırma, dersi dönemden kaldırma (taslak sınav dahil). Şifre asla yazılmaz.
 
 ### Tarayıcı kontrolü (Görev 31)
 1. **`rektorluk@` → Fakülteler → Yeni Fakülte** "Deneme Fakültesi"; **Dekanlık Hesapları → Yeni Dekanlık Hesabı** Ad "Deneme", Soyad "Dekan": listede aynen "Deneme Dekan" / "Deneme Fakültesi" (küçük harfe dönmez; sadece baş/son boşluk kırpılır). Formda **Rol: Dekanlık** düz metin.
-2. **`hkaplan@` → Dönemler**: aktif dönem tablosu sütunları Ders Kodu · Ders Adı · Bölüm · Sınıf · Eğitmenler · İşlem (kaymadan). Tablonun üstünde **Bölüm** seçimi (BM varsayılan → 3301753, 3301767, 3301778, 3301790; EEM → 3302101; MM/MKT → "Bu dönemde bu bölümün dersi yok.").
+2. **`hornek@` → Dönemler**: aktif dönem tablosu sütunları Ders Kodu · Ders Adı · Bölüm · Sınıf · Eğitmenler · İşlem (kaymadan). Tablonun üstünde **Bölüm** seçimi (BM varsayılan → 3301753, 3301767, 3301778 ve Görev 38-D'nin yeni Güz dersleri; EEM → 3302101; MM/MKT → "Bu dönemde bu bölümün dersi yok.").
 3. **`rektorluk@` → Fakülte Raporu**: Dönem "2025-2026 Bahar" → Fakülte değiştir → dönem 2025-2026 Bahar kalır; adres `?fakulte=…&donem=…` (sayfa yenilenince de korunur).
-4. **`hkaplan@` → Bölümler**: BM, EEM, **Makine Mühendisliği (MM)**, **Mekatronik Mühendisliği (MKT)** (son ikisinde başkan yok).
-5. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı / Düzenle**: "Rol: Öğretim Üyesi" düz metin (seçim kutusu yok). (Görev 31-B: tekrar açılır liste, tek seçenek — aşağıda.)
-6. **`hkaplan@`**: üst çubukta **[ 🏢 Yönetim | 📖 Derslerim ]** (Yönetim altın dolu). **Derslerim**'e tıkla → `/derslerim`: sadece **3301790 Mühendislik Etiği**; kart → ders sayfası (Yeni Sınav Girişi, Yardımcı Ekle görünür). **Yönetim**'e tıkla → `/yonetim`. İşlem Kayıtları'nda "Rol değiştirildi: Dekanlık → Öğretim Elemanı (yetki değişmez)." `myildirim@` → Dönemler → Mühendislik Etiği → Eğitmenleri Düzenle listesinde "Prof. Dr. Hüseyin Kaplan".
-7. **`myildirim@` → Bölüm Dersleri**: ilk kart **3301778 Büyük Veri Analitiği** + altın **"Sizin dersiniz"**; tıklayınca dersin öğretim elemanı ekranı. (Görev 31-B: anahtar da otomatik Derslerim'e geçer — aşağıda.)
-8. **`myildirim@`**: üst çubuk anahtarı **[ Yönetim | Derslerim ]**; her parça tek tıkla geçer (açılır menü yok).
-9. **`myildirim@` → Dönemler** → ders satırında **Dönemden Kaldır**: sınavı olmayan derste açık → onay penceresi → ders listeden çıkar, İşlem Kayıtları'nda "Dersi dönemden kaldırma". Derste sınav varsa (ör. bir sınav girişine başlanmış ders) buton kapalı ve altında "Bu derste bu dönem N sınav kaydı var; sınavı olan ders dönemden kaldırılamaz."
-10. **`myildirim@` → Notlandırma Kuralları**: kilit mesajı + değerler düz metin (plan "%40 / %60", harf alt sınırları 88, 80, …, eşikler "Eşik: %50", "Eşik: 10 puan"); sayı kutusu yok. `hkaplan@`'ta düzenleme aynı.
-11. **`myildirim@` → İşlem Kayıtları** (menüde yeni): sadece BM kullanıcılarının (saydogan, ekaratas, myalin, myildirim) kayıtları; `hkaplan@`, `rektorluk@`, EEM kayıtları yok; Bölüm filtresi yok. `akurt@` sadece EEM.
-12. **Şifre Talepleri** (`myildirim@` veya `hkaplan@`): bekleyen talep → **Onayla** → "Yeni geçici şifreyi e-posta adresine de gönder" (varsayılan işaretli) → geçici şifre penceresi → Tamam → "Geçici şifre … adresine gönderildi." (Development: `App_Data/GidenEpostalar/*.eml`).
-13. **`rektorluk@` → Dekanlık Hesapları → `hkaplan@` Pasifleştir**: onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (Denemeden sonra `DemoVerisiniSifirla` ile geri alın.)
-14. **`saydogan@` → 2025-2026 Bahar Bulut Bilişim → Ara Sınav → analiz → Rapor İndir → Örnek Kâğıtlar (PDF, adet 3)**: **10 sayfa** (1 seçim + 9 öğrenci; her öğrencinin ÖÇ tablosu kendi sayfasında; önce 19 sayfaydı).
-15. **`saydogan@` → 2025-2026 Bahar Bulut Bilişim → Dönem Değerlendirme**: DC olan öğrencilerde "DC Şartlı geçer"; tablonun altında "DC: Şartlı geçer. Kesin karar OBİS'te YANO'ya göre verilir." **Dönem Analiz Raporu** harf tablosunda ve PDF/Excel/Word'de "Açıklama" sütunu (DC → Şartlı geçer); harf sayıları aynı.
+4. **`hornek@` → Bölümler**: BM, EEM, **Makine Mühendisliği (MM)**, **Mekatronik Mühendisliği (MKT)** (son ikisinde başkan yok).
+5. **`hornek@` → Kullanıcılar → Yeni Kullanıcı / Düzenle**: "Rol: Öğretim Üyesi" düz metin (seçim kutusu yok). (Görev 31-B: tekrar açılır liste, tek seçenek — aşağıda.)
+6. **`hornek@`**: üst çubukta **[ 🏢 Yönetim | 📖 Derslerim ]** (Yönetim altın dolu). **Derslerim**'e tıkla → `/derslerim`: sadece **3301571 Makine Öğrenmesi**; kart → ders sayfası (Yeni Sınav Girişi, Yardımcı Ekle görünür). **Yönetim**'e tıkla → `/yonetim`. İşlem Kayıtları'nda "Rol değiştirildi: Dekanlık → Öğretim Elemanı (yetki değişmez)." `fbasciftci@` → Dönemler → Makine Öğrenmesi → Eğitmenleri Düzenle listesinde "Prof. Dr. Humar KAHRAMANLI ÖRNEK".
+7. **`fbasciftci@` → Bölüm Dersleri**: ilk kart **3301778 Büyük Veri Analitiği** + altın **"Sizin dersiniz"**; tıklayınca dersin öğretim elemanı ekranı. (Görev 31-B: anahtar da otomatik Derslerim'e geçer — aşağıda.)
+8. **`fbasciftci@`**: üst çubuk anahtarı **[ Yönetim | Derslerim ]**; her parça tek tıkla geçer (açılır menü yok).
+9. **`fbasciftci@` → Dönemler** → ders satırında **Dönemden Kaldır**: sınavı olmayan derste açık → onay penceresi → ders listeden çıkar, İşlem Kayıtları'nda "Dersi dönemden kaldırma". Derste sınav varsa (ör. bir sınav girişine başlanmış ders) buton kapalı ve altında "Bu derste bu dönem N sınav kaydı var; sınavı olan ders dönemden kaldırılamaz."
+10. **`fbasciftci@` → Notlandırma Kuralları**: kilit mesajı + değerler düz metin (plan "%40 / %60", harf alt sınırları 88, 80, …, eşikler "Eşik: %50", "Eşik: 10 puan"); sayı kutusu yok. `hornek@`'ta düzenleme aynı.
+11. **`fbasciftci@` → İşlem Kayıtları** (menüde yeni): sadece BM kullanıcılarının (oinan, zacar, salan, icinar, myalin, fbasciftci) kayıtları; `hornek@`, `rektorluk@`, EEM kayıtları yok; Bölüm filtresi yok. `akurt@` sadece EEM.
+12. **Şifre Talepleri** (`fbasciftci@` veya `hornek@`): bekleyen talep → **Onayla** → "Yeni geçici şifreyi e-posta adresine de gönder" (varsayılan işaretli) → geçici şifre penceresi → Tamam → "Geçici şifre … adresine gönderildi." (Development: `App_Data/GidenEpostalar/*.eml`).
+13. **`rektorluk@` → Dekanlık Hesapları → `hornek@` Pasifleştir**: onay metni "Bu hesap Teknoloji Fakültesi'nin dekanlık hesabı; fakülte dekanlık hesabı olmadan kalacak." (Denemeden sonra `DemoVerisiniSifirla` ile geri alın.)
+14. **`oinan@` → 2025-2026 Bahar Bulut Bilişim → Ara Sınav → analiz → Rapor İndir → Örnek Kâğıtlar (PDF, adet 3)**: **10 sayfa** (1 seçim + 9 öğrenci; her öğrencinin ÖÇ tablosu kendi sayfasında; önce 19 sayfaydı).
+15. **`oinan@` → 2025-2026 Bahar Bulut Bilişim → Dönem Değerlendirme**: DC olan öğrencilerde "DC Şartlı geçer"; tablonun altında "DC: Şartlı geçer. Kesin karar OBİS'te YANO'ya göre verilir." **Dönem Analiz Raporu** harf tablosunda ve PDF/Excel/Word'de "Açıklama" sütunu (DC → Şartlı geçer); harf sayıları aynı.
 
 Testler: `Sds.Tests/MultiFacultyTests.cs` (13), `Sds.Tests/RectorateHttpTests.cs` (1, gerçek HTTP + açılış verisi).
 
@@ -470,11 +470,11 @@ Sınıflandırma: **Maksimum Puan sabit 100 = ZORUNLU (hoca sözlü)**; diğer m
 - **Kitapçık Sayısı:** `optik-ornek.txt` (A ve B anahtar satırı) yüklenince Adım 2'de varsayılan **2 kitapçık (A, B)**; A'da "Cevap anahtarı – Kitapçık A", B'de "Cevap anahtarı – Kitapçık B" satırı seçili. Değiştirilebilir.
 
 ### Tarayıcı kontrolü (Görev 31-B)
-1. **`hkaplan@` → Kullanıcılar → Yeni Kullanıcı**: **Rol** açılır liste, tek seçenek **Öğretim Üyesi**, seçili. Bir öğretim elemanında **Düzenle** → aynı liste. Kendi hesabınızda / bir bölüm başkanında liste pasif ve altında nedeni yazar. `myildirim@` → Kullanıcılar → Yeni Kullanıcı: aynı.
-2. **`myildirim@`** (üst çubukta **Yönetim** seçili) → **Bölüm Dersleri** → **3301778 Büyük Veri Analitiği** ("Sizin dersiniz") kartına tıkla → ders sayfası açılır, anahtar **Derslerim** (altın), menü Derslerim. İşlem Kayıtları: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)." Yönetim görünümünde **3301767 Bulut Bilişim**'e (başka hocanın) tıkla → anahtar **Yönetim**'de kalır, ders salt okunur.
-3. **`saydogan@` → 2025-2026 Bahar → Bulut Bilişim**: **Dönem Değerlendirme** kartında **Görüntüle** ve **Dönem Analiz Raporu** aynı renk ve boyda, alt alta tam genişlik, metin tek satır.
-4. **`saydogan@` → 2026-2027 Güz → Bulut Bilişim → Yardımcı Ekle**: listede **Prof. Dr. Hüseyin Kaplan YOK**; sıra: **Arş. Gör. Mert Yalın**, sonra Dr. Öğr. Üyesi Elif Karataş, Prof. Dr. Murat Yıldırım.
-5. **`saydogan@` → 2026-2027 Güz → Bulut Bilişim → Yeni Sınav Girişi** (Vize, Çoktan seçmeli) → Adım 1: `optik-ornek.txt` + `sinif-listesi-ornek.xlsx` → Adım 2: **Maksimum Puan 100** salt okunur ("Sabit: 100 (değiştirilemez)"); **Kitapçık Sayısı = 2 kitapçık (A, B)**; her kitapçıkta kendi anahtar satırı seçili. "Puanları Dinamik Dağıt" kapatılıp toplam 100 olmayan puanlarla **Kitapçığı Kaydet** → "Soru puanları toplamı (…) maksimum puana (100) eşit olmalıdır." ve kaydedilmez.
+1. **`hornek@` → Kullanıcılar → Yeni Kullanıcı**: **Rol** açılır liste, tek seçenek **Öğretim Üyesi**, seçili. Bir öğretim elemanında **Düzenle** → aynı liste. Kendi hesabınızda / bir bölüm başkanında liste pasif ve altında nedeni yazar. `fbasciftci@` → Kullanıcılar → Yeni Kullanıcı: aynı.
+2. **`fbasciftci@`** (üst çubukta **Yönetim** seçili) → **Bölüm Dersleri** → **3301778 Büyük Veri Analitiği** ("Sizin dersiniz") kartına tıkla → ders sayfası açılır, anahtar **Derslerim** (altın), menü Derslerim. İşlem Kayıtları: "Rol değiştirildi: Bölüm Başkanı → Öğretim Elemanı (yetki değişmez)." Yönetim görünümünde **3301767 Bulut Bilişim**'e (başka hocanın) tıkla → anahtar **Yönetim**'de kalır, ders salt okunur.
+3. **`oinan@` → 2025-2026 Bahar → Bulut Bilişim**: **Dönem Değerlendirme** kartında **Görüntüle** ve **Dönem Analiz Raporu** aynı renk ve boyda, alt alta tam genişlik, metin tek satır.
+4. **`oinan@` → 2026-2027 Güz → Bulut Bilişim → Yardımcı Ekle**: listede **Prof. Dr. Humar KAHRAMANLI ÖRNEK YOK**; sıra: **Arş. Gör. Mert Yalın**, sonra Prof. Dr. Fatih BAŞÇİFTÇİ, Doç. Dr. İlkay ÇINAR, Prof. Dr. Selahattin ALAN (Görev 38-D; Züleyha YILMAZ ACAR bu derste zaten yardımcı olduğu için listede yok).
+5. **`oinan@` → 2026-2027 Güz → Bulut Bilişim → Yeni Sınav Girişi** (Vize, Çoktan seçmeli) → Adım 1: `optik-ornek.txt` + `sinif-listesi-ornek.xlsx` → Adım 2: **Maksimum Puan 100** salt okunur ("Sabit: 100 (değiştirilemez)"); **Kitapçık Sayısı = 2 kitapçık (A, B)**; her kitapçıkta kendi anahtar satırı seçili. "Puanları Dinamik Dağıt" kapatılıp toplam 100 olmayan puanlarla **Kitapçığı Kaydet** → "Soru puanları toplamı (…) maksimum puana (100) eşit olmalıdır." ve kaydedilmez.
 6. Aynı derste **Açık uçlu** sınav → Adım 2: **Maksimum Puan 100** salt okunur; Eşit Dağıt / soru puanları aynen çalışır.
 7. (İsteğe bağlı) Adım 4 → **Proje Notları Yükle**: Sınav %70 + Proje %30 → not = soru × 0,7 + proje × 0,3; bonus sonrası not 100'ü geçmez.
 
@@ -492,11 +492,11 @@ Sınıflandırma: **Not 28 (gerekçe her zaman zorunlu) = ZORUNLU (Yönerge §3)
 ### Tarayıcı kontrolü (Görev 33)
 Şifre: `Sds12345*` (ilk girişte şifre değiştirilir; tur ondan SONRA açılır).
 1. **`rektorluk@`** → şifre değiştir → `/rektorluk` üzerinde **Rektörlük turu (7 adım)** kendiliğinden açılır: 1/7 "Hoş geldiniz" üst çubuktaki **?**'i vurgular; İleri ile Fakülteler, Dekanlık Hesapları, Şifre Talepleri, Fakülte Raporu, İşlem Kayıtları, Yedekleme menü öğeleri sırayla vurgulanır. **Geri** 1. adımda pasif. Son adımda **Turu Bitir** → kapanır. Sayfayı yenile → tur açılmaz. **?** → tur 1/7'den yeniden açılır; **Atla** → kapanır.
-2. **`hkaplan@`** → **Dekanlık turu (7 adım)**: Yönetim Paneli, Bölümler, Kullanıcılar, Dönemler, Optik Şablonlar, Fakülte Raporu, İşlem Kayıtları. Üst çubuktan **Derslerim**'e geç → **Öğretim Elemanı turu** ayrıca açılır (ayrı görünüm).
-3. **`myildirim@`** (Yönetim) → **Bölüm Başkanlığı turu (7 adım)**: Yönetim Paneli, Bölüm Dersleri, Kullanıcılar, Dönemler, Değerlendirme Durumu, Bölüm Raporu, son adımda üst çubuktaki **[Yönetim | Derslerim]** anahtarı vurgulanır. Bitir → **Derslerim**'e geç → **Öğretim Elemanı turu** açılır (ayrı kayıt). Tekrar **Yönetim**'e dön → tur açılmaz.
-4. **`saydogan@`** → `/derslerim` → **Öğretim Elemanı turu (7 adım)**: 1 ders kartı vurgulanır; 2 "Ders sayfası" (bu sayfada yok → ortada "Nerede: Ders sayfası: Değerlendirme Planı ve sınav kartları"); 3 Yardımcı/Soru Bankası/Rapor İndir; 4 Yeni Sınav Girişi; 5 sihirbazın 5 adımı (Dosya Yükleme · Cevap Anahtarı · Veri Eşleştirme · Not Düzenleme · Öğrenme Çıktıları); 6 Analiz; 7 **?**. Bitir → **Bulut Bilişim** ders sayfasını aç → **?** → 2. adımda **Değerlendirme Planı**, 3. adımda **Soru Bankası**, 4. adımda **Yeni Sınav Girişi** gerçekten vurgulanır.
-5. **Yardımcı turu:** `saydogan@` → 2026-2027 Güz → Bulut Bilişim → **Yardımcı Ekle** → Arş. Gör. Mert Yalın. Çıkış → **`myalin@`** → **Yardımcı Öğretim Elemanı turu (5 adım)**: Derslerim, Yetkiniz (ders + dönem bazında), Sınav girişi (gerekçe zorunlu), Sınırlar (plan ve yardımcı ekleme sorumluda), Analiz ve raporlar.
-6. **Not 27:** `saydogan@` → Bulut Bilişim → Yeni Sınav Girişi → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` → Adım 2 anahtarı kaydet → Adım 3 → **Adım 4 Puan Dağılımı**: grafik kartı tam doldurur; üstte **"Geçen (≥50): 2 · Kalan: 13 · Ortalama 30,13"**; 0–49 aralıkları kırmızı, 50+ yeşil; altın kesikli dikey çizgi ~30 hizasında "Ortalama 30,13"; **20-29** sütununa fareyle → **"20-29: 6 öğrenci (%40)"**. Özet kartlarında Ortalama 30,13 · Medyan 24 · Std. Sapma 24,47 (değişmedi). Aynı grafik **2025-2026 Bahar → Bulut Bilişim → Ara Sınav → Analiz**'de (Ortalama 62,74). Dönem Analiz Raporu harf grafiğinde FF kırmızı, diğer harfler yeşil, ortalama çizgisi yok.
+2. **`hornek@`** → **Dekanlık turu (7 adım)**: Yönetim Paneli, Bölümler, Kullanıcılar, Dönemler, Optik Şablonlar, Fakülte Raporu, İşlem Kayıtları. Üst çubuktan **Derslerim**'e geç → **Öğretim Elemanı turu** ayrıca açılır (ayrı görünüm).
+3. **`fbasciftci@`** (Yönetim) → **Bölüm Başkanlığı turu (7 adım)**: Yönetim Paneli, Bölüm Dersleri, Kullanıcılar, Dönemler, Değerlendirme Durumu, Bölüm Raporu, son adımda üst çubuktaki **[Yönetim | Derslerim]** anahtarı vurgulanır. Bitir → **Derslerim**'e geç → **Öğretim Elemanı turu** açılır (ayrı kayıt). Tekrar **Yönetim**'e dön → tur açılmaz.
+4. **`oinan@`** → `/derslerim` → **Öğretim Elemanı turu (7 adım)**: 1 ders kartı vurgulanır; 2 "Ders sayfası" (bu sayfada yok → ortada "Nerede: Ders sayfası: Değerlendirme Planı ve sınav kartları"); 3 Yardımcı/Soru Bankası/Rapor İndir; 4 Yeni Sınav Girişi; 5 sihirbazın 5 adımı (Dosya Yükleme · Cevap Anahtarı · Veri Eşleştirme · Not Düzenleme · Öğrenme Çıktıları); 6 Analiz; 7 **?**. Bitir → **Bulut Bilişim** ders sayfasını aç → **?** → 2. adımda **Değerlendirme Planı**, 3. adımda **Soru Bankası**, 4. adımda **Yeni Sınav Girişi** gerçekten vurgulanır.
+5. **Yardımcı turu:** `oinan@` → 2026-2027 Güz → Bulut Bilişim → **Yardımcı Ekle** → Arş. Gör. Mert Yalın. Çıkış → **`myalin@`** → **Yardımcı Öğretim Elemanı turu (5 adım)**: Derslerim, Yetkiniz (ders + dönem bazında), Sınav girişi (gerekçe zorunlu), Sınırlar (plan ve yardımcı ekleme sorumluda), Analiz ve raporlar.
+6. **Not 27:** `oinan@` → Bulut Bilişim → Yeni Sınav Girişi → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` → Adım 2 anahtarı kaydet → Adım 3 → **Adım 4 Puan Dağılımı**: grafik kartı tam doldurur; üstte **"Geçen (≥50): 2 · Kalan: 13 · Ortalama 30,13"**; 0–49 aralıkları kırmızı, 50+ yeşil; altın kesikli dikey çizgi ~30 hizasında "Ortalama 30,13"; **20-29** sütununa fareyle → **"20-29: 6 öğrenci (%40)"**. Özet kartlarında Ortalama 30,13 · Medyan 24 · Std. Sapma 24,47 (değişmedi). Aynı grafik **2025-2026 Bahar → Bulut Bilişim → Ara Sınav → Analiz**'de (Ortalama 62,74). Dönem Analiz Raporu harf grafiğinde FF kırmızı, diğer harfler yeşil, ortalama çizgisi yok.
 7. **Not 28:** aynı taslak sınavda Adım 4 → bir satırda **kalem** (Puan Düzelt): gerekçe boşken **Kaydet** ve **Sıfırla** pasif + "Gerekçe yazmadan kaydedilemez."; "İtiraz kabul edildi" yaz → Kaydet → puan değişir, öğrenci numarasının yanında turuncu **geçmiş** ikonu (eski → yeni, kullanıcı, tarih, gerekçe). **Bonus Ekle** → gerekçe penceresi aynı kuralla. **Proje Notları Yükle** → gerekçe alanı zorunlu.
 8. **Not 29:** 2 kitapçıklı sınavda (`optik-ornek.txt`, A + B) **Adım 5** → "Kitapçık B" ızgarası: geniş ekranda 5 sütun, yatay kaydırma yok, her hücre "A1 →" + seçim; altta "0/25 dolduruldu", **Kaydet** pasif. **Hızlı doldur** alanı boş → **Uygula** pasif. **3** yaz → Uygula → A1→4 … A22→25, A23→1, A24→2, A25→3, "25/25 dolduruldu", Kaydet aktif; bir hücreyi temizleyip elle başka numara seçilebilir. Pencereyi daraltınca sütun sayısı 4 → 3 → 2'ye iner.
 
@@ -512,8 +512,8 @@ Yeni örnek dosya yok, demo verisi ve referans değerler aynı (30,13 / 24 / 24,
 
 ### Tarayıcı kontrolü (Görev 33-B)
 1. **`rektorluk@`** → şifre değiştir → `/rektorluk`: **tur açılmaz**. Üst çubukta **[? Hızlı Tur]** (çerçeveli, ikon + yazı) → tur 1/7'den açılır, 1. adım bu düğmeyi vurgular, metin "üst çubuktaki Hızlı Tur düğmesiyle…". Atla → kapanır. Çıkış/giriş, sayfa yenile → yine açılmaz. Pencereyi telefon genişliğine daralt → düğmede sadece **?**.
-2. **`saydogan@`** → `/derslerim`: tur açılmaz; **Derslerim**'e geçen **`myildirim@`** için de açılmaz.
-3. **Not 27:** `saydogan@` → Bulut Bilişim → Yeni Sınav Girişi → Adım 1 `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` → Adım 2 → Adım 3 → **Adım 4**: grafik **Tasarım 1** ile gelir (açık kırmızı/yeşil dolgu, üstte koyu 3px çizgi, yuvarlak üst köşeler; altın kesikli "Ortalama 30,13"); sağ üstte **[Tasarım 1 | Tasarım 2]**. **Tasarım 2** → 0–49 lacivert, 50+ altın, gri kesikli çizgi + gri "Ortalama 30,13"; üstteki "Geçen/Kalan" kareleri de altın/lacivert. Adım 5'e gidip geri gel → Tasarım 2 kalır; **F5** → Tasarım 1. Değerler (Geçen 2 · Kalan 13, 20-29: 6 öğrenci) değişmedi. Aynı anahtar Analiz sayfasında ve Dönem Analiz Raporu harf grafiğinde de var. Production'da (`ASPNETCORE_ENVIRONMENT=Production`) anahtar görünmez, Tasarım 1.
+2. **`oinan@`** → `/derslerim`: tur açılmaz; **Derslerim**'e geçen **`fbasciftci@`** için de açılmaz.
+3. **Not 27:** `oinan@` → Bulut Bilişim → Yeni Sınav Girişi → Adım 1 `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` → Adım 2 → Adım 3 → **Adım 4**: grafik **Tasarım 1** ile gelir (açık kırmızı/yeşil dolgu, üstte koyu 3px çizgi, yuvarlak üst köşeler; altın kesikli "Ortalama 30,13"); sağ üstte **[Tasarım 1 | Tasarım 2]**. **Tasarım 2** → 0–49 lacivert, 50+ altın, gri kesikli çizgi + gri "Ortalama 30,13"; üstteki "Geçen/Kalan" kareleri de altın/lacivert. Adım 5'e gidip geri gel → Tasarım 2 kalır; **F5** → Tasarım 1. Değerler (Geçen 2 · Kalan 13, 20-29: 6 öğrenci) değişmedi. Aynı anahtar Analiz sayfasında ve Dönem Analiz Raporu harf grafiğinde de var. Production'da (`ASPNETCORE_ENVIRONMENT=Production`) anahtar görünmez, Tasarım 1.
 4. **Not 31:** 2 kitapçıklı sınavda (`optik-ornek.txt`) **Adım 5** → Kitapçık B ızgarası: boş kartlar ince altın çerçeve (turuncu yok); **Hızlı doldur 3 → Uygula** → dolu kartlar kalın altın çerçeve ("Sizin dersiniz" etiketiyle aynı ton).
 
 Testler: `Gorev33Tests` +2 (tur kendiliğinden açılmaz, tur metinleri Hızlı Tur düğmesini gösterir). Toplam **986** test.
@@ -534,27 +534,42 @@ Referans değerler DEĞİŞMEDİ: Hoca dosyaları 15 giren / 30,13 / 24 / 24,47 
 | Demo — Fakülte Raporu | 2025-2026 Bahar'da sadece BM'de 1 ders | + EEM Devre Analizi (tek Final): 65,60 / %87,5 |
 | Demo — adlar | Bologna kaynağı "(sentetik deneme verisi)" | "(sentetik örnek veri)"; test amaçlı ad yok (`Faz4DemoDataTests`) |
 
+## Demo hesapları (Görev 38)
+Şifre (Development): `Sds12345*` → ilk girişte zorunlu değişim (ör. `Sds123456*`). Demo senaryosunda SADECE bu 5 rol kullanılır:
+
+| Rol | E-posta | Ad | Sicil | Ne görür |
+|---|---|---|---|---|
+| Rektörlük (Üniversite Yönetimi) | `rektorluk@selcuk.edu.tr` | Selçuk Üniversitesi Rektörlüğü (kişi adı yok) | 10011 | `/rektorluk`; 24 fakülte (Development), Dekanlık hesapları, Fakülte Raporu (tümü), Yedekleme |
+| Dekanlık (Teknoloji Fakültesi) | `hornek@selcuk.edu.tr` | Prof. Dr. Humar KAHRAMANLI ÖRNEK | 10001 | `/yonetim`; Derslerim'de **3301571 Makine Öğrenmesi** (ders verdiği bölüm BM) |
+| Bölüm Başkanı (BM) | `fbasciftci@selcuk.edu.tr` | Prof. Dr. Fatih BAŞÇİFTÇİ | 10002 | Bölüm Dersleri (11 BM dersi); kendi dersleri 3301778 Büyük Veri Analitiği, 3301353 Mantık Devreleri-1 |
+| Öğretim Elemanı | `oinan@selcuk.edu.tr` | Doç. Dr. Onur İNAN | 10003 | Bulut Bilişim (tüm dönemler, sınav ve rapor verisi) + 3301570 Veri Tabanı Programlama |
+| Yardımcı | `zacar@selcuk.edu.tr` | Dr. Öğr. Üyesi Züleyha YILMAZ ACAR | 10004 | 2026-2027 Güz Bulut Bilişim **yardımcısı**; kendi dersleri 3301753 Veri Bilimi (derse özel plan 30/10/20/40) ve 3301573 Doğal Dil İşleme Temelleri |
+
+**Diğer demo hesapları (test için):** `salan@` (Prof. Dr. Selahattin ALAN, 10016) ve `icinar@` (Doç. Dr. İlkay ÇINAR, 10017) — sadece Kullanıcılar listesinde ve derslerinde; `myalin@` (Arş. Gör., yardımcı atama / "Yeni Ders Ekle" yok kuralı); `akurt@` (EEM başkanı), `coz@` (EEM, Devre Analizi); `karslan@` (MM başkanı), `sucar@` (MKT başkanı); `ftekin@` (Mimarlık ve Tasarım Fakültesi Dekanlığı) ve `daksoy@` (Mimarlık başkanı) sadece Development.
+
+BM'deki öğretim elemanları izin veren gerçek hocalardır (Görev 38-D); **öğrenciler ve diğer hesaplar sentetiktir** (Yönerge §8, KVKK).
+
 ## Sunum senaryosu (Faz 4)
 Şifre (Development): `Sds12345*` (ilk girişte yeni şifre istenir). Uygulama her başlatmada demo verisini sıfırlar (`DemoVerisiniSifirla`),
 bu yüzden sunumdan hemen önce bir kez başlatın ve sunum bitene kadar yeniden başlatmayın.
 
 | # | Hesap | Nereye / ne yapılır | Beklenen |
 |---|---|---|---|
-| 1 | `hkaplan@` (Dekanlık) | Menü → **Optik Şablonlar** | Tek satır: **Fakülte Formu (2026)** · Varsayılan · Sürüm 1 · 5 sınav. **Yeni Şablon** ile kod değişikliği olmadan şablon tanımlanabilir (Yönerge §3); kullanılmış sürüm değişince Sürüm 2 açılır, eski sınavlar Sürüm 1'de kalır. |
-| 2 | `myildirim@` (BM Başkanı) | **Bologna Aktarımı** → `bologna-2026-guz.json` ile karşılaştır → onayla uygula | Yeni ders **0** · Değişen ders **3** · ÖÇ değişikliği **10**; uygulayınca Bulut Bilişim (2026-2027 Güz) ÖÇ1–ÖÇ3'ü alır (Kriter 3) |
-| 3 | `saydogan@` | **Derslerim** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → **Yeni Sınav Girişi** (Çoktan Seçmeli) → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` (şablon seçmeden) | **15 öğrenci satırı + 2 cevap anahtarı**, listede 17 öğrenci; uyarı "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2")" |
-| 4 | `saydogan@` | Adım 2: anahtar satırları A ve B otomatik seçili, 25 soru, Maksimum Puan 100, Puanları Dinamik Dağıt → Kaydet | Soru başı **4** puan |
-| 5 | `saydogan@` | Adım 3: **Öneriler (2)** → Önerileri Kabul Et | `2133110 2` → 213311042 "8. hane okunamadı · ad soyad aynı"; `223301027` → 203301027 "2. hane farklı · ad soyad aynı"; **15 giren / 17** (Kriter 4) |
-| 6 | `saydogan@` | Adım 4: kartlar + Puan Dağılımı | Ortalama **30,13** · Medyan **24** · Std **24,47** · En yüksek **84** · En düşük **0**; Geçen 2 · Kalan 13. **Excel'e Aktar** → `Sayfa1`, `SINAVNOTU` dolu, girmeyen 2 kişi boş |
-| 7 | `saydogan@` | Derslerim → dönem **2025-2026 Bahar** → Bulut Bilişim → Ara Sınav → **Analiz** | Ortalama **62,74** · Medyan **62** · Std **10,4** · Geçme **%92,1**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8; öğrenci seç → Ahmet Yılmaz **72**, Ayşe Demir **52** |
-| 8 | `saydogan@` | Aynı analiz → **Öneri Üret** | **10** öneri (S2, S13, S19 ayırt edicilik Yüksek; S4 %81,6 → %65,8 ve S12 %65,8 → %50 tekrarlanan soru düşüşü); her önerinin sayıları ekrandaki tabloyla aynı (Kriter 8) |
-| 9 | `saydogan@` | Aynı analiz → **Örnek Kâğıtlar** (her gruptan 3) | 9 kâğıt: en yüksek / ortalamaya (62,74) en yakın / en düşük; "Öğrenci 1–9", numara `233******`; optik form görseli |
-| 10 | `saydogan@` | Bulut Bilişim (2025-2026 Bahar) → **Dönem Analiz Raporu** → Rapor İndir (PDF/Excel/Word) | Ağırlıklı ortalama **63,20** · Geçme **%82,5** · ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8; indirilen dosyada aynı sayılar (Kriter 9) |
-| 11 | `saydogan@` | Bulut Bilişim → **Soru Bankası** | 4 sınav tarandı · **44** banka sorusu · **6** tanesi 2 kez kullanıldı (S1, S4, S6, S10→S12, S19, S23) |
-| 12 | `saydogan@` | Bulut Bilişim (2026-2027 Güz) → **Sürekli İyileştirme** | Eylem "ÖÇ3 … %61,8 kaldı", karar 2024-2025 Güz → uygulama 2025-2026 Bahar, sorular 17, 20, 23, durum Uygulandı · Etki **%61,8 (47/76) → %86,8 (66/76), +25,0** · not "ÖÇ3 tanımı değişti" (Yönerge §5, MÜDEK) |
-| 13 | `myildirim@` | **Bölüm Raporu** → dönem 2025-2026 Bahar | Bulut Bilişim: 40 öğrenci · **63,20** · **%82,5** · "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8" · tamamlandı |
-| 14 | `hkaplan@` | **Fakülte Raporu** → dönem 2025-2026 Bahar | BM: 1 ders · 63,20 · %82,5 — EEM: 1 ders (Devre Analizi) · **65,60** · **%87,5** — MM, MKT: ders yok |
-| 15 | `myalin@` (Arş. Gör.) / `ekaratas@` | `myalin@` → Derslerim | **"Yeni Ders Ekle" yok** (Not 33). `ekaratas@` Bulut Bilişim sınav/rapor adresini açarsa erişim engellenir (Kriter 1). `saydogan@` dersinde **Yardımcı Ekle** → `myalin@` (listenin başında) → Kaldır (Kriter 2). |
+| 1 | `hornek@` (Dekanlık) | Menü → **Optik Şablonlar** | Tek satır: **Fakülte Formu (2026)** · Varsayılan · Sürüm 1 · 5 sınav. **Yeni Şablon** ile kod değişikliği olmadan şablon tanımlanabilir (Yönerge §3); kullanılmış sürüm değişince Sürüm 2 açılır, eski sınavlar Sürüm 1'de kalır. |
+| 2 | `fbasciftci@` (BM Başkanı) | **Bologna Aktarımı** → `bologna-2026-guz.json` ile karşılaştır → onayla uygula | Yeni ders **0** · Değişen ders **3** · ÖÇ değişikliği **10**; uygulayınca Bulut Bilişim (2026-2027 Güz) ÖÇ1–ÖÇ3'ü alır (Kriter 3) |
+| 3 | `oinan@` | **Derslerim** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → **Yeni Sınav Girişi** (Çoktan Seçmeli) → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` (şablon seçmeden) | **15 öğrenci satırı + 2 cevap anahtarı**, listede 17 öğrenci; uyarı "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2")" |
+| 4 | `oinan@` | Adım 2: anahtar satırları A ve B otomatik seçili, 25 soru, Maksimum Puan 100, Puanları Dinamik Dağıt → Kaydet | Soru başı **4** puan |
+| 5 | `oinan@` | Adım 3: **Öneriler (2)** → Önerileri Kabul Et | `2133110 2` → 213311042 "8. hane okunamadı · ad soyad aynı"; `223301027` → 203301027 "2. hane farklı · ad soyad aynı"; **15 giren / 17** (Kriter 4) |
+| 6 | `oinan@` | Adım 4: kartlar + Puan Dağılımı | Ortalama **30,13** · Medyan **24** · Std **24,47** · En yüksek **84** · En düşük **0**; Geçen 2 · Kalan 13. **Excel'e Aktar** → `Sayfa1`, `SINAVNOTU` dolu, girmeyen 2 kişi boş |
+| 7 | `oinan@` | Derslerim → dönem **2025-2026 Bahar** → Bulut Bilişim → Ara Sınav → **Analiz** | Ortalama **62,74** · Medyan **62** · Std **10,4** · Geçme **%92,1**; ÖÇ1 %86,8 · ÖÇ2 %84,2 · ÖÇ3 %86,8; öğrenci seç → Ahmet Yılmaz **72**, Ayşe Demir **52** |
+| 8 | `oinan@` | Aynı analiz → **Öneri Üret** | **10** öneri (S2, S13, S19 ayırt edicilik Yüksek; S4 %81,6 → %65,8 ve S12 %65,8 → %50 tekrarlanan soru düşüşü); her önerinin sayıları ekrandaki tabloyla aynı (Kriter 8) |
+| 9 | `oinan@` | Aynı analiz → **Örnek Kâğıtlar** (her gruptan 3) | 9 kâğıt: en yüksek / ortalamaya (62,74) en yakın / en düşük; "Öğrenci 1–9", numara `233******`; optik form görseli |
+| 10 | `oinan@` | Bulut Bilişim (2025-2026 Bahar) → **Dönem Analiz Raporu** → Rapor İndir (PDF/Excel/Word) | Ağırlıklı ortalama **63,20** · Geçme **%82,5** · ÖÇ1 %88,2 · ÖÇ2 %88,2 · ÖÇ3 %86,8; indirilen dosyada aynı sayılar (Kriter 9) |
+| 11 | `oinan@` | Bulut Bilişim → **Soru Bankası** | 4 sınav tarandı · **44** banka sorusu · **6** tanesi 2 kez kullanıldı (S1, S4, S6, S10→S12, S19, S23) |
+| 12 | `oinan@` | Bulut Bilişim (2026-2027 Güz) → **Sürekli İyileştirme** | Eylem "ÖÇ3 … %61,8 kaldı", karar 2024-2025 Güz → uygulama 2025-2026 Bahar, sorular 17, 20, 23, durum Uygulandı · Etki **%61,8 (47/76) → %86,8 (66/76), +25,0** · not "ÖÇ3 tanımı değişti" (Yönerge §5, MÜDEK) |
+| 13 | `fbasciftci@` | **Bölüm Raporu** → dönem 2025-2026 Bahar | Bulut Bilişim: 40 öğrenci · **63,20** · **%82,5** · "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8" · tamamlandı |
+| 14 | `hornek@` | **Fakülte Raporu** → dönem 2025-2026 Bahar | BM: 1 ders · 63,20 · %82,5 — EEM: 1 ders (Devre Analizi) · **65,60** · **%87,5** — MM, MKT: ders yok |
+| 15 | `myalin@` (Arş. Gör.) / `oinan@` / `zacar@` | `myalin@` → Derslerim | **"Yeni Ders Ekle" yok** (Not 33). `oinan@` Veri Bilimi (`zacar@`'ın dersi) adresini açarsa erişim engellenir (Kriter 1). `zacar@` → Derslerim'de Bulut Bilişim "Yardımcı" (sadece 2026-2027 Güz; 2025-2026 Bahar kaydına erişemez). `oinan@` dersinde **Yardımcı Ekle** → `myalin@` (listenin başında) → Kaldır (Kriter 2). |
 
 İsteğe bağlı: Adım 5 (ÖÇ matrisi) için Bologna'dan gelen ÖÇ1–ÖÇ3 kullanılır; hoca dosyasında B kitapçığının soru sırası bilinmiyor
 (**BELİRSİZ**), kitapçık eşleştirmesi elle girilir. Çift işaret göstermek için ayrı bir sınavda `Ozel-Durumlar/optik-cift-isaret-ornek.txt` +
@@ -591,12 +606,12 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 | 22 | Bologna sonrası Adım 5'te "Henüz öğrenme çıktısı eklenmedi" | adım her açılışta yeniden yüklenir; mesaj netleşti |
 
 ### Tarayıcı kontrolü
-1. Çıkış yapın → **giriş sayfası** (Görev 38-B Tasarım 5, deneme): solda kampüs fotoğrafı, sol üstte kutusuz logo + "Selçuk Üniversitesi" (Görev 38-C, Cormorant Garamond), alt köşede "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır."; sağda beyaz zeminde "SDS", "Sınav Değerlendirme Sistemi", form; altta solda Şifremi Unuttum, sağda altın "Giriş Yap". Dar ekranda fotoğraf üstte kısa şerit.
+1. Çıkış yapın → **giriş sayfası** (Görev 38-B Tasarım 5, kalıcı; Görev 38-G başlık): solda kampüs fotoğrafı, sol üstte kutusuz logo + "Selçuk Üniversitesi" (Görev 38-C, Cormorant Garamond), alt köşede "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır."; sağda beyaz zeminde ortalı "SDS", "Sınav Değerlendirme Sistemi" (Poppins), altın çizgi, form ("Giriş Yap" başlığı yok); altta solda Şifremi Unuttum, sağda altın "Giriş Yap". Dar ekranda fotoğraf üstte kısa şerit.
 2. **`rektorluk@`**: menüde Hata Kayıtları yok, `/yonetim/hata-kayitlari` → "Erişim yok". İşlem Kayıtları filtreleri tek satır. Dekanlık Hesapları'nda "ders verdiği bölüm" yazısı yok.
-3. **`hkaplan@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
-4. **`myildirim@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Şükrü Aydoğan seçilince sadece Bulut Bilişim. Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
-5. **`saydogan@`** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → Yeni Sınav Girişi: Adım 1'de `Ozel-Durumlar/bozuk-optik.txt` → Türkçe mesaj; sonra hoca dosyalarıyla devam → Adım 2 Soru Sayısı **25** (26 yazınca "Bu optik şablon en fazla 25 soru okuyabilir; Dekanlık daha geniş bir şablon tanımlamalı."), soru başı 4 → Adım 4 **30,13**; Soru Analizi'nde Zorluk sütunu ve En Zor/En Kolay kutuları yok. Adım 5'te ÖÇ1–ÖÇ3 görünür. Ders sayfasında "Derse özel plan oluştur" yok.
-6. **`hkaplan@`** → Hata Kayıtları: 5. adımdaki bozuk dosya "Uyarı" satırı.
+3. **`hornek@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
+4. **`fbasciftci@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Onur İNAN seçilince sadece onun dersleri (Bulut Bilişim, Veri Tabanı Programlama; Görev 38-D). Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
+5. **`oinan@`** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → Yeni Sınav Girişi: Adım 1'de `Ozel-Durumlar/bozuk-optik.txt` → Türkçe mesaj; sonra hoca dosyalarıyla devam → Adım 2 Soru Sayısı **25** (26 yazınca "Bu optik şablon en fazla 25 soru okuyabilir; Dekanlık daha geniş bir şablon tanımlamalı."), soru başı 4 → Adım 4 **30,13**; Soru Analizi'nde Zorluk sütunu ve En Zor/En Kolay kutuları yok. Adım 5'te ÖÇ1–ÖÇ3 görünür. Ders sayfasında "Derse özel plan oluştur" yok.
+6. **`hornek@`** → Hata Kayıtları: 5. adımdaki bozuk dosya "Uyarı" satırı.
 
 Testler: `Gorev37Tests` (10), `Gorev37HttpTests` (6). Toplam **1018** test.
 
@@ -615,9 +630,9 @@ Arka plan aynı kampüs fotoğrafı (`wwwroot/images/login-bg.jpg`) + lacivert k
 2. Pencereyi 900px altına daraltın: marka (ortalı) kartın üstüne geçer. 375px (telefon): yatay kaydırma çubuğu yok, başlık satıra sığar.
 3. `/sifremi-unuttum` ve ilk girişteki `/sifre-degistir`: aynı düzen, formlar aynı.
 
-## Görev 38-B: Giriş sayfası Tasarım 5 (deneme, geri alınabilir)
+## Görev 38-B: Giriş sayfası Tasarım 5 (Görev 38-G ile kalıcı tasarım)
 
-Tek commit: `git revert <38-B commit>` ile Tasarım 4'e (Görev 38-A) dönülür.
+Görev 38-G'den beri kalıcı tasarım (sağ taraftaki başlık Görev 38-G'de ortalandı, aşağıya bakın).
 
 | Önce (Görev 38-A, Tasarım 4) | Sonra (Görev 38-B, Tasarım 5) |
 |---|---|
@@ -655,3 +670,57 @@ Tek commit: `git revert <38-C commit>` ile Görev 38-B'deki lacivert logo kutusu
 1. Geniş ekran `/giris`: sol üstte kutusuz logo (hafif gölge) + tırnaklı (serif) beyaz "Selçuk Üniversitesi"; "ç" ve "Ü" doğru. F12 → Ağ: `CormorantGaramond-wght.ttf` 200.
 2. 900px altı / 375px: üst şeritte aynı logo + biraz küçük yazı; yatay kaydırma yok.
 3. Fotoğrafın açık bölgesinde yazı gölge sayesinde okunuyor mu bakın.
+
+## Görev 38-D…H: Gerçek öğretim elemanları, gerçek ders kodları, fakülte/bölüm listesi, giriş başlığı
+
+Yeni örnek dosya yok (sadece `Yapay-Zeka/soru-kitapcigi-A.pdf/.docx` başlığındaki öğretim elemanı satırı "Doç. Dr. Onur İNAN - E-posta: oinan@selcuk.edu.tr"; maskeleme yine **2 öğe**: 1 e-posta, 1 ad soyad). Hiçbir referans değer değişmedi.
+
+### Hesaplar (önce → sonra; sicil numaraları aynı)
+
+| Önce | Sonra |
+|---|---|
+| `rektorluk@` Prof. Dr. Ali Rıza Demir | `rektorluk@` **Selçuk Üniversitesi Rektörlüğü** (kişi adı yok) |
+| `hkaplan@` Prof. Dr. Hüseyin Kaplan (Dekanlık) | `hornek@` Prof. Dr. Humar KAHRAMANLI ÖRNEK |
+| `myildirim@` Prof. Dr. Murat Yıldırım (BM Başkanı) | `fbasciftci@` Prof. Dr. Fatih BAŞÇİFTÇİ |
+| `saydogan@` Dr. Öğr. Üyesi Şükrü Aydoğan | `oinan@` Doç. Dr. Onur İNAN |
+| `ekaratas@` Dr. Öğr. Üyesi Elif Karataş | `zacar@` Dr. Öğr. Üyesi Züleyha YILMAZ ACAR (+ 2026-2027 Güz Bulut Bilişim yardımcısı) |
+| — | YENİ `salan@` Prof. Dr. Selahattin ALAN (10016), `icinar@` Doç. Dr. İlkay ÇINAR (10017) |
+
+`myalin@`, `akurt@`, `coz@`, `ftekin@`, `karslan@`, `sucar@`, `daksoy@` ve 40 öğrenci aynı.
+
+### Dersler (2026-2027 Güz, BM; sınavsız)
+Yarıyıl koddan (3301**[yarıyıl]**xx), sınıf = yarıyıldan; kredi boş. Bulut Bilişim, Veri Bilimi, Büyük Veri Analitiği kodları zaten gerçekti, AKTS/yarıyıl Bologna aktarımıyla dolar (karşılaştırma sayıları bu yüzden aynı).
+
+| Kod | Ders | AKTS | Sorumlu |
+|---|---|---|---|
+| 3301571 | Makine Öğrenmesi (seçmeli; eski "Mühendislik Etiği 3301790" yerine) | 4 | Humar KAHRAMANLI ÖRNEK (Dekanlık) |
+| 3301353 | Mantık Devreleri-1 | 4 | Fatih BAŞÇİFTÇİ |
+| 3301778 | Büyük Veri Analitiği (aynı) | Bologna | Fatih BAŞÇİFTÇİ |
+| 3301767 | Bulut Bilişim (aynı; yardımcı Züleyha YILMAZ ACAR) | Bologna | Onur İNAN |
+| 3301570 | Veri Tabanı Programlama (seçmeli) | 4 | Onur İNAN |
+| 3301753 | Veri Bilimi (aynı; plan 30/10/20/40) | Bologna | Züleyha YILMAZ ACAR |
+| 3301573 | Doğal Dil İşleme Temelleri (seçmeli) | 4 | Züleyha YILMAZ ACAR |
+| 3301352 | İşletim Sistemleri | 4 | Selahattin ALAN |
+| 3301567 | Web Tasarımı (seçmeli) | 4 | Selahattin ALAN |
+| 3301751 | Bilgisayar Mühendisliği Uygulamaları | 4 | İlkay ÇINAR |
+| 3301752 | Bilgisayar Mimarisi ve Organizasyonu | 4 | İlkay ÇINAR |
+
+**Bahar dersleri EKLENMEDİ** (Kriptoloji 3301670, Mantık Devreleri-2 3301453, Programlama Dili-1 3301256, Ayrık Matematik 3301258, Mühendislik Tasarımı 3301654, Web Programlama 3301674, Görüntü İşleme 3301653): sistemde her ders bir döneme bağlı (`Course.AcademicTermId` zorunlu) ve Bölüm Dersleri dönem bazında; "hiçbir döneme eklemeden listede göstermek" için model değişikliği (migration) gerekir — karar bekliyor. Bologna örnek dosyaları değişmedi: `bologna-2026-guz.json` **0 / 3 / 10**, ardından `bologna-2026-guz-guncel.json` **1 / 2 / 2** (yeni dersler "Bologna'da olmayan" listesinde).
+
+### Fakülteler ve bölümler (sadece Development)
+- Rektörlük → Fakülteler: **24 fakülte** (Teknoloji, Mimarlık ve Tasarım + 22 boş: Eczacılık … Kulu Sağlık Bilimleri). Boşlarda Dekanlık "Atanmamış", Bölüm 0 · Kullanıcı 0 · Ders 0. Her biri hazır "Fakülte Formu (2026)" şablonuyla başlar (Görev 36 kuralı).
+- Teknoloji Fakültesi → Bölümler: **6** — BM, EEM, MM, MKT + boş **Biyomedikal Mühendisliği (BYM)** ve **Metalurji ve Malzeme Mühendisliği (MTM)** (başkan, ders, kullanıcı yok; kodlar bizim seçimimiz).
+- Fakülte Raporu: boş fakültede "Bu fakültede bölüm yok."; BYM/MTM satırlarında başkan "—", ÖÇ özeti "Ders yok". Teknoloji değerleri aynı (2025-2026 Bahar BM 63,20 / %82,5 · EEM 65,60 / %87,5).
+
+### Giriş sayfası (Görev 38-G)
+Sağ yarıda "Giriş Yap" başlığı ve "Sisteme erişim için bilgilerinizi girin" kaldırıldı (düğme kaldı). "SDS" (Poppins SemiBold 600, 3.9rem) ve "Sınav Değerlendirme Sistemi" (Poppins Regular 400, 2rem) formun üstünde yatay ortalı, lacivert; altında ortalı altın çizgi 70×4px. Font: `wwwroot/fonts/Poppins-Regular.ttf` + `Poppins-SemiBold.ttf` (github.com/google/fonts, `ofl/poppins`), lisans `wwwroot/fonts/OFL-Poppins.txt` (SIL OFL 1.1), `@font-face` `app.css`'te, CDN yok. Sol yarı aynı.
+
+### Tarayıcı kontrolü (Görev 38)
+1. `/giris`: sağda ortalı SDS + sistem adı + altın çizgi, hemen altında E-posta/Şifre; "Giriş Yap" başlığı yok, düğme var. F12 → Ağ: `Poppins-Regular.ttf` ve `Poppins-SemiBold.ttf` 200. 900px altı / 375px: başlık ortalı, yatay kaydırma yok. Sol yarı (fotoğraf, logo, "Selçuk Üniversitesi", telif) aynı.
+2. `rektorluk@`: üst çubukta "Selçuk Üniversitesi Rektörlüğü"; Fakülteler 24 satır (22'si "Atanmamış"); Fakülte Raporu → boş bir fakülte → "Bu fakültede bölüm yok."; Teknoloji (2025-2026 Bahar) BM 63,20 / %82,5, EEM 65,60 / %87,5.
+3. `hornek@`: Bölümler 6 (BYM, MTM başkansız); Dönemler → BM: 11 ders; [Yönetim | Derslerim] → Derslerim: **3301571 Makine Öğrenmesi**; Optik Şablonlar tek satır (5 sınav).
+4. `fbasciftci@`: Bölüm Dersleri 11 kart (üstte "Sizin dersiniz": Büyük Veri Analitiği, Mantık Devreleri-1); "Öğretim elemanı" seçiminde 6 hoca; Bologna `bologna-2026-guz.json` → **0 / 3 / 10**.
+5. `oinan@`: Derslerim (2026-2027 Güz) Bulut Bilişim + Veri Tabanı Programlama; 2025-2026 Bahar Bulut Bilişim → Ara Sınav analizi **62,74**, Ahmet **72**, Ayşe **52**; Dönem **63,20 / %82,5**.
+6. `zacar@`: Derslerim (2026-2027 Güz) Veri Bilimi, Doğal Dil İşleme Temelleri ve **Bulut Bilişim (Yardımcı)**; Bulut Bilişim'de sınav girişi açık, Yardımcı Ekle / plan değişikliği yok; 2025-2026 Bahar Bulut Bilişim adresi → erişim yok.
+
+Testler: `Gorev38Tests` (15), `Gorev37HttpTests` (+1, giriş başlığı ve yerel font).
