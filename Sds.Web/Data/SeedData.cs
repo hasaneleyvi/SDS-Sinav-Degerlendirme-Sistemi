@@ -122,6 +122,9 @@ public static class SeedData
         User? architectureDean = null;
         Department? mim = null;
         User? mimHead = null;
+        // Görev 38-E (sadece Development): 22 boş fakülte + Teknoloji Fakültesi'nin 2 boş bölümü (DemoFacultyCatalog)
+        List<Faculty> catalogFaculties = [];
+        List<Department> catalogDepartments = [];
         if (environment.IsDevelopment())
         {
             architecture = new Faculty { Name = "Mimarlık ve Tasarım Fakültesi" };
@@ -131,6 +134,7 @@ public static class SeedData
             // Görev 37 (Madde 3): Mimarlık bölüm başkanı (sentetik)
             mimHead = CreateUser("daksoy@selcuk.edu.tr", "Prof. Dr.", "Deniz", "Aksoy", "10015", UserRole.BolumBaskani, mim);
             db.Users.AddRange(architectureDean, mimHead);
+            (catalogFaculties, catalogDepartments) = DemoFacultyCatalog.Add(db, faculty);
         }
 
         Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor,
@@ -248,6 +252,12 @@ public static class SeedData
             await audit.LogAsync(AuditAction.FacultyDeanAssigned, rectorate.Id,
                 $"{f.Name} Dekanlık hesabı: {facultyDean.FullName} ({facultyDean.Email}) (demo verisi).", AuditTargets.Faculty, f.Id);
         }
+        // Görev 38-E (sadece Development): boş fakülteler (Dekanlık ataması yok) ve Teknoloji Fakültesi'nin boş bölümleri
+        foreach (var f in catalogFaculties)
+            await audit.LogAsync(AuditAction.FacultyCreated, rectorate.Id, $"Fakülte eklendi: {f.Name} (demo verisi).", AuditTargets.Faculty, f.Id);
+        foreach (var department in catalogDepartments)
+            await audit.LogAsync(AuditAction.DepartmentCreated, dean.Id, $"Bölüm eklendi: {department.Name} ({department.Code}) (demo verisi).",
+                AuditTargets.Department, department.Id, department.Id);
 
         // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık ve Rektörlük hesaplarının geçici şifresi bir kez konsola yazılır.
         // Diğer hesapların şifresini Dekanlık (Dekanlık hesaplarınınkini Rektörlük) "Şifreyi Sıfırla" ile verir.

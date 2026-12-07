@@ -76,6 +76,11 @@ else
                         <td>@d.OutcomeSummary</td>
                     </tr>
                 }
+                @* Görev 38-E: bölümü olmayan fakülte (demo listesindeki boş fakülteler) *@
+                @if (r.Departments.Count == 0)
+                {
+                    <tr><td colspan="8">Bu fakültede bölüm yok.</td></tr>
+                }
             </tbody>
         </MudSimpleTable>
     </MudPaper>
