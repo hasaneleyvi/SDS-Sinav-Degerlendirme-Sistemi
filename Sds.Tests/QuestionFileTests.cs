@@ -67,8 +67,8 @@ public sealed class QuestionFileTests : IDisposable
         var result = QuestionTextExtractor.Extract(File.ReadAllBytes(SamplePath(name)), name);
 
         Assert.True(result.Ok, result.Error);
-        Assert.Contains("Öğretim Elemanı: Dr. Öğr. Üyesi Şükrü Aydoğan", result.Text);
-        Assert.Contains("saydogan@selcuk.edu.tr", result.Text);
+        Assert.Contains("Öğretim Elemanı: Doç. Dr. Onur İNAN", result.Text);
+        Assert.Contains("oinan@selcuk.edu.tr", result.Text);
         Assert.Contains("Cevap: D ya da C", result.Text);
         Assert.Contains("25. Verinin hem aktarımda", result.Text);
         Assert.Single(result.Text.Split(AiTextMarkers.Image)[1..]);

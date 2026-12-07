@@ -73,14 +73,14 @@ public sealed class Faz4DemoDataTests : IDisposable
     [Fact]
     public async Task Past_term_reference_values_are_unchanged()
     {
-        var saydogan = await UserIdAsync("saydogan@selcuk.edu.tr");
+        var oinan = await UserIdAsync("oinan@selcuk.edu.tr");
         var analysis = Get<TermAnalysisService>();
 
-        var spring = await analysis.GetAnalysisAsync(await CourseIdAsync("3301767", "2025-2026", Semester.Bahar), saydogan, UserRole.OgretimUyesi);
+        var spring = await analysis.GetAnalysisAsync(await CourseIdAsync("3301767", "2025-2026", Semester.Bahar), oinan, UserRole.OgretimUyesi);
         Assert.Equal((63.20m, 82.5m), (spring.Summary.Mean, spring.Summary.PassRate));
         Assert.Equal([88.2m, 88.2m, 86.8m], spring.Outcomes.Select(o => o.Rate!.Value));
 
-        var autumn = await analysis.GetAnalysisAsync(await CourseIdAsync("3301767", "2024-2025", Semester.Guz), saydogan, UserRole.OgretimUyesi);
+        var autumn = await analysis.GetAnalysisAsync(await CourseIdAsync("3301767", "2024-2025", Semester.Guz), oinan, UserRole.OgretimUyesi);
         Assert.Equal((62.00m, 85.0m), (autumn.Summary.Mean, autumn.Summary.PassRate));
         // Faz 4: Güz'de ÖÇ3 sadece 17, 20, 23. sorularla ölçüldü (sadece soru ↔ ÖÇ ilişkisi; puanlar aynı)
         Assert.Equal([88.2m, 93.4m, 61.8m], autumn.Outcomes.Select(o => o.Rate!.Value));
@@ -88,7 +88,7 @@ public sealed class Faz4DemoDataTests : IDisposable
         // Bahar Ara Sınav: ortalama 62,74, Ahmet Yılmaz 72, Ayşe Demir 52
         var vize = await _db.Exams.AsNoTracking()
             .SingleAsync(e => e.Course.Code == "3301767" && e.Course.AcademicTerm.Year == "2025-2026" && e.ExamType == ExamType.Vize);
-        var scores = await Get<IScoringService>().GetScoresAsync(vize.Id, saydogan, UserRole.OgretimUyesi);
+        var scores = await Get<IScoringService>().GetScoresAsync(vize.Id, oinan, UserRole.OgretimUyesi);
         var rows = scores.Rows.ToDictionary(r => r.StudentNumber);
         Assert.Equal((72m, 52m), (rows["233011001"].DisplayScore, rows["233011002"].DisplayScore));
         Assert.Equal(62.74m, new StatisticsService().Calculate(scores.Rows).Mean);
@@ -97,10 +97,10 @@ public sealed class Faz4DemoDataTests : IDisposable
     [Fact]
     public async Task Improvement_action_effect_is_visible()
     {
-        var saydogan = await UserIdAsync("saydogan@selcuk.edu.tr");
+        var oinan = await UserIdAsync("oinan@selcuk.edu.tr");
         var activeCloud = await CourseIdAsync("3301767", "2026-2027", Semester.Guz);
 
-        var row = Assert.Single((await Get<ContinuousImprovementService>().GetPageAsync(activeCloud, saydogan, UserRole.OgretimUyesi)).Rows);
+        var row = Assert.Single((await Get<ContinuousImprovementService>().GetPageAsync(activeCloud, oinan, UserRole.OgretimUyesi)).Rows);
 
         Assert.Equal(("2024-2025 Güz", "2025-2026 Bahar", "ÖÇ3", "17, 20, 23"), (row.DecisionTerm, row.ApplyTerm, row.OutcomeCode, row.QuestionNos));
         Assert.Equal(ImprovementActionStatus.Uygulandi, row.Status);
@@ -112,7 +112,7 @@ public sealed class Faz4DemoDataTests : IDisposable
     [Fact]
     public async Task Faculty_report_has_two_departments_with_completed_courses_in_spring()
     {
-        var dean = await UserIdAsync("hkaplan@selcuk.edu.tr");
+        var dean = await UserIdAsync("hornek@selcuk.edu.tr");
         var spring = await _db.AcademicTerms.Where(t => t.Year == "2025-2026" && t.Semester == Semester.Bahar).Select(t => t.Id).SingleAsync();
 
         var report = await Get<DepartmentReportService>().GetFacultyReportAsync(spring, dean, UserRole.Admin);

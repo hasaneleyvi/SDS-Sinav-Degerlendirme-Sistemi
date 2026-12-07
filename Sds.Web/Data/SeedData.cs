@@ -92,12 +92,17 @@ public static class SeedData
         }
 
         // E-posta: adın ilk harfi + soyadı (unvansız, Türkçe karakterler İngilizce karşılığıyla). Sicil no: uydurma 5 haneli.
+        // Görev 38-D: BM'deki öğretim elemanları izin veren GERÇEK hocalar (ad, unvan, e-posta kullanıcının verdiği gibi; soyadı büyük
+        // harf). Öğrenciler ve diğer hesaplar (myalin, akurt, coz, karslan, sucar, ftekin, daksoy) sentetik kaldı. Sicil numaraları aynı.
         // Dekanlık (Admin) bir bölüme bağlı değildir; Görev 31 (Not 15): isteğe bağlı "kendi bölümü" ders verebilmek içindir —
-        // demo'da hkaplan BM'de ders verir (üst çubuktaki [Yönetim | Derslerim] anahtarıyla Derslerim'e geçer).
-        var dean = CreateUser("hkaplan@selcuk.edu.tr", "Prof. Dr.", "Hüseyin", "Kaplan", "10001", UserRole.Admin, bm);
-        var head = CreateUser("myildirim@selcuk.edu.tr", "Prof. Dr.", "Murat", "Yıldırım", "10002", UserRole.BolumBaskani, bm);
-        var instructor1 = CreateUser("saydogan@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Şükrü", "Aydoğan", "10003", UserRole.OgretimUyesi, bm);
-        var instructor2 = CreateUser("ekaratas@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Elif", "Karataş", "10004", UserRole.OgretimUyesi, bm);
+        // demo'da hornek BM'de ders verir (üst çubuktaki [Yönetim | Derslerim] anahtarıyla Derslerim'e geçer).
+        var dean = CreateUser("hornek@selcuk.edu.tr", "Prof. Dr.", "Humar", "KAHRAMANLI ÖRNEK", "10001", UserRole.Admin, bm);
+        var head = CreateUser("fbasciftci@selcuk.edu.tr", "Prof. Dr.", "Fatih", "BAŞÇİFTÇİ", "10002", UserRole.BolumBaskani, bm);
+        var instructor1 = CreateUser("oinan@selcuk.edu.tr", "Doç. Dr.", "Onur", "İNAN", "10003", UserRole.OgretimUyesi, bm);
+        var instructor2 = CreateUser("zacar@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Züleyha", "YILMAZ ACAR", "10004", UserRole.OgretimUyesi, bm);
+        // Görev 38-D: iki yeni BM öğretim üyesi (sadece Kullanıcılar listesinde ve 2026-2027 Güz derslerinde; sunum senaryosunda yok)
+        var alan = CreateUser("salan@selcuk.edu.tr", "Prof. Dr.", "Selahattin", "ALAN", "10016", UserRole.OgretimUyesi, bm);
+        var cinar = CreateUser("icinar@selcuk.edu.tr", "Doç. Dr.", "İlkay", "ÇINAR", "10017", UserRole.OgretimUyesi, bm);
         var eemHead = CreateUser("akurt@selcuk.edu.tr", "Prof. Dr.", "Ahmet", "Kurt", "10007", UserRole.BolumBaskani, eem);
         var eemInstructor = CreateUser("coz@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Canan", "Öz", "10008", UserRole.OgretimUyesi, eem);
         // Hiçbir derse atanmamış araştırma görevlisi (yardımcı öğretim elemanı atamasını denemek için)
@@ -106,10 +111,11 @@ public static class SeedData
         // (Fakülte Raporu'nda "Bölüm başkanı" sütunu dolu görünsün). Dersleri yok. Adlar hayalidir.
         var mmHead = CreateUser("karslan@selcuk.edu.tr", "Prof. Dr.", "Kemal", "Arslan", "10013", UserRole.BolumBaskani, mm);
         var mktHead = CreateUser("sucar@selcuk.edu.tr", "Doç. Dr.", "Selin", "Uçar", "10014", UserRole.BolumBaskani, mkt);
-        db.Users.AddRange(dean, head, instructor1, instructor2, eemHead, eemInstructor, assistant, mmHead, mktHead);
+        db.Users.AddRange(dean, head, instructor1, instructor2, alan, cinar, eemHead, eemInstructor, assistant, mmHead, mktHead);
         // Görev 36: Üniversite Yönetimi (Rektörlük) — bölüme/fakülteye bağlı değil. Her ortamda oluşturulur (yoksa fakülte yönetimi ve
         // yedekleme kimsede kalmaz); şifre Development'ta demo şifresi, diğer ortamlarda rastgele (Dekanlık gibi konsola bir kez yazılır).
-        var rectorate = CreateUser(RectorateEmail, "Prof. Dr.", "Ali Rıza", "Demir", RectorateEmployeeNumber, UserRole.Rektorluk, null);
+        // Görev 38-D: görünen ad kurumun adıdır (kişi adı yok)
+        var rectorate = CreateUser(RectorateEmail, "", RectorateFirstName, RectorateLastName, RectorateEmployeeNumber, UserRole.Rektorluk, null);
         db.Users.Add(rectorate);
         // Görev 36 demo (SADECE Development): ikinci fakülte, dersi olmayan bir bölüm ve fakültenin Dekanlık hesabı
         Faculty? architecture = null;
@@ -127,7 +133,8 @@ public static class SeedData
             db.Users.AddRange(architectureDean, mimHead);
         }
 
-        Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor)
+        Course CreateCourse(AcademicTerm courseTerm, Department department, string code, string name, int classLevel, User instructor,
+            int? semester = null, int? ects = null)
         {
             var course = new Course
             {
@@ -136,10 +143,21 @@ public static class SeedData
                 AcademicTerm = courseTerm,
                 Department = department,
                 EducationType = EducationType.Normal,
-                ClassLevel = classLevel
+                ClassLevel = classLevel,
+                CurriculumSemester = semester,
+                Ects = ects
             };
             course.CourseInstructors.Add(new CourseInstructor { Course = course, User = instructor });
             return course;
+        }
+
+        // Görev 38-D: Bologna'daki gerçek kod / ad / AKTS ile 2026-2027 Güz dersleri (sınavsız, boş). Yarıyıl koddan (3301[yarıyıl]xx),
+        // sınıf = yarıyıldan (Bologna aktarımıyla aynı kural). Bu dersler Bologna örnek dosyalarında YOK → karşılaştırma sayıları aynı
+        // (Bologna'da olmayan yerel ders sadece listelenir). Kredi verilmediği için boş.
+        Course RealCourse(string code, string name, int ects, User instructor)
+        {
+            var semester = code[4] - '0';
+            return CreateCourse(term, bm, code, name, (semester + 1) / 2, instructor, semester, ects);
         }
 
         static void AddPlan(Course course, PlanComponent[] plan)
@@ -159,12 +177,22 @@ public static class SeedData
         AddPlan(dataScience, [new(ExamType.Vize, 1, 30), new(ExamType.KisaSinav, 1, 10), new(ExamType.Proje, 1, 20), new(ExamType.Final, 1, 40)]);
         AddPlan(circuits, [new(ExamType.Final, 1, 100)]);   // tek final örneği
         AddPlan(pastCircuits, [new(ExamType.Final, 1, 100)]);
+        var activeCloud = CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1);
+        // Görev 38-D: Züleyha YILMAZ ACAR bu dersin (sadece 2026-2027 Güz kaydının) yardımcısı — demo senaryosundaki "Yardımcı" rolü
+        activeCloud.CourseInstructors.Add(new CourseInstructor { Course = activeCloud, User = instructor2, Role = InstructorRole.Yardimci });
         db.Courses.AddRange(
-            CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1),
+            activeCloud,
             dataScience,
             CreateCourse(term, bm, "3301778", "Büyük Veri Analitiği", 4, head),
-            // Görev 31 (Not 15): Dekanlık hesabının verdiği YENİ demo ders (sınavı yok; mevcut derslere dokunulmadı)
-            CreateCourse(term, bm, "3301790", "Mühendislik Etiği", 4, dean),
+            // Görev 31 (Not 15) → Görev 38-D: Dekanlık hesabının verdiği ders (eski kurgusal "Mühendislik Etiği 3301790" yerine)
+            RealCourse("3301571", "Makine Öğrenmesi", 4, dean),
+            RealCourse("3301353", "Mantık Devreleri-1", 4, head),
+            RealCourse("3301570", "Veri Tabanı Programlama", 4, instructor1),
+            RealCourse("3301573", "Doğal Dil İşleme Temelleri", 4, instructor2),
+            RealCourse("3301352", "İşletim Sistemleri", 4, alan),
+            RealCourse("3301567", "Web Tasarımı", 4, alan),
+            RealCourse("3301751", "Bilgisayar Mühendisliği Uygulamaları", 4, cinar),
+            RealCourse("3301752", "Bilgisayar Mimarisi ve Organizasyonu", 4, cinar),
             circuits,
             pastCloud,
             olderCloud,
@@ -329,6 +357,9 @@ public static class SeedData
 
     public const string RectorateEmail = "rektorluk@selcuk.edu.tr";
     public const string RectorateEmployeeNumber = "10011";
+    // Görev 38-D: Rektörlük hesabının görünen adı kurumun adıdır (kişi adı yok): "Selçuk Üniversitesi Rektörlüğü"
+    public const string RectorateFirstName = "Selçuk Üniversitesi";
+    public const string RectorateLastName = "Rektörlüğü";
 
     /// <summary>
     /// Görev 36: Rektörlük hesabı yoksa oluşturur (Görev 36 öncesi veritabanı). E-posta veya sicil no başkasında kayıtlıysa dokunmaz.
@@ -343,8 +374,8 @@ public static class SeedData
         var password = string.IsNullOrEmpty(demoPassword) ? TemporaryPasswordGenerator.Generate() : demoPassword;
         var user = new User
         {
-            Email = RectorateEmail, Title = "Prof. Dr.", FirstName = "Ali Rıza", LastName = "Demir",
-            FullName = User.BuildFullName("Prof. Dr.", "Ali Rıza", "Demir"),
+            Email = RectorateEmail, Title = "", FirstName = RectorateFirstName, LastName = RectorateLastName,
+            FullName = User.BuildFullName("", RectorateFirstName, RectorateLastName),
             EmployeeNumber = RectorateEmployeeNumber, Role = UserRole.Rektorluk, MustChangePassword = true
         };
         user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password);

@@ -41,8 +41,8 @@ public sealed class AiAnswerKeyTests : IDisposable
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var owner = new User
         {
-            Email = "saydogan@selcuk.edu.tr", Title = "Dr. Öğr. Üyesi", FirstName = "Şükrü", LastName = "Aydoğan",
-            FullName = "Dr. Öğr. Üyesi Şükrü Aydoğan", EmployeeNumber = "1", Role = Role, PasswordHash = "x"
+            Email = "oinan@selcuk.edu.tr", Title = "Doç. Dr.", FirstName = "Onur", LastName = "İNAN",
+            FullName = "Doç. Dr. Onur İNAN", EmployeeNumber = "1", Role = Role, PasswordHash = "x"
         };
         var other = new User { Email = "b@test", FullName = "Başka Hoca", EmployeeNumber = "2", Role = Role, PasswordHash = "x" };
         var course = new Course { Code = "3301767", Name = "Bulut Bilişim", AcademicTerm = term, EducationType = EducationType.Normal, ClassLevel = 4, Department = TestDepartments.New() };
@@ -140,9 +140,9 @@ public sealed class AiAnswerKeyTests : IDisposable
 
         Assert.Equal((1, 0, 1), (preview.Masking!.EmailCount, preview.Masking.NumberCount, preview.Masking.NameCount));
         var sent = spy.LastRequest!.Text;
-        Assert.DoesNotContain("saydogan@selcuk.edu.tr", sent);
-        Assert.DoesNotContain("Şükrü Aydoğan", sent);
-        Assert.Contains("Dr. Öğr. Üyesi [AD SOYAD] - E-posta: [E-POSTA]", sent);
+        Assert.DoesNotContain("oinan@selcuk.edu.tr", sent);
+        Assert.DoesNotContain("Onur İNAN", sent);
+        Assert.Contains("Doç. Dr. [AD SOYAD] - E-posta: [E-POSTA]", sent);
         Assert.Equal(preview.MaskedText, sent);
 
         var log = await _db.AiRequestLogs.SingleAsync();

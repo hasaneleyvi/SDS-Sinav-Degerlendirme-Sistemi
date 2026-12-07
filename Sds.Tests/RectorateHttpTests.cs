@@ -49,7 +49,7 @@ public sealed class RectorateHttpTests : IDisposable
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        foreach (var user in await db.Users.Where(u => u.Email == "rektorluk@selcuk.edu.tr" || u.Email == "hkaplan@selcuk.edu.tr").ToListAsync())
+        foreach (var user in await db.Users.Where(u => u.Email == "rektorluk@selcuk.edu.tr" || u.Email == "hornek@selcuk.edu.tr").ToListAsync())
         {
             user.PasswordHash = new PasswordHasher<User>().HashPassword(user, Password);
             user.MustChangePassword = false;
@@ -78,10 +78,10 @@ public sealed class RectorateHttpTests : IDisposable
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // Açılış verisi: Rektörlük her ortamda var; Teknoloji Fakültesi'nin Dekanlığı hkaplan; şablonlar ve kurallar fakülteye bağlı
+            // Açılış verisi: Rektörlük her ortamda var; Teknoloji Fakültesi'nin Dekanlığı hornek; şablonlar ve kurallar fakülteye bağlı
             Assert.True(await db.Users.AnyAsync(u => u.Role == UserRole.Rektorluk && u.EmployeeNumber == "10011"));
             var tech = await db.Faculties.Include(f => f.DeanUser).SingleAsync(f => f.Name == "Teknoloji Fakültesi");
-            Assert.Equal("hkaplan@selcuk.edu.tr", tech.DeanUser!.Email);
+            Assert.Equal("hornek@selcuk.edu.tr", tech.DeanUser!.Email);
             Assert.False(await db.OptikTemplates.AnyAsync(t => t.FacultyId == null));
             Assert.False(await db.GradingRules.AnyAsync(r => r.FacultyId == null));
         }
@@ -97,7 +97,7 @@ public sealed class RectorateHttpTests : IDisposable
         foreach (var url in new[] { "/yonetim", "/yonetim/bolumler", "/derslerim", "/yonetim/notlandirma" })
             Assert.Equal("/erisim-yok", PathOf(await rector.GetAsync(url)));
 
-        var (dean, deanSignIn) = await LoginAsync("hkaplan@selcuk.edu.tr");
+        var (dean, deanSignIn) = await LoginAsync("hornek@selcuk.edu.tr");
         Assert.Equal("/yonetim", PathOf(deanSignIn));
         foreach (var url in new[] { "/yonetim/yedekleme", "/yonetim/fakulteler", "/rektorluk" })
             Assert.Equal("/erisim-yok", PathOf(await dean.GetAsync(url)));

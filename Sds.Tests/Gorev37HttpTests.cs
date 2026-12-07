@@ -82,7 +82,7 @@ public sealed class Gorev37HttpTests : IDisposable
     [Fact]
     public async Task Removed_pages_are_closed_on_server_and_hidden_in_menu()
     {
-        await SetPasswordsAsync("rektorluk@selcuk.edu.tr", "hkaplan@selcuk.edu.tr", "myildirim@selcuk.edu.tr");
+        await SetPasswordsAsync("rektorluk@selcuk.edu.tr", "hornek@selcuk.edu.tr", "fbasciftci@selcuk.edu.tr");
 
         // Madde 6: Rektörlük Hata Kayıtları'nı göremez (menü, panel, sayfa); Dekanlık görür
         var rector = await LoginAsync("rektorluk@selcuk.edu.tr");
@@ -90,7 +90,7 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.Equal("/erisim-yok", PathOf(await rector.GetAsync("/yonetim/hata-kayitlari")));
 
         // Madde 8, 11, 13: Dekanlık Bologna / Değerlendirme Durumu / Sürekli İyileştirme (Fakülte) yok; Madde 9: Optik Şablonlar var
-        var dean = await LoginAsync("hkaplan@selcuk.edu.tr");
+        var dean = await LoginAsync("hornek@selcuk.edu.tr");
         var deanHome = await PageAsync(dean, "/yonetim");
         Assert.DoesNotContain("Bologna Aktarımı", deanHome);
         Assert.DoesNotContain("Değerlendirme Durumu", deanHome);
@@ -106,7 +106,7 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await dean.GetAsync("/yonetim/optik-ayarlari")).StatusCode);
 
         // Madde 9: bölüm başkanı Optik Şablonlar'ı göremez; Bologna ve Değerlendirme Durumu kalır
-        var head = await LoginAsync("myildirim@selcuk.edu.tr");
+        var head = await LoginAsync("fbasciftci@selcuk.edu.tr");
         var headHome = await PageAsync(head, "/yonetim");
         Assert.DoesNotContain("Optik Şablonlar", headHome);
         Assert.Contains("Bologna Aktarımı", headHome);
@@ -128,8 +128,8 @@ public sealed class Gorev37HttpTests : IDisposable
         using var scope = _factory.Services.CreateScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<AppDbContext>();
-        var head = await db.Users.SingleAsync(u => u.Email == "myildirim@selcuk.edu.tr");
-        var owner = await db.Users.SingleAsync(u => u.Email == "saydogan@selcuk.edu.tr");
+        var head = await db.Users.SingleAsync(u => u.Email == "fbasciftci@selcuk.edu.tr");
+        var owner = await db.Users.SingleAsync(u => u.Email == "oinan@selcuk.edu.tr");
         var bologna = sp.GetRequiredService<Sds.Web.Services.BolognaImportService>();
         var comparison = await bologna.CompareAsync(null, "bologna-2026-guz.json", head.Id, UserRole.BolumBaskani);
         Assert.True(comparison.Ok);
@@ -151,22 +151,22 @@ public sealed class Gorev37HttpTests : IDisposable
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var head = await db.Users.SingleAsync(u => u.Email == "myildirim@selcuk.edu.tr");
-        var aydogan = await db.Users.SingleAsync(u => u.Email == "saydogan@selcuk.edu.tr");
+        var head = await db.Users.SingleAsync(u => u.Email == "fbasciftci@selcuk.edu.tr");
+        var inan = await db.Users.SingleAsync(u => u.Email == "oinan@selcuk.edu.tr");
         var courses = await scope.ServiceProvider.GetRequiredService<Sds.Web.Services.CourseService>()
             .GetTermCoursesAsync(null, head.Id, UserRole.BolumBaskani);
 
         var cloud = courses.Single(c => c.Code == "3301767");
-        Assert.Equal("Dr. Öğr. Üyesi Şükrü Aydoğan", cloud.InstructorText);
+        Assert.Equal("Doç. Dr. Onur İNAN", cloud.InstructorText);
         var options = Sds.Web.Services.CourseService.InstructorOptions(courses);
-        Assert.Contains(options, o => o.UserId == aydogan.Id);
+        Assert.Contains(options, o => o.UserId == inan.Id);
         Assert.Equal(options.Count, options.DistinctBy(o => o.UserId).Count());
         // Tümü = hepsi; seçilen hoca = sadece onun (sorumlu olduğu) dersleri
         Assert.Equal(courses.Count, Sds.Web.Services.CourseService.FilterByInstructor(courses, null).Count);
-        var onlyAydogan = Sds.Web.Services.CourseService.FilterByInstructor(courses, aydogan.Id);
-        Assert.NotEmpty(onlyAydogan);
-        Assert.All(onlyAydogan, c => Assert.Contains(c.Instructors!, i => i.UserId == aydogan.Id));
-        Assert.DoesNotContain(onlyAydogan, c => c.Code == "3301778");
+        var onlyInan = Sds.Web.Services.CourseService.FilterByInstructor(courses, inan.Id);
+        Assert.NotEmpty(onlyInan);
+        Assert.All(onlyInan, c => Assert.Contains(c.Instructors!, i => i.UserId == inan.Id));
+        Assert.DoesNotContain(onlyInan, c => c.Code == "3301778");
     }
 
     [Fact]
@@ -189,14 +189,14 @@ public sealed class Gorev37HttpTests : IDisposable
     [Fact]
     public async Task Course_specific_plan_button_is_hidden_by_flag()
     {
-        await SetPasswordsAsync("saydogan@selcuk.edu.tr");
+        await SetPasswordsAsync("oinan@selcuk.edu.tr");
         int courseId;
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             courseId = await db.Courses.Where(c => c.Code == "3301767" && c.AcademicTerm.IsActive).Select(c => c.Id).SingleAsync();
         }
-        var html = await PageAsync(await LoginAsync("saydogan@selcuk.edu.tr"), $"/dersler/{courseId}");
+        var html = await PageAsync(await LoginAsync("oinan@selcuk.edu.tr"), $"/dersler/{courseId}");
         Assert.Contains("Değerlendirme Planı", html);
         Assert.DoesNotContain("Derse özel plan oluştur", html);
     }

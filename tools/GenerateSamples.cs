@@ -302,7 +302,7 @@ string[] header =
     "T.C. SELÇUK ÜNİVERSİTESİ TEKNOLOJİ FAKÜLTESİ",
     "Bilgisayar Mühendisliği - 3301767 Bulut Bilişim - Ara Sınav (2026-2027 Güz)",
     "Kitapçık: A - Süre: 60 dakika - 25 soru, her soru 4 puan",
-    "Öğretim Elemanı: Dr. Öğr. Üyesi Şükrü Aydoğan - E-posta: saydogan@selcuk.edu.tr",
+    "Öğretim Elemanı: Doç. Dr. Onur İNAN - E-posta: oinan@selcuk.edu.tr",
     "Öğrenci No: ..................   Ad Soyad: ..............................",
     "Öğretim elemanı nüshası: doğru cevaplar her sorunun altında yazılıdır."
 ];
