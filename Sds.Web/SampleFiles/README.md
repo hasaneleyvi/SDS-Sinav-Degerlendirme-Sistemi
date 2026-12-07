@@ -591,7 +591,7 @@ Yeni örnek dosyalar: `Ozel-Durumlar/bozuk-optik.txt`, `Ozel-Durumlar/bozuk-sini
 | 22 | Bologna sonrası Adım 5'te "Henüz öğrenme çıktısı eklenmedi" | adım her açılışta yeniden yüklenir; mesaj netleşti |
 
 ### Tarayıcı kontrolü
-1. Çıkış yapın → **giriş sayfası** (Görev 38-A Tasarım 4): kampüs fotoğrafı + lacivert katman; solda logo, büyük beyaz "Sınav Değerlendirme Sistemi", altın çizgi, "SELÇUK ÜNİVERSİTESİ"; sağda sol kenarı altın kart, altın "Giriş Yap"; altta "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır." Dar ekranda başlık kartın üstünde.
+1. Çıkış yapın → **giriş sayfası** (Görev 38-B Tasarım 5, deneme): solda kampüs fotoğrafı, üstte lacivert kutuda logo + "SELÇUK" / "ÜNİVERSİTESİ", alt köşede "© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır."; sağda beyaz zeminde "SDS", "Sınav Değerlendirme Sistemi", form; altta solda Şifremi Unuttum, sağda altın "Giriş Yap". Dar ekranda fotoğraf üstte kısa şerit.
 2. **`rektorluk@`**: menüde Hata Kayıtları yok, `/yonetim/hata-kayitlari` → "Erişim yok". İşlem Kayıtları filtreleri tek satır. Dekanlık Hesapları'nda "ders verdiği bölüm" yazısı yok.
 3. **`hkaplan@`**: menüde Bologna, Değerlendirme Durumu, Sürekli İyileştirme yok; Optik Şablonlar ve Hata Kayıtları var. Notlandırma Kuralları → plan: Ara Sınav ve Final satırlarında kilit, silme yok. Fakülte Raporu (2025-2026 Bahar): MM ve MKT satırlarında başkan adı. Şifre Talepleri: sadece başkan talepleri.
 4. **`myildirim@`**: Optik Şablonlar yok. Bölüm Dersleri: kartlarda öğretim elemanı adı; "Öğretim elemanı" → Şükrü Aydoğan seçilince sadece Bulut Bilişim. Bologna → `bologna-2026-guz.json` (0 / 3 / 10) → Bulut Bilişim AKTS 4.
@@ -614,3 +614,23 @@ Arka plan aynı kampüs fotoğrafı (`wwwroot/images/login-bg.jpg`) + lacivert k
 1. Geniş ekran (≥ 1200px) `/giris`: solda marka, sağda kart; kartın sol kenarı altın; "Giriş Yap" altın / lacivert yazı; fareyle üzerine gelince koyu altın, animasyon yok.
 2. Pencereyi 900px altına daraltın: marka (ortalı) kartın üstüne geçer. 375px (telefon): yatay kaydırma çubuğu yok, başlık satıra sığar.
 3. `/sifremi-unuttum` ve ilk girişteki `/sifre-degistir`: aynı düzen, formlar aynı.
+
+## Görev 38-B: Giriş sayfası Tasarım 5 (deneme, geri alınabilir)
+
+Tek commit: `git revert <38-B commit>` ile Tasarım 4'e (Görev 38-A) dönülür.
+
+| Önce (Görev 38-A, Tasarım 4) | Sonra (Görev 38-B, Tasarım 5) |
+|---|---|
+| Tam ekran fotoğraf + koyu lacivert katman; solda marka, sağda altın kenarlı kart | Ekran %50 / %50: **sol yarı** fotoğraf tüm yükseklikte, çok hafif lacivert katman (%12–22, fotoğraf net) |
+| Logo + büyük beyaz "Sınav Değerlendirme Sistemi" + "SELÇUK ÜNİVERSİTESİ" | Sol üstte yarı saydam lacivert kutu: logo + beyaz "SELÇUK", altında küçük "ÜNİVERSİTESİ" |
+| Telif satırı kartın altında | Telif satırı sol yarının alt köşesinde, küçük beyaz (sağdan kaldırıldı) |
+| Beyaz kart, sol kenarı altın | **Sağ yarı** beyaz zemin, içerik ortada: büyük lacivert "SDS", lacivert "Sınav Değerlendirme Sistemi", kısa altın çizgi; form doğrudan zeminde (kart, çerçeve, altın kenar yok) |
+| Tam genişlik "Giriş Yap", altında ortada "Şifremi Unuttum" | Tek satır: solda "Şifremi Unuttum", sağda altın zemin / lacivert yazı "Giriş Yap" |
+| 900px altında marka kartın üstünde | 900px altında fotoğraf üstte kısa şerit (220px; 600px altında 190px), form altta; yatay kaydırma yok |
+
+E-posta ve Şifre alanları (ikon, placeholder), "Giriş Yap" başlığı ve alt yazısı, hata mesajı aynı. e-Devlet, hızlı bağlantılar, "Beni Hatırla" yok; animasyon yok. Şifremi Unuttum ve Şifre Değiştir aynı düzeni (sağ yarı) kullanır; formları değişmedi.
+
+### Tarayıcı kontrolü (Görev 38-B)
+1. Geniş ekran `/giris`: sol yarı fotoğraf net, sol üstte lacivert kutu (logo, SELÇUK / ÜNİVERSİTESİ), sol altta telif. Sağ yarı beyaz, ortada SDS + sistem adı + altın çizgi + form; alt satırda solda Şifremi Unuttum, sağda altın Giriş Yap.
+2. 900px altı / 375px: fotoğraf üstte kısa şerit, form altta; yatay kaydırma yok.
+3. `/sifremi-unuttum` ve ilk girişte `/sifre-degistir`: aynı iki yarım düzen.

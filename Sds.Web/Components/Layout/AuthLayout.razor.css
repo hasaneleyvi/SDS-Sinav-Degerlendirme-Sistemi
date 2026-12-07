@@ -1,97 +1,118 @@
-/* Görev 38-A (Tasarım 4): renkler SdsTheme'den (MudThemeProvider'ın CSS değişkenleri):
+/* Görev 38-B (Tasarım 5, deneme): renkler SdsTheme'den (MudThemeProvider'ın CSS değişkenleri):
    lacivert = --mud-palette-primary (#0F1D40), altın = --mud-palette-secondary (#EBB805).
-   Kampüs fotoğrafı tam ekran + lacivert yarı saydam katman; solda marka, sağda kart. Animasyon yok. */
+   Sol yarı fotoğraf (çok hafif katman), sağ yarı beyaz form. Animasyon yok. */
 .auth-page {
     min-height: 100vh;
     display: flex;
     overflow-x: hidden;
+    background: #fff;
+}
+
+/* ---- Sol yarı: fotoğraf ---- */
+.auth-photo {
+    position: relative;
+    flex: 1 1 50%;
+    min-width: 0;
+    min-height: 100vh;
     background-color: var(--mud-palette-primary);
     background-image:
-        linear-gradient(rgba(var(--mud-palette-primary-rgb), 0.80), rgba(var(--mud-palette-primary-rgb), 0.88)),
+        linear-gradient(rgba(var(--mud-palette-primary-rgb), 0.12), rgba(var(--mud-palette-primary-rgb), 0.22)),
         url("/images/login-bg.jpg");
     background-size: cover;
     background-position: 60% center;
     background-repeat: no-repeat;
-    background-attachment: fixed;
 }
 
-.auth-main {
-    flex: 1;
+.auth-brand-box {
+    position: absolute;
+    top: 32px;
+    left: 32px;
+    max-width: calc(100% - 64px);
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 72px;
-    width: 100%;
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 40px 32px;
-    box-sizing: border-box;
-}
-
-/* ---- Sol: marka ---- */
-.auth-brand {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 22px 14px 16px;
+    border-radius: 10px;
+    background: rgba(var(--mud-palette-primary-rgb), 0.82);
     color: #fff;
 }
 
 .auth-logo {
-    height: 92px;
+    height: 64px;
     width: auto;
-    margin-bottom: 24px;
+    flex-shrink: 0;
 }
 
-.auth-system {
-    margin: 0;
-    font-size: 2.75rem;
+.auth-brand-name {
+    font-size: 1.6rem;
     font-weight: 700;
-    line-height: 1.15;
-    color: #fff;
-    overflow-wrap: break-word;
+    letter-spacing: 0.12em;
+    line-height: 1.1;
 }
 
-.auth-rule {
-    width: 72px;
-    height: 3px;
-    margin: 20px 0 14px;
-    border-radius: 2px;
-    background: var(--mud-palette-secondary);
-}
-
-.auth-university {
-    font-size: 0.9rem;
-    font-weight: 600;
-    letter-spacing: 0.16em;
+.auth-brand-sub {
+    margin-top: 2px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
     color: rgba(255, 255, 255, 0.85);
 }
 
-/* ---- Sağ: kart + telif ---- */
-.auth-side {
-    flex: 0 1 440px;
+.auth-footer {
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    bottom: 20px;
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- Sağ yarı: beyaz zemin, içerik ortada ---- */
+.auth-form-side {
+    flex: 1 1 50%;
     min-width: 0;
     display: flex;
-    flex-direction: column;
-}
-
-.auth-card {
-    width: 100%;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 32px;
     box-sizing: border-box;
-    padding: 36px 36px 28px;
-    border-left: 5px solid var(--mud-palette-secondary);
-    border-radius: 12px;
     background: #fff;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 
-.auth-footer {
-    margin-top: 20px;
-    font-size: 0.8rem;
-    letter-spacing: 0.02em;
-    color: rgba(255, 255, 255, 0.75);
-    text-align: center;
+.auth-form-wrap {
+    width: 100%;
+    max-width: 420px;
+}
+
+.auth-title {
+    margin-bottom: 28px;
+}
+
+.auth-sds {
+    font-size: 3.5rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    color: var(--mud-palette-primary);
+}
+
+.auth-system {
+    margin: 8px 0 0;
+    font-size: 1.25rem;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--mud-palette-primary);
+}
+
+.auth-rule {
+    width: 56px;
+    height: 3px;
+    margin-top: 14px;
+    border-radius: 2px;
+    background: var(--mud-palette-secondary);
 }
 
 /* Statik SSR'da MudTextField form post yapamadığı için yerleşik InputText kullanılıyor */
@@ -161,7 +182,17 @@
     color: #d32f2f;
 }
 
-/* Giriş düğmesi: altın zemin, lacivert yazı (Tasarım 4); hover koyu altın, geçiş animasyonu yok */
+/* Alanların altında tek satır: solda "Şifremi Unuttum", sağda "Giriş Yap" (Login.razor) */
+.auth-page ::deep .auth-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+/* Giriş düğmesi: altın zemin, lacivert yazı; hover koyu altın, geçiş animasyonu yok */
 .auth-page ::deep .auth-submit,
 .auth-page ::deep .auth-submit.mud-button-filled-primary {
     border-radius: 10px;
@@ -178,67 +209,54 @@
         color: var(--mud-palette-primary);
     }
 
-/* ---- Orta genişlik: iki sütun sığmıyorsa marka kartın üstüne geçer ---- */
+/* ---- Dar ekran: fotoğraf üstte kısa şerit, form altta; yatay kaydırma yok ---- */
 @media (max-width: 900px) {
-    .auth-main {
+    .auth-page {
         flex-direction: column;
-        justify-content: flex-start;
-        gap: 28px;
-        padding: 32px 16px;
     }
 
-    .auth-brand {
+    .auth-photo {
         flex: none;
-        align-items: center;
-        text-align: center;
-        width: 100%;
+        min-height: 220px;
     }
 
-    .auth-logo {
-        height: 72px;
-        margin-bottom: 16px;
+    .auth-brand-box {
+        top: 20px;
+        left: 16px;
+        max-width: calc(100% - 32px);
     }
 
-    .auth-system {
-        font-size: 2rem;
+    .auth-footer {
+        left: 16px;
+        right: 16px;
+        bottom: 12px;
     }
 
-    .auth-rule {
-        margin: 14px 0 10px;
-    }
-
-    .auth-side {
+    .auth-form-side {
         flex: none;
-        width: 100%;
-        max-width: 440px;
+        align-items: flex-start;
+        padding: 28px 16px 32px;
     }
 }
 
-/* ---- Dar ekran (telefon): iç boşluk az; mobilde sabit arka plan kaydırma sorunu yapmasın ---- */
 @media (max-width: 600px) {
-    .auth-page {
-        background-attachment: scroll;
-    }
-
-    .auth-main {
-        padding: 20px 12px;
-        gap: 20px;
-    }
-
-    .auth-card {
-        padding: 24px 18px 20px;
+    .auth-photo {
+        min-height: 190px;
     }
 
     .auth-logo {
-        height: 60px;
+        height: 48px;
+    }
+
+    .auth-brand-name {
+        font-size: 1.3rem;
+    }
+
+    .auth-sds {
+        font-size: 2.75rem;
     }
 
     .auth-system {
-        font-size: 1.6rem;
-    }
-
-    .auth-university {
-        font-size: 0.8rem;
-        letter-spacing: 0.12em;
+        font-size: 1.1rem;
     }
 }

@@ -1,27 +1,33 @@
 @* Giriş, şifremi unuttum ve şifre değiştirme için sade düzen (statik SSR, menü yok, JavaScript yok).
-   Görev 38-A (Tasarım 4): kampüs fotoğrafı tam ekran arka plan + lacivert yarı saydam katman;
-   solda marka (logo, büyük beyaz "Sınav Değerlendirme Sistemi", ince altın çizgi, küçük "SELÇUK ÜNİVERSİTESİ"),
-   sağda giriş kartı (sol kenarı altın, içerik @Body aynı) ve altında telif satırı.
-   Animasyon yok. Dar ekranda marka kartın üstüne geçer. *@
+   Görev 38-B (Tasarım 5, deneme): ekran ikiye bölünür.
+   Sol yarı: kampüs fotoğrafı (çok hafif lacivert katman), üstte yarı saydam lacivert kutu (logo, "SELÇUK", "ÜNİVERSİTESİ"),
+   alt köşede telif satırı. Sağ yarı: beyaz zemin, ortada büyük "SDS", "Sınav Değerlendirme Sistemi", altın çizgi
+   ve altında form (@Body; kart çerçevesi yok). Animasyon yok. Dar ekranda fotoğraf üstte kısa şerit, form altta. *@
 @inherits LayoutComponentBase
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 
 <div class="auth-page">
-    <main class="auth-main">
-        <section class="auth-brand">
+    <section class="auth-photo">
+        <div class="auth-brand-box">
             <img class="auth-logo" src="images/selcuk-logo.png" alt="Selçuk Üniversitesi" />
-            <h1 class="auth-system">Sınav Değerlendirme Sistemi</h1>
-            <div class="auth-rule" aria-hidden="true"></div>
-            @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
-            <div class="auth-university">SELÇUK ÜNİVERSİTESİ</div>
-        </section>
-
-        <div class="auth-side">
-            <div class="auth-card">
-                @Body
+            <div class="auth-brand-text">
+                @* Büyük harf doğrudan yazıldı: CSS text-transform Türkçe "İ" harfini bozabilir *@
+                <div class="auth-brand-name">SELÇUK</div>
+                <div class="auth-brand-sub">ÜNİVERSİTESİ</div>
             </div>
-            <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
+        </div>
+        <div class="auth-footer">© 2026 Selçuk Üniversitesi. Tüm hakları saklıdır.</div>
+    </section>
+
+    <main class="auth-form-side">
+        <div class="auth-form-wrap">
+            <header class="auth-title">
+                <div class="auth-sds">SDS</div>
+                <h1 class="auth-system">Sınav Değerlendirme Sistemi</h1>
+                <div class="auth-rule" aria-hidden="true"></div>
+            </header>
+            @Body
         </div>
     </main>
 </div>

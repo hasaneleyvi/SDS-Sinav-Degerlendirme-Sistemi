@@ -44,13 +44,13 @@
         <ValidationMessage For="() => Input.Password" />
     </div>
 
-    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
-               FullWidth="true" Size="Size.Large" Class="mt-2 auth-submit">Giriş Yap</MudButton>
+    @* Görev 38-B: tek satır — solda Şifremi Unuttum, sağda Giriş Yap *@
+    <div class="auth-actions">
+        <MudLink Href="/sifremi-unuttum" Typo="Typo.body2">Şifremi Unuttum</MudLink>
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                   Size="Size.Large" Class="px-8 auth-submit">Giriş Yap</MudButton>
+    </div>
 </EditForm>
-
-<MudText Typo="Typo.body2" Align="Align.Center" Class="mt-4">
-    <MudLink Href="/sifremi-unuttum">Şifremi Unuttum</MudLink>
-</MudText>
 
 @code {
     [CascadingParameter]
