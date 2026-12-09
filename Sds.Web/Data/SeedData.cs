@@ -182,8 +182,7 @@ public static class SeedData
         AddPlan(circuits, [new(ExamType.Final, 1, 100)]);   // tek final örneği
         AddPlan(pastCircuits, [new(ExamType.Final, 1, 100)]);
         var activeCloud = CreateCourse(term, bm, "3301767", "Bulut Bilişim", 4, instructor1);
-        // Görev 38-D: Züleyha YILMAZ ACAR bu dersin (sadece 2026-2027 Güz kaydının) yardımcısı — demo senaryosundaki "Yardımcı" rolü
-        activeCloud.CourseInstructors.Add(new CourseInstructor { Course = activeCloud, User = instructor2, Role = InstructorRole.Yardimci });
+        // Görev 40-C: Bulut Bilişim'de otomatik yardımcı YOK (Görev 38-D'de zacar@ vardı); sunumda oinan@ "Yardımcı Ekle" ile atar
         db.Courses.AddRange(
             activeCloud,
             dataScience,

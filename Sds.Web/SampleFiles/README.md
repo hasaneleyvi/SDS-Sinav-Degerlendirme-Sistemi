@@ -543,7 +543,7 @@ Referans değerler DEĞİŞMEDİ: Hoca dosyaları 15 giren / 30,13 / 24 / 24,47 
 | Dekanlık (Teknoloji Fakültesi) | `hornek@selcuk.edu.tr` | Prof. Dr. Humar KAHRAMANLI ÖRNEK | 10001 | `/yonetim`; Derslerim'de **3301571 Makine Öğrenmesi** (ders verdiği bölüm BM) |
 | Bölüm Başkanı (BM) | `fbasciftci@selcuk.edu.tr` | Prof. Dr. Fatih BAŞÇİFTÇİ | 10002 | Bölüm Dersleri (11 BM dersi); kendi dersleri 3301778 Büyük Veri Analitiği, 3301353 Mantık Devreleri-1 |
 | Öğretim Elemanı | `oinan@selcuk.edu.tr` | Doç. Dr. Onur İNAN | 10003 | Bulut Bilişim (tüm dönemler, sınav ve rapor verisi) + 3301570 Veri Tabanı Programlama |
-| Yardımcı | `zacar@selcuk.edu.tr` | Dr. Öğr. Üyesi Züleyha YILMAZ ACAR | 10004 | 2026-2027 Güz Bulut Bilişim **yardımcısı**; kendi dersleri 3301753 Veri Bilimi (derse özel plan 30/10/20/40) ve 3301573 Doğal Dil İşleme Temelleri |
+| Yardımcı | `zacar@selcuk.edu.tr` | Dr. Öğr. Üyesi Züleyha YILMAZ ACAR | 10004 | Görev 40-C: açılışta yardımcı DEĞİL (sunumda Bulut Bilişim'e elle eklenir, adım 2a); kendi dersleri 3301753 Veri Bilimi (derse özel plan 30/10/20/40) ve 3301573 Doğal Dil İşleme Temelleri |
 
 **Diğer demo hesapları (test için):** `salan@` (Prof. Dr. Selahattin ALAN, 10016) ve `icinar@` (Doç. Dr. İlkay ÇINAR, 10017) — sadece Kullanıcılar listesinde ve derslerinde; `myalin@` (Arş. Gör., yardımcı atama / "Yeni Ders Ekle" yok kuralı); `akurt@` (EEM başkanı), `coz@` (EEM, Devre Analizi); `karslan@` (MM başkanı), `sucar@` (MKT başkanı); `ftekin@` (Mimarlık ve Tasarım Fakültesi Dekanlığı) ve `daksoy@` (Mimarlık başkanı) sadece Development.
 
@@ -557,6 +557,7 @@ bu yüzden sunumdan hemen önce bir kez başlatın ve sunum bitene kadar yeniden
 |---|---|---|---|
 | 1 | `hornek@` (Dekanlık) | Menü → **Optik Şablonlar** | Tek satır: **Fakülte Formu (2026)** · Varsayılan · Sürüm 1 · 5 sınav. **Yeni Şablon** ile kod değişikliği olmadan şablon tanımlanabilir (Yönerge §3); kullanılmış sürüm değişince Sürüm 2 açılır, eski sınavlar Sürüm 1'de kalır. |
 | 2 | `fbasciftci@` (BM Başkanı) | **Bologna Aktarımı** → `bologna-2026-guz.json` ile karşılaştır → onayla uygula | Yeni ders **0** · Değişen ders **3** · ÖÇ değişikliği **10**; uygulayınca Bulut Bilişim (2026-2027 Güz) ÖÇ1–ÖÇ3'ü alır (Kriter 3) |
+| 2a | `oinan@` | **Derslerim** → Bulut Bilişim (2026-2027 Güz) → **Yardımcı Ekle** → **Züleyha YILMAZ ACAR** → Ekle | Görev 40-C: açılış verisinde Bulut Bilişim'in yardımcısı YOK; atama elle yapılır. Ders sayfasında Züleyha YILMAZ ACAR yardımcı olarak görünür; `zacar@` Derslerim'de Bulut Bilişim "Yardımcı" olarak görünür (Kriter 2) |
 | 3 | `oinan@` | **Derslerim** → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → **Yeni Sınav Girişi** (Çoktan Seçmeli) → Adım 1: `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx` (şablon seçmeden) | **15 öğrenci satırı + 2 cevap anahtarı**, listede 17 öğrenci; uyarı "Satır 11: öğrenci numarasında okunamayan hane var ("2133110 2")" |
 | 4 | `oinan@` | Adım 2: anahtar satırları A ve B otomatik seçili, 25 soru, Maksimum Puan 100, Puanları Dinamik Dağıt → Kaydet | Soru başı **4** puan |
 | 5 | `oinan@` | Adım 3: **Öneriler (2)** → Önerileri Kabul Et | `2133110 2` → 213311042 "8. hane okunamadı · ad soyad aynı"; `223301027` → 203301027 "2. hane farklı · ad soyad aynı"; **15 giren / 17** (Kriter 4) |
@@ -569,7 +570,7 @@ bu yüzden sunumdan hemen önce bir kez başlatın ve sunum bitene kadar yeniden
 | 12 | `oinan@` | Bulut Bilişim (2026-2027 Güz) → **Sürekli İyileştirme** | Eylem "ÖÇ3 … %61,8 kaldı", karar 2024-2025 Güz → uygulama 2025-2026 Bahar, sorular 17, 20, 23, durum Uygulandı · Etki **%61,8 (47/76) → %86,8 (66/76), +25,0** · not "ÖÇ3 tanımı değişti" (Yönerge §5, MÜDEK) |
 | 13 | `fbasciftci@` | **Bölüm Raporu** → dönem 2025-2026 Bahar | Bulut Bilişim: 40 öğrenci · **63,20** · **%82,5** · "Ölçülen ÖÇ 3/3 · en düşük ÖÇ3 %86,8" · tamamlandı |
 | 14 | `hornek@` | **Fakülte Raporu** → dönem 2025-2026 Bahar | BM: 1 ders · 63,20 · %82,5 — EEM: 1 ders (Devre Analizi) · **65,60** · **%87,5** — MM, MKT: ders yok |
-| 15 | `myalin@` (Arş. Gör.) / `oinan@` / `zacar@` | `myalin@` → Derslerim | **"Yeni Ders Ekle" yok** (Not 33). `oinan@` Veri Bilimi (`zacar@`'ın dersi) adresini açarsa erişim engellenir (Kriter 1). `zacar@` → Derslerim'de Bulut Bilişim "Yardımcı" (sadece 2026-2027 Güz; 2025-2026 Bahar kaydına erişemez). `oinan@` dersinde **Yardımcı Ekle** → `myalin@` (listenin başında) → Kaldır (Kriter 2). |
+| 15 | `myalin@` (Arş. Gör.) / `oinan@` / `zacar@` | `myalin@` → Derslerim | **"Yeni Ders Ekle" yok** (Not 33). `oinan@` Veri Bilimi (`zacar@`'ın dersi) adresini açarsa erişim engellenir (Kriter 1). `zacar@` → Derslerim'de Bulut Bilişim "Yardımcı" (adım 2a'dan sonra; sadece 2026-2027 Güz, 2025-2026 Bahar kaydına erişemez). `oinan@` dersinde **Yardımcı Ekle** → `myalin@` (listenin başında) → Kaldır (Kriter 2). |
 
 İsteğe bağlı: Adım 5 (ÖÇ matrisi) için Bologna'dan gelen ÖÇ1–ÖÇ3 kullanılır; hoca dosyasında B kitapçığının soru sırası bilinmiyor
 (**BELİRSİZ**), kitapçık eşleştirmesi elle girilir. Çift işaret göstermek için ayrı bir sınavda `Ozel-Durumlar/optik-cift-isaret-ornek.txt` +

@@ -137,7 +137,7 @@ Demo senaryosunda SADECE bu 5 rol kullanılır (sicil numaraları Görev 38 önc
 | Dekanlık (Admin) | hornek@selcuk.edu.tr | Prof. Dr. Humar KAHRAMANLI ÖRNEK (10001) | — (Teknoloji Fakültesi Dekanlığı; Görev 31: ders verdiği bölüm BM) | Makine Öğrenmesi (3301571; eski Mühendislik Etiği 3301790 yerine) |
 | Bölüm Başkanı (BM) | fbasciftci@selcuk.edu.tr | Prof. Dr. Fatih BAŞÇİFTÇİ (10002) | BM | Büyük Veri Analitiği (3301778), Mantık Devreleri-1 (3301353) |
 | Öğretim Elemanı | oinan@selcuk.edu.tr | Doç. Dr. Onur İNAN (10003) | BM | Bulut Bilişim (3301767; geçmiş dönemler dahil), Veri Tabanı Programlama (3301570) |
-| Yardımcı | zacar@selcuk.edu.tr | Dr. Öğr. Üyesi Züleyha YILMAZ ACAR (10004) | BM | 2026-2027 Güz Bulut Bilişim YARDIMCISI; kendi dersleri Veri Bilimi (3301753, plan 30/10/20/40), Doğal Dil İşleme Temelleri (3301573) |
+| Yardımcı | zacar@selcuk.edu.tr | Dr. Öğr. Üyesi Züleyha YILMAZ ACAR (10004) | BM | Görev 40-C: açılışta hiçbir derste yardımcı DEĞİL (sunumda `oinan@` Bulut Bilişim → Yardımcı Ekle ile atar); kendi dersleri Veri Bilimi (3301753, plan 30/10/20/40), Doğal Dil İşleme Temelleri (3301573) |
 
 **Diğer demo hesapları (test için; senaryoda kullanılmaz):**
 - salan@ — Prof. Dr. Selahattin ALAN (10016, BM, gerçek): İşletim Sistemleri (3301352), Web Tasarımı (3301567).
@@ -272,6 +272,7 @@ Bölümler: Bilgisayar Mühendisliği (BM), Elektrik-Elektronik Mühendisliği (
 Ayrıntılı tablo (her adımın beklenen değeri): SampleFiles/README.md → "Sunum senaryosu (Faz 4)". Şifre `Sds12345*` (Development). Uygulamayı sunumdan önce BİR KEZ başlatın (her başlatmada demo verisi sıfırlanır).
 1. `hornek@` → Optik Şablonlar: tek şablon **Fakülte Formu (2026)**, varsayılan, Sürüm 1, 5 sınav; "Yeni Şablon" ile kod değişikliği olmadan tanım (§3), değişiklikte Sürüm 2 (§6).
 2. `fbasciftci@` → Bologna Aktarımı → `bologna-2026-guz.json`: **0 / 3 / 10** → uygula (Bulut Bilişim ÖÇ1–ÖÇ3 gelir; Kriter 3).
+2a. `oinan@` → Bulut Bilişim (2026-2027 Güz) → **Yardımcı Ekle** → Züleyha YILMAZ ACAR (Görev 40-C: açılışta yardımcı yok).
 3. `oinan@` → Bulut Bilişim (2026-2027 Güz) → Ara Sınav → Yeni Sınav Girişi → Adım 1 `Hoca/ornek_optik_cikti.txt` + `Hoca/Sinif_Listesi.xlsx`: **15 satır + 2 anahtar**, 17 öğrenci, "Satır 11 … okunamayan hane".
 4. Adım 2: A/B anahtarı otomatik, 25 soru × **4** puan.
 5. Adım 3: **2 öneri** (8. hane okunamadı; 2. hane farklı) → kabul → **15 / 17** (Kriter 4).
@@ -284,7 +285,7 @@ Ayrıntılı tablo (her adımın beklenen değeri): SampleFiles/README.md → "S
 12. Sürekli İyileştirme (2026-2027 Güz ders sayfası): ÖÇ3 **%61,8 → %86,8 (+25,0)**, sorular 17, 20, 23 (§5 MÜDEK).
 13. `fbasciftci@` → Bölüm Raporu (2025-2026 Bahar): Bulut Bilişim 40 öğrenci, 63,20, %82,5.
 14. `hornek@` → Fakülte Raporu (2025-2026 Bahar): BM 63,20 / %82,5 · EEM **65,60 / %87,5**.
-15. `myalin@` (Arş. Gör.) → Derslerim: "Yeni Ders Ekle" YOK; `oinan@` Veri Bilimi (`zacar@`'ın dersi) adresine erişemez (Kriter 1); `zacar@` Bulut Bilişim'in sadece 2026-2027 Güz kaydında yardımcı (2025-2026 Bahar kaydına erişemez); `oinan@` Yardımcı Ekle/Kaldır `myalin@` (Kriter 2).
+15. `myalin@` (Arş. Gör.) → Derslerim: "Yeni Ders Ekle" YOK; `oinan@` Veri Bilimi (`zacar@`'ın dersi) adresine erişemez (Kriter 1); `zacar@` (adım 2a'dan sonra) Bulut Bilişim'in sadece 2026-2027 Güz kaydında yardımcı (2025-2026 Bahar kaydına erişemez); `oinan@` Yardımcı Ekle/Kaldır `myalin@` (Kriter 2).
 
 ## Önemli kurallar / kararlar
 - **Optik şablonlar (Faz 4, Not 24):** hazır tek şablon "Fakülte Formu (2026)". Yeni hazır şablon KODA eklenmez; Dekanlık ekrandan tanımlar (Yönerge §3). Örnek optik dosyaları Fakülte Formu düzeninde üretilir (`tools/GenerateSamples.cs`); testlerde ikinci düzen gerekiyorsa `TestSamples.AlternativeForm()` ile test içinde tanımlanır.

@@ -115,10 +115,18 @@ public sealed class Gorev38Tests : IDisposable
         Assert.Equal([30, 10, 20, 40], plan);
     }
 
+    // Görev 40-C: açılış verisinde yardımcı YOK; oinan@ sunumda "Yardımcı Ekle" ile zacar@'ı aktif dönemin Bulut Bilişim'ine atar
     [Fact]
     public async Task Assistant_is_only_on_active_term_cloud_computing()
     {
+        Assert.False(await _db.CourseInstructors.AnyAsync(i => i.Role == InstructorRole.Yardimci));
+
         var zacar = await UserAsync("zacar@selcuk.edu.tr");
+        var oinan = await UserAsync("oinan@selcuk.edu.tr");
+        var activeCloud = await _db.Courses.Where(c => c.Code == "3301767" && c.AcademicTerm.IsActive).Select(c => c.Id).SingleAsync();
+        var added = await Get<CourseService>().AddAssistantAsync(activeCloud, zacar.Id, oinan.Id, UserRole.OgretimUyesi);
+        Assert.True(added.Ok, added.Error);
+
         var assistantOf = await _db.CourseInstructors.AsNoTracking()
             .Where(i => i.UserId == zacar.Id && i.Role == InstructorRole.Yardimci)
             .Select(i => new { i.Course.Code, i.Course.AcademicTerm.IsActive }).ToListAsync();
