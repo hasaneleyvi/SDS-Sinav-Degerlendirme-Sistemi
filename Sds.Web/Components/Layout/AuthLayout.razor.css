@@ -223,6 +223,45 @@
         color: var(--mud-palette-primary);
     }
 
+/* ---- Görev 39: Şifre Değiştir sayfası (auth-page--compact) tek ekrana sığsın ----
+   Sadece geniş ekranda (mobil düzen aynı). Yazı tipi, renk, metin aynı; yalnızca boyut ve boşluklar küçülür.
+   Giriş sayfası bu sınıfı almadığı için etkilenmez. */
+@media (min-width: 901px) {
+    .auth-page--compact .auth-form-side {
+        padding: 20px 32px;
+    }
+
+    .auth-page--compact .auth-title {
+        margin-bottom: 18px;
+    }
+
+    .auth-page--compact .auth-sds {
+        font-size: 3rem;
+    }
+
+    .auth-page--compact .auth-system {
+        margin-top: 6px;
+        font-size: 1.6rem;
+    }
+
+    .auth-page--compact .auth-rule {
+        margin-top: 10px;
+    }
+
+    .auth-page--compact ::deep .auth-field {
+        margin-bottom: 12px;
+    }
+
+        .auth-page--compact ::deep .auth-field label {
+            margin-bottom: 4px;
+        }
+
+    .auth-page--compact ::deep .auth-input {
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+}
+
 /* ---- Dar ekran: fotoğraf üstte kısa şerit, form altta; yatay kaydırma yok ---- */
 @media (max-width: 900px) {
     .auth-page {

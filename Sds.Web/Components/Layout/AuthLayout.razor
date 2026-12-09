@@ -2,12 +2,15 @@
    Görev 38-B (Tasarım 5; Görev 38-G ile kalıcı tasarım): ekran ikiye bölünür.
    Sol yarı: kampüs fotoğrafı (çok hafif lacivert katman), sol üstte kutusuz logo + tek satır "Selçuk Üniversitesi"
    (Görev 38-C: Cormorant Garamond, gölgeli beyaz), alt köşede telif satırı. Sağ yarı: beyaz zemin, ortada (Görev 38-G: yatay ortalı, Poppins) büyük "SDS", "Sınav Değerlendirme Sistemi", altın çizgi
-   ve altında form (@Body; kart çerçevesi yok). Animasyon yok. Dar ekranda fotoğraf üstte kısa şerit, form altta. *@
+   ve altında form (@Body; kart çerçevesi yok). Animasyon yok. Dar ekranda fotoğraf üstte kısa şerit, form altta.
+   Görev 39: /sifre-degistir sayfasında ek "auth-page--compact" sınıfı → başlık ve boşluklar sıkılaşır (sadece geniş ekranda),
+   form tek ekrana sığar. Giriş ve Şifremi Unuttum bu sınıfı almaz (görünümleri aynı). *@
 @inherits LayoutComponentBase
+@inject NavigationManager Navigation
 
 <MudThemeProvider Theme="SdsTheme.Theme" />
 
-<div class="auth-page">
+<div class="@PageClass">
     <section class="auth-photo">
         <div class="auth-brand">
             <img class="auth-logo" src="images/selcuk-logo.png" alt="" />
@@ -27,3 +30,11 @@
         </div>
     </main>
 </div>
+
+@code {
+    // Görev 39: sadece görünüm — Şifre Değiştir sayfasında sıkı düzen sınıfı (giriş sayfası aynı kalır)
+    private string PageClass =>
+        Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("sifre-degistir", StringComparison.OrdinalIgnoreCase)
+            ? "auth-page auth-page--compact"
+            : "auth-page";
+}
