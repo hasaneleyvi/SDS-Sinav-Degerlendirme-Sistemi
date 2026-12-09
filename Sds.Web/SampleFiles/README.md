@@ -725,3 +725,21 @@ Sağ yarıda "Giriş Yap" başlığı ve "Sisteme erişim için bilgilerinizi gi
 6. `zacar@`: Derslerim (2026-2027 Güz) Veri Bilimi, Doğal Dil İşleme Temelleri ve **Bulut Bilişim (Yardımcı)**; Bulut Bilişim'de sınav girişi açık, Yardımcı Ekle / plan değişikliği yok; 2025-2026 Bahar Bulut Bilişim adresi → erişim yok.
 
 Testler: `Gorev38Tests` (15), `Gorev37HttpTests` (+1, giriş başlığı ve yerel font).
+
+## Görev 40: 5 küçük düzenleme (09-12-2026)
+Yeni örnek dosya yok. Referans değerler aynı: Hoca **30,13 / 24 / 24,47 / 84 / 0** · Bahar Ara Sınav **62,74 / %92,1** · Dönem **63,20 / %82,5** · EEM **65,60 / %87,5**. Hepsi **BİZİM EKLEME**.
+
+| Madde | Önce | Sonra |
+|---|---|---|
+| 40-A Hızlı Tur | Üst çubukta "?" → rol turu; `UserTourView` tablosu | Düğme, tur ve tablo yok (migration RemoveUserTourViews) |
+| 40-B Sicil No | Formda elle yazılıyordu | "Otomatik atanacak"; kaydedince en büyük + 1 (demo'da ilk yeni kullanıcı **10018**); Düzenle'de salt okunur |
+| 40-C Yardımcı | `zacar@` açılışta Bulut Bilişim yardımcısı | Açılışta yardımcı yok; sunum adımı **2a** ile elle eklenir |
+| 40-D Soru Analizi | Kitapçık A/B tablosu yatay kayıyordu | Sayfaya sığar (küçük yazı, başlıklar satır kırar); soru sayısı > 25 uyarısı kutu içinde |
+| 40-E Soru Ayarları | Eşit Dağıt + Tek soru düğmeleri | Düğmeler yok; soru sayısı değişince otomatik eşit dağıtım, 1 soru → S1 = 100 |
+
+### Tarayıcı kontrolü (Görev 40)
+1. Herhangi bir hesapla giriş → üst çubukta "?" düğmesi yok.
+2. `fbasciftci@` → Kullanıcılar → Yeni Kullanıcı: Sicil No "Otomatik atanacak" (yazılamaz) → kaydet → listede **10018**. Düzenle → Sicil No salt okunur 10018.
+3. `zacar@` → Derslerim: sadece Veri Bilimi ve Doğal Dil İşleme Temelleri. `oinan@` → Bulut Bilişim → Yardımcı Ekle → Züleyha YILMAZ ACAR → `zacar@` Derslerim'de Bulut Bilişim "Yardımcı".
+4. `oinan@` → Bulut Bilişim → Ara Sınav → Adım 1 `Demo-Veri/optik-ornek.txt` + sınıf listesi → Adım 4 Soru Analizi A/B: yatay kaydırma çubuğu yok, A–E yüzdeleri ve En Çok Yanlış aynı anda görünür. Adım 2'de Soru Sayısı 30 → alanın altında "Bu optik şablon en fazla 25 soru okuyabilir…" uyarısı.
+5. `oinan@` → Veri Tabanı Programlama (2026-2027 Güz) → plan bileşeni (ör. Final) → Yeni Sınav Girişi → **Açık Uçlu** → Soru Ayarları: düğme yok; Soru Sayısı 3 → 33,33 / 33,33 / 33,34; 1 → S1 = 100; bir puanı 50 yap → "Toplam … / 100" kırmızı, Kaydet pasif.
