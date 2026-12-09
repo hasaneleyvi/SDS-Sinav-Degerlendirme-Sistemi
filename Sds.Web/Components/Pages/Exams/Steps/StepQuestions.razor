@@ -22,27 +22,25 @@ else
         </MudText>
     }
     <MudGrid Class="mb-2">
-        <MudItem xs="12" sm="4">
+        <MudItem xs="12" sm="6">
             <MudNumericField T="int" Value="_count" ValueChanged="OnCountChanged" Label="@(Mixed ? "Açık Uçlu Soru Sayısı" : "Soru Sayısı")"
                              Min="1" Max="OpenEndedExamService.MaxQuestionCount" Variant="Variant.Outlined" Disabled="Locked" />
         </MudItem>
-        <MudItem xs="12" sm="4">
+        <MudItem xs="12" sm="6">
             @* Görev 31-B (26a): Maksimum Puan sabit 100, sadece gösterilir (sunucu da 100 dışını reddeder) *@
             <MudTextField T="string" Value="@ExamLabels.Points(_maxScore)" ReadOnly="true" Variant="Variant.Outlined"
                           Label="@(Mixed ? "Sınavın Maksimum Puanı (toplam)" : "Maksimum Puan")" HelperText="Sabit: 100 (değiştirilemez)" />
         </MudItem>
-        <MudItem xs="12" sm="4" Class="d-flex align-center flex-wrap gap-2">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Balance"
-                       OnClick="Distribute" Disabled="Locked">Eşit Dağıt</MudButton>
-            @if (!Mixed)
-            {
-                @* Proje / Ödev / Uygulama gibi tek notlu bileşenler: 1 soru, puanı = maksimum puan *@
-                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.LooksOne"
-                           OnClick="SingleQuestion" Disabled="Locked">Tek soru (toplam puan)</MudButton>
-            }
-        </MudItem>
     </MudGrid>
 
+    @* Görev 40-E: "Eşit Dağıt" ve "Tek soru (toplam puan)" kaldırıldı. Soru sayısı değişince puanlar otomatik eşit dağıtılır
+       (yuvarlama farkı son soruya; 1 soru → S1 = 100); puanlar elle değiştirilebilir, toplam tutmazsa Kaydet pasif. *@
+    @if (!Locked)
+    {
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">
+            Soru sayısı değişince puanlar otomatik eşit dağıtılır; isterseniz her sorunun puanını elle değiştirebilirsiniz.
+        </MudText>
+    }
     <MudText Typo="Typo.subtitle2" Class="mb-1">@(Mixed ? "Açık Uçlu Soru Puanları" : "Soru Puanları")</MudText>
     <div class="d-flex flex-wrap gap-2 mb-2">
         @for (var i = 0; i < _points.Count; i++)
@@ -163,31 +161,26 @@ else
             _count = _state.Questions.Count;
             _points = _state.Questions.Select(q => q.MaxPoints).ToList();
         }
-        else if (SingleGrade && !Mixed)
-            SingleQuestion();
         else
         {
+            // Tek notlu bileşen (Proje, Ödev, Uygulama): 1 soru → S1 = maksimum puan (eski "Tek soru" ile aynı sonuç).
             // Karma varsayılanı: 3 açık uçlu soru (100 − 60 = 40 → 13,33 + 13,33 + 13,34)
-            if (Mixed)
+            if (SingleGrade && !Mixed)
+                _count = 1;
+            else if (Mixed)
                 _count = 3;
             Distribute();
         }
     }
 
-    // Kısayol: 1 soru, puanı maksimum puan (not doğrudan "toplam puan" olarak girilir)
-    private void SingleQuestion()
-    {
-        _count = 1;
-        _points = [_maxScore];
-    }
-
+    // Görev 40-E: soru sayısı değişince puanlar her zaman otomatik eşit dağıtılır (elle girilen puanlar yeniden dağıtılır)
     private void OnCountChanged(int value)
     {
         _count = Math.Clamp(value, 1, OpenEndedExamService.MaxQuestionCount);
         Distribute();
     }
 
-    // Varsayılan: eşit dağıtım (100 / 3 → 33,33 + 33,33 + 33,34); kullanıcı sonra düzenleyebilir
+    // Eşit dağıtım (100 / 3 → 33,33 + 33,33 + 33,34; yuvarlama farkı son soruya); kullanıcı sonra düzenleyebilir
     private void Distribute() => _points = Target > 0 ? AnswerKeyService.DistributePoints(Target, _count) : [];
 
     /// <summary>Karma: ÇS bölüm puanı (anahtar ayarı) değişince sihirbaz yeniden yükletir.</summary>

@@ -92,3 +92,37 @@ public sealed class Gorev40StaticTests
         Assert.Contains("<MudAlert Severity=\"Severity.Warning\" Dense=\"true\" Class=\"mt-2\">@_questionCountError</MudAlert>", step);
     }
 }
+
+/// <summary>Görev 40-E: açık uçlu "Soru Ayarları" — Eşit Dağıt / Tek soru düğmeleri yok, soru sayısı değişince otomatik eşit dağıtım.</summary>
+public sealed class Gorev40OpenEndedTests
+{
+    private static string StepQuestions() =>
+        File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Sds.Web",
+            "Components", "Pages", "Exams", "Steps", "StepQuestions.razor")));
+
+    [Fact]
+    public void Equal_and_single_question_buttons_are_removed_and_count_change_distributes()
+    {
+        var source = StepQuestions();
+        Assert.DoesNotContain(">Eşit Dağıt</MudButton>", source);
+        Assert.DoesNotContain(">Tek soru (toplam puan)</MudButton>", source);
+        Assert.DoesNotContain("SingleQuestion", source);
+        Assert.Contains("ValueChanged=\"OnCountChanged\"", source);
+        Assert.Contains("_count = Math.Clamp(value, 1, OpenEndedExamService.MaxQuestionCount);\n        Distribute();", source.Replace("\r\n", "\n"));
+        // Toplam 100 değilse Kaydet pasif (eski kural)
+        Assert.Contains("Disabled=\"@(_busy || !TotalOk || Locked)\" OnClick=\"SaveAsync\">Kaydet</MudButton>", source);
+    }
+
+    [Theory]
+    [InlineData(1, "100")]
+    [InlineData(3, "33,33|33,33|33,34")]
+    [InlineData(4, "25|25|25|25")]
+    [InlineData(7, "14,28|14,28|14,28|14,28|14,28|14,28|14,32")]
+    public void Count_change_distributes_100_with_remainder_on_last(int count, string expected)
+    {
+        var points = AnswerKeyService.DistributePoints(100, count);
+
+        Assert.Equal(expected, string.Join("|", points.Select(p => p.ToString("0.##", new System.Globalization.CultureInfo("tr-TR")))));
+        Assert.Equal(100m, points.Sum());
+    }
+}
