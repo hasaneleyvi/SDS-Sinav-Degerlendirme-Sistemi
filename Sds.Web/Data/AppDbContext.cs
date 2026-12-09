@@ -42,7 +42,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ExamEvaluation> ExamEvaluations => Set<ExamEvaluation>();
     public DbSet<ImprovementAction> ImprovementActions => Set<ImprovementAction>();
     public DbSet<QuestionBankLink> QuestionBankLinks => Set<QuestionBankLink>();
-    public DbSet<UserTourView> UserTourViews => Set<UserTourView>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -395,14 +394,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.BankKey).HasMaxLength(64);
             e.Property(x => x.CreatedByName).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
-        });
-
-        // Hızlı Tur görüldü kaydı (Görev 33): kullanıcı + tur başına bir satır; kullanıcı silinirse satır da silinir
-        modelBuilder.Entity<UserTourView>(e =>
-        {
-            e.HasIndex(x => new { x.UserId, x.TourKey }).IsUnique();
-            e.Property(x => x.TourKey).HasMaxLength(40);
-            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Yapay zekâ istek kaydı (Görev 26): sınava/kullanıcıya yabancı anahtar YOK (sınav silinse de kayıt kalır)
