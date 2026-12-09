@@ -128,8 +128,9 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         if (!allowed || !AssignableRoles(actorRole).Contains(form.Role))
             return Result(UserActionStatus.Forbidden);
 
-        var (title, first, last, email, number) = Normalize(form);
-        var errors = Validate(title, first, last, email, number);
+        // Görev 40-B: formdaki sicil no kullanılmaz; sunucu kaydederken verir (NextEmployeeNumberAsync)
+        var (title, first, last, email) = Normalize(form);
+        var errors = Validate(title, first, last, email);
         // Başkanın eklediği kullanıcı otomatik olarak başkanın bölümüne girer; Dekanlık bölümü formdan seçer (sadece kendi fakültesi)
         var department = actorRole == UserRole.BolumBaskani ? actorDepartment : form.DepartmentId;
         errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
@@ -137,7 +138,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         int? deanDepartment = form.Role == UserRole.Admin && actorRole == UserRole.Rektorluk ? form.DepartmentId : null;
         if (form.Role == UserRole.Admin)
             errors.AddRange(await DeanDepartmentErrorsAsync(null, deanDepartment));
-        errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: null));
+        errors.AddRange(await DuplicateErrorsAsync(email, exceptUserId: null));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
 
@@ -145,7 +146,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         {
             Title = title, FirstName = first, LastName = last,
             FullName = User.BuildFullName(title, first, last),
-            Email = email, EmployeeNumber = number, Role = form.Role,
+            Email = email, EmployeeNumber = await NextEmployeeNumberAsync(), Role = form.Role,
             DepartmentId = form.Role == UserRole.Admin ? deanDepartment : department,
             IsActive = true, MustChangePassword = true
         };
@@ -153,14 +154,24 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         var temporaryPassword = TemporaryPasswordGenerator.Generate();
         user.PasswordHash = _hasher.HashPassword(user, temporaryPassword);
         db.Users.Add(user);
-        try
+        // Eşzamanlı iki istekte benzersiz indeks (e-posta, sicil no) son savunma hattıdır: aynı sicil alındıysa
+        // bir sonraki numarayla tekrar denenir; e-posta çakışmasında denemeler biter ve hata döner.
+        for (var attempt = 1; ; attempt++)
         {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            // Eşzamanlı iki istekte benzersiz indeks son savunma hattıdır
-            return new UserActionResult { Status = UserActionStatus.Invalid, Errors = ["Bu e-posta veya sicil no zaten kayıtlı."] };
+            try
+            {
+                await db.SaveChangesAsync();
+                break;
+            }
+            catch (DbUpdateException) when (attempt < 3)
+            {
+                user.EmployeeNumber = await NextEmployeeNumberAsync();
+            }
+            catch (DbUpdateException)
+            {
+                db.Entry(user).State = EntityState.Detached;
+                return new UserActionResult { Status = UserActionStatus.Invalid, Errors = ["Bu e-posta veya sicil no zaten kayıtlı."] };
+            }
         }
         // Geçici şifre kayda YAZILMAZ
         await _audit.LogAsync(AuditAction.UserCreated, actorUserId,
@@ -199,13 +210,14 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         if (user.Role == UserRole.BolumBaskani && department != user.DepartmentId)
             return Invalid("Bölüm başkanının bölümü değiştirilemez. " + HeadRoleMessage);
 
-        var (title, first, last, email, number) = Normalize(form);
-        var errors = Validate(title, first, last, email, number);
+        // Görev 40-B: sicil no düzenlemede değişmez (formdaki değer kullanılmaz)
+        var (title, first, last, email) = Normalize(form);
+        var errors = Validate(title, first, last, email);
         if (actorRole is UserRole.Admin or UserRole.Rektorluk)
             errors.AddRange(await DepartmentErrorsAsync(form.Role, department, faculty));
         if (form.Role == UserRole.Admin && department != user.DepartmentId)
             errors.AddRange(await DeanDepartmentErrorsAsync(user.Id, department));
-        errors.AddRange(await DuplicateErrorsAsync(email, number, exceptUserId: user.Id));
+        errors.AddRange(await DuplicateErrorsAsync(email, exceptUserId: user.Id));
         if (errors.Count > 0)
             return new UserActionResult { Status = UserActionStatus.Invalid, Errors = errors };
 
@@ -215,7 +227,6 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         user.LastName = last;
         user.FullName = User.BuildFullName(title, first, last);
         user.Email = email;
-        user.EmployeeNumber = number;
         user.Role = form.Role;
         user.DepartmentId = department;
         await db.SaveChangesAsync();
@@ -336,14 +347,30 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
     private async Task<bool> IsLastActiveAdminAsync(int adminId) =>
         !await db.Users.AnyAsync(u => u.Id != adminId && u.Role == UserRole.Admin && u.IsActive);
 
-    private static (string Title, string First, string Last, string Email, string Number) Normalize(UserForm form) =>
+    /// <summary>Görev 40-B: ilk sicil no (hiç sayısal sicil yoksa).</summary>
+    public const long FirstEmployeeNumber = 10001;
+
+    /// <summary>
+    /// Görev 40-B: yeni kullanıcının sicil nosu = mevcut en büyük SAYISAL sicil + 1 (en az <see cref="FirstEmployeeNumber"/>,
+    /// demo verisinde 10018). Rakam olmayan eski siciller yok sayılır. Benzersizlik veritabanındaki tekil indeksle de korunur.
+    /// </summary>
+    public async Task<string> NextEmployeeNumberAsync()
+    {
+        var numbers = await db.Users.AsNoTracking().Select(u => u.EmployeeNumber).ToListAsync();
+        var max = numbers
+            .Select(n => n.Length is > 0 and <= 18 && n.All(char.IsAsciiDigit) ? long.Parse(n, System.Globalization.CultureInfo.InvariantCulture) : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        return Math.Max(max + 1, FirstEmployeeNumber).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static (string Title, string First, string Last, string Email) Normalize(UserForm form) =>
         ((form.Title ?? string.Empty).Trim(),
          (form.FirstName ?? string.Empty).Trim(),
          (form.LastName ?? string.Empty).Trim(),
-         (form.Email ?? string.Empty).Trim().ToLowerInvariant(),
-         (form.EmployeeNumber ?? string.Empty).Trim());
+         (form.Email ?? string.Empty).Trim().ToLowerInvariant());
 
-    private static List<string> Validate(string title, string first, string last, string email, string number)
+    private static List<string> Validate(string title, string first, string last, string email)
     {
         var errors = new List<string>();
         if (!Titles.Contains(title))
@@ -360,20 +387,14 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
             errors.Add("E-posta zorunludur.");
         else if (!EmailRegex().IsMatch(email))
             errors.Add($"E-posta {EmailDomain} uzantılı olmalıdır (örn. akaya{EmailDomain}).");
-        if (number.Length == 0)
-            errors.Add("Sicil no zorunludur.");
-        else if (!number.All(char.IsAsciiDigit) || number.Length > 20)
-            errors.Add("Sicil no sadece rakamlardan oluşmalıdır.");
         return errors;
     }
 
-    private async Task<List<string>> DuplicateErrorsAsync(string email, string number, int? exceptUserId)
+    private async Task<List<string>> DuplicateErrorsAsync(string email, int? exceptUserId)
     {
         var errors = new List<string>();
         if (email.Length > 0 && await db.Users.AnyAsync(u => u.Email == email && u.Id != exceptUserId))
             errors.Add("Bu e-posta adresi başka bir kullanıcıda kayıtlı.");
-        if (number.Length > 0 && await db.Users.AnyAsync(u => u.EmployeeNumber == number && u.Id != exceptUserId))
-            errors.Add("Bu sicil no başka bir kullanıcıda kayıtlı.");
         return errors;
     }
 

@@ -34,8 +34,10 @@
             <MudTextField T="string" @bind-Value="_form.Email" Label="E-posta" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
                           Variant="Variant.Outlined" MaxLength="150" InputType="InputType.Email"
                           HelperText="@($"{UserManagementService.EmailDomain} uzantılı olmalıdır")" />
-            <MudTextField T="string" @bind-Value="_form.EmployeeNumber" Label="Sicil No" Required="true" autocomplete="off" spellcheck="false" writingsuggestions="false"
-                          Variant="Variant.Outlined" MaxLength="20" />
+            @* Görev 40-B: Sicil No elle yazılmaz. Yeni kullanıcıda sunucu kaydederken verir (en büyük sicil + 1); düzenlemede salt okunur. *@
+            <MudTextField T="string" Value="@(EditUser is null ? "Otomatik atanacak" : EditUser.EmployeeNumber)" Label="Sicil No" ReadOnly="true"
+                          Variant="Variant.Outlined" Disabled="true"
+                          HelperText="@(EditUser is null ? "Kaydedince sistem otomatik verir (en büyük sicil + 1)." : "Sicil no değiştirilemez.")" />
             @* Görev 31-B (Not 20): Rol her zaman açılır liste (tek seçenek olsa da, örn. sadece "Öğretim Elemanı", varsayılan seçili).
                Rol değiştirilemiyorsa (kendi hesabı / bölüm başkanı) liste pasif ve nedeni altta yazar. Yetki sunucuda değişmedi. *@
             <MudSelect T="UserRole" @bind-Value="_form.Role" Label="Rol" Variant="Variant.Outlined" Disabled="@(!CanChangeRole)"

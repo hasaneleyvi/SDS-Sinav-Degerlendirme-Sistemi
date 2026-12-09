@@ -151,16 +151,47 @@ public sealed class UserManagementTests : IDisposable
         Assert.Equal("akaya@selcuk.edu.tr", (await ReloadAsync(result.UserId)).Email);
     }
 
+    // Görev 40-B: sicil no formdan alınmaz → formdaki mevcut sicil (10003) yok sayılır, sunucu en büyük + 1 verir
     [Fact]
-    public async Task Duplicate_email_and_employee_number_are_rejected()
+    public async Task Duplicate_email_is_rejected_and_typed_employee_number_is_ignored()
     {
         var sameEmail = await _service.CreateAsync(Form(email: "SAYDOGAN@selcuk.edu.tr"), _head.Id, UserRole.BolumBaskani);
+        var expected = await _service.NextEmployeeNumberAsync();
         var sameNumber = await _service.CreateAsync(Form(number: "10003"), _head.Id, UserRole.BolumBaskani);
 
         Assert.Equal(UserActionStatus.Invalid, sameEmail.Status);
         Assert.Contains(sameEmail.Errors, e => e.Contains("e-posta"));
-        Assert.Equal(UserActionStatus.Invalid, sameNumber.Status);
-        Assert.Contains(sameNumber.Errors, e => e.Contains("sicil"));
+        Assert.True(sameNumber.Ok, sameNumber.Message);
+        Assert.Equal(expected, (await ReloadAsync(sameNumber.UserId)).EmployeeNumber);
+        Assert.NotEqual("10003", expected);
+    }
+
+    [Fact]
+    public async Task Employee_number_is_max_plus_one_unique_and_unchanged_on_update()
+    {
+        var max = (await _db.Users.Select(u => u.EmployeeNumber).ToListAsync())
+            .Where(n => n.All(char.IsAsciiDigit)).Select(long.Parse).Max();
+
+        var first = await _service.CreateAsync(Form(number: ""), _head.Id, UserRole.BolumBaskani);
+        var second = await _service.CreateAsync(Form(email: "bkaya@selcuk.edu.tr", number: "abc"), _head.Id, UserRole.BolumBaskani);
+        Assert.True(first.Ok && second.Ok);
+        var firstUser = await ReloadAsync(first.UserId);
+        Assert.Equal((max + 1).ToString(), firstUser.EmployeeNumber);
+        Assert.Equal((max + 2).ToString(), (await ReloadAsync(second.UserId)).EmployeeNumber);
+        Assert.Equal(5, firstUser.EmployeeNumber.Length);
+
+        // Düzenle: formdaki farklı sicil yok sayılır
+        var form = FormOf(firstUser);
+        form.EmployeeNumber = "77777";
+        Assert.True((await _service.UpdateAsync(firstUser.Id, form, _head.Id, UserRole.BolumBaskani)).Ok);
+        Assert.Equal((max + 1).ToString(), (await ReloadAsync(firstUser.Id)).EmployeeNumber);
+    }
+
+    [Fact]
+    public async Task Employee_number_is_unique_in_database()
+    {
+        _db.Users.Add(new User { Email = "kopya@selcuk.edu.tr", FullName = "Kopya", EmployeeNumber = "10003", Role = UserRole.OgretimUyesi, PasswordHash = "x" });
+        await Assert.ThrowsAsync<DbUpdateException>(() => _db.SaveChangesAsync());
     }
 
     // ---------- Düzenleme ve rol kuralları ----------

@@ -9,6 +9,7 @@ public class UserForm
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    /// <summary>Görev 40-B: sadece gösterim; sunucu bu değeri KULLANMAZ (yeni kullanıcıda otomatik verir, düzenlemede değişmez).</summary>
     public string EmployeeNumber { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.OgretimUyesi;
     /// <summary>Kullanıcının bölümü. Admin için boş; bölüm başkanının eklediği kullanıcıda sunucu kendi bölümünü kullanır.</summary>
