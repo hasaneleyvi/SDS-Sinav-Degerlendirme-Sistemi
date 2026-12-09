@@ -47,8 +47,13 @@ else
                Fazlası girilirse açık uyarı ve kaydedilmez (sunucu da reddeder: AnswerKeyService.ValidateQuestionCount). *@
             <MudNumericField T="int" Value="_questionCount" ValueChanged="OnQuestionCountChanged" Label="Soru Sayısı"
                              Min="1" Variant="Variant.Outlined" Disabled="@(settingsLocked || EditMode)"
-                             Error="@(_questionCountError is not null)" ErrorText="@_questionCountError"
+                             Error="@(_questionCountError is not null)"
                              HelperText="@($"Varsayılan: anahtar satırındaki son dolu cevap · en fazla {_state.MaxQuestionCount}")" />
+            @* Görev 40-D (ek kontrol): şablon sınırı aşılırsa mesaj alanın altında açık uyarı kutusunda (yardım metni küçük kalıyordu) *@
+            @if (_questionCountError is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_questionCountError</MudAlert>
+            }
         </MudItem>
         <MudItem xs="12" sm="6">
             <MudCheckBox T="bool" Value="_dynamic" ValueChanged="OnDynamicChanged" Label="Puanları Dinamik Dağıt" Disabled="settingsLocked" />

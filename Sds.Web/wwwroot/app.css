@@ -604,6 +604,14 @@ h1:focus {
 .sds-qa-table .mud-table-head .mud-table-cell:first-child,
 .sds-qa-table .mud-table-body .mud-table-cell:first-child { text-align: left; }
 
+/* Görev 40-D: Soru Analizi (Kitapçık A/B) ve Şık Bazlı Seçenek Dağılımı sayfa genişliğine sığar (sds-fit-table ile birlikte):
+   biraz küçük yazı, dar hücre boşluğu, başlıklar satır kırabilir; sayılar tek satır. Değerler ve renkler aynı. */
+.sds-qa-table.sds-fit-table .mud-table-cell { font-size: 0.8rem; padding-top: 4px !important; padding-bottom: 4px !important; padding-left: 4px !important; padding-right: 4px !important; }
+.sds-qa-table.sds-fit-table .mud-table-head .mud-table-cell { white-space: normal; line-height: 1.2; overflow-wrap: normal; }
+.sds-qa-table.sds-fit-table .mud-chip { margin: 0; height: 22px; padding: 0 6px; font-size: 0.75rem; }
+.sds-option-table.sds-fit-table th,
+.sds-option-table.sds-fit-table td { font-size: 0.8rem; padding-top: 4px !important; padding-bottom: 4px !important; }
+
 /* Görev 37 (Madde 16): Bölüm Dersleri kartında öğretim elemanı satırı (kurumsal mavi) */
 .sds-course-instructor { color: #1C458B; font-weight: 500; }
 

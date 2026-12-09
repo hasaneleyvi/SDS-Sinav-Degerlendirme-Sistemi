@@ -29,9 +29,9 @@ else if (_result.Ok && _result.Booklets.Count > 0)
                 else
                 {
                     @* Görev 37 (Madde 18): "En Zor 3 Soru" / "En Kolay 3 Soru" kutuları kaldırıldı.
-                       (Madde 19): Zorluk sütunu yok; doğru oranı = güçlük ("Doğru Oranı (Güçlük)"); başlıklar tek satır, sütunlar dengeli.
+                       (Madde 19): Zorluk sütunu yok; doğru oranı = güçlük ("Doğru Oranı (Güçlük)"). Görev 40-D: sds-fit-table → yatay kaydırma yok (dar sütun, küçük yazı, başlık satır kırar).
                        İptal edilen soru gri ve "İptal" etiketli; sayımları yok *@
-                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Class="sds-qa-table"
+                    <MudTable Items="booklet.Questions" Dense="true" Hover="true" Striped="true" Elevation="0" Class="sds-fit-table sds-qa-table"
                               RowStyleFunc="@((q, _) => q.IsCancelled ? "opacity: 0.55; background-color: var(--mud-palette-action-disabled-background);" : string.Empty)">
                         <HeaderContent>
                             <MudTh>Soru No</MudTh>

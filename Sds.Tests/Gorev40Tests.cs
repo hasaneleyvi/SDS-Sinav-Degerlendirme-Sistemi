@@ -64,3 +64,31 @@ public sealed class Gorev40Tests : IDisposable
         Assert.Equal("10017", (await UserAsync("icinar")).EmployeeNumber);
     }
 }
+
+/// <summary>Görev 40: veritabanı gerektirmeyen kontroller (görünüm kaynağı + saf kurallar).</summary>
+public sealed class Gorev40StaticTests
+{
+    private static string WebFile(params string[] parts) =>
+        File.ReadAllText(Path.GetFullPath(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "Sds.Web", .. parts])));
+
+    // ---------- 40-D: Soru Analizi yatay kaydırmasız + soru sayısı sınırı uyarısı ----------
+
+    [Fact]
+    public void Question_analysis_tables_fit_the_page()
+    {
+        Assert.Contains("Class=\"sds-fit-table sds-qa-table\"", WebFile("Components", "Pages", "Exams", "Steps", "QuestionAnalysis.razor"));
+        Assert.Contains("Class=\"sds-fit-table sds-option-table\"", WebFile("Components", "Pages", "Analysis", "ExamAnalysis.razor"));
+        var css = WebFile("wwwroot", "app.css");
+        Assert.Contains(".sds-qa-table.sds-fit-table .mud-table-head .mud-table-cell { white-space: normal;", css);
+    }
+
+    [Fact]
+    public void Question_count_over_template_limit_shows_visible_warning()
+    {
+        Assert.Equal("Bu optik şablon en fazla 25 soru okuyabilir; Dekanlık daha geniş bir şablon tanımlamalı.",
+            AnswerKeyService.ValidateQuestionCount(26, 25));
+        Assert.Null(AnswerKeyService.ValidateQuestionCount(25, 25));
+        var step = WebFile("Components", "Pages", "Exams", "Steps", "StepAnswerKey.razor");
+        Assert.Contains("<MudAlert Severity=\"Severity.Warning\" Dense=\"true\" Class=\"mt-2\">@_questionCountError</MudAlert>", step);
+    }
+}
