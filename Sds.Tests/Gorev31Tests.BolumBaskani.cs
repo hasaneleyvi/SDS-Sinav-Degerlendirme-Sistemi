@@ -111,7 +111,8 @@ public sealed partial class Gorev31Tests
 
         // EEM başkanı sadece EEM; öğretim elemanı hiç göremez; başkanlığı olmayan "başkan" rolü göremez; hata kayıtları başkana kapalı
         Assert.Equal(["eem-baskan", "eem-hoca"], (await audit.SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _eemHead.Id))!.Rows.Select(r => r.Description).Order());
-        Assert.Null(await audit.SearchAsync(new AuditLogFilter(), UserRole.OgretimUyesi, _bmInstructor.Id));
+        // Görev 41-B: öğretim elemanı artık sadece KENDİ kayıtlarını (ve yardımcılarının ders kayıtlarını) görür
+        Assert.Equal(["bm-hoca"], (await audit.SearchAsync(new AuditLogFilter(), UserRole.OgretimUyesi, _bmInstructor.Id))!.Rows.Select(r => r.Description));
         Assert.Null(await audit.SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmInstructor.Id));
         Assert.False(AuditService.CanView(UserRole.BolumBaskani));
         Assert.True(AuditService.CanViewAuditLogs(UserRole.BolumBaskani));

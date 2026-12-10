@@ -107,6 +107,7 @@ public static class AuditLabels
         AuditAction.BonusChanged => "Bonus",
         AuditAction.ManualScoreChanged => "Tekil not değişikliği",
         AuditAction.OutcomeMappingSaved => "ÖÇ / soru eşleştirme kaydı",
+        AuditAction.AuditLogExported => "İşlem kayıtları Excel indirme",
         _ => action.ToString()
     };
 
@@ -118,7 +119,7 @@ public static class AuditLabels
 /// <summary>İşlem Kayıtları filtresi. Tarihler yerel gün olarak verilir (bitiş günü dahil).</summary>
 public record AuditLogFilter(
     DateTime? From = null, DateTime? To = null, int? UserId = null, AuditAction? Action = null, int? DepartmentId = null,
-    int Page = 0, int PageSize = 25, int? FacultyId = null);
+    int Page = 0, int PageSize = 25, int? FacultyId = null, int? CourseId = null);
 
 public record AuditLogRow(
     int Id, DateTime CreatedAt, int? UserId, string UserName, AuditAction Action, string Description,
@@ -131,6 +132,9 @@ public class AuditLogPage
 }
 
 public record AuditUserOption(int Id, string FullName);
+
+/// <summary>Görev 41-B: İşlem Kayıtları ders filtresi seçeneği ("3301767 Bulut Bilişim (2026-2027 Güz)").</summary>
+public record AuditCourseOption(int Id, string Label);
 
 /// <summary>
 /// İşlem (denetim) kaydı — TEK yer (Yönerge Bölüm 2 ve 6: Dekanlık işlem kayıtlarını izler; kritik işlemler,
@@ -160,6 +164,12 @@ public interface IAuditService
 
     /// <summary>Filtredeki kullanıcı listesi (Dekanlık: kendi fakültesi). Diğer rollere null.</summary>
     Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role, int? actorUserId = null);
+
+    /// <summary>Görev 41-B: filtrelenmiş kayıtların tamamı (Excel indirme; kapsam SearchAsync ile aynı). Yetkisizse null.</summary>
+    Task<List<AuditLogRow>?> ExportRowsAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null);
+
+    /// <summary>Görev 41-B: Ders filtresinin seçenekleri (kullanıcının kapsamındaki dersler). Yetkisizse null.</summary>
+    Task<List<AuditCourseOption>?> GetCourseOptionsAsync(UserRole role, int? actorUserId = null);
 }
 
 public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpContextAccessor? http = null,
@@ -178,7 +188,7 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
     /// (öğretim elemanları, yardımcılar, kendisi) kayıtlarını görür; Dekanlık, Rektörlük ve diğer bölümler görünmez (sunucuda,
     /// <see cref="HeadScopeAsync"/>). Hata kayıtları başkana kapalı kalır (<see cref="CanView"/>).
     /// </summary>
-    public static bool CanViewAuditLogs(UserRole role) => CanView(role) || role == UserRole.BolumBaskani;
+    public static bool CanViewAuditLogs(UserRole role) => CanView(role) || role is UserRole.BolumBaskani or UserRole.OgretimUyesi;
 
     /// <summary>Başkanın göreceği kullanıcılar: başkanı olduğu bölümün Dekanlık/Rektörlük olmayan kullanıcıları (veritabanından). Yoksa null.</summary>
     private async Task<IQueryable<int>?> HeadScopeAsync(int? actorUserId, UserRole role)
@@ -248,11 +258,60 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
 
     public async Task<AuditLogPage?> SearchAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null)
     {
+        var query = await ScopedQueryAsync(filter, role, actorUserId);
+        if (query is null)
+            return null;
+
+        var total = await query.CountAsync();
+        var pageSize = Math.Clamp(filter.PageSize, 1, 200);
+        var logs = await query
+            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Skip(Math.Max(filter.Page, 0) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+        return new AuditLogPage { TotalCount = total, Rows = await ToRowsAsync(logs) };
+    }
+
+    /// <summary>
+    /// Görev 41-B: filtrelenmiş kayıtların TAMAMI (en çok <see cref="MaxExportRows"/>, yeni kayıt üstte) — Excel indirme. Kapsam
+    /// <see cref="SearchAsync"/> ile AYNI (ekranda görünmeyen kayıt Excel'e de girmez). Yetkisizse null.
+    /// </summary>
+    public async Task<List<AuditLogRow>?> ExportRowsAsync(AuditLogFilter filter, UserRole role, int? actorUserId = null)
+    {
+        var query = await ScopedQueryAsync(filter, role, actorUserId);
+        if (query is null)
+            return null;
+        var logs = await query.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).Take(MaxExportRows).ToListAsync();
+        return await ToRowsAsync(logs);
+    }
+
+    public const int MaxExportRows = 10000;
+
+    private async Task<List<AuditLogRow>> ToRowsAsync(List<AuditLog> logs)
+    {
+        var departments = await db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name);
+        return logs.Select(a => new AuditLogRow(a.Id, a.CreatedAt, a.UserId, a.UserName, a.Action, a.Description,
+            a.DepartmentId, a.DepartmentId is int d ? departments.GetValueOrDefault(d) : null, a.IpAddress, a.TargetType, a.TargetId)).ToList();
+    }
+
+    /// <summary>
+    /// Görünürlük + filtre — TEK yer (ekran ve Excel). Dekanlık: kendi fakültesi; Rektörlük: tümü (fakülte filtresi); Bölüm Başkanı:
+    /// kendi bölümündeki kullanıcılar; Öğretim Elemanı (Görev 41-B): kendi işlemleri + SORUMLUSU olduğu derslerde o dersin
+    /// Yardımcı'sının o derse/sınavlarına ait işlemleri (<see cref="InstructorScope"/>). Yetkisizse null.
+    /// </summary>
+    private async Task<IQueryable<AuditLog>?> ScopedQueryAsync(AuditLogFilter filter, UserRole role, int? actorUserId)
+    {
         if (!CanViewAuditLogs(role))
             return null;
         var query = db.AuditLogs.AsNoTracking();
-        var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
-        if (role == UserRole.BolumBaskani)
+        if (role == UserRole.OgretimUyesi)
+        {
+            if (actorUserId is not int me)
+                return null;
+            query = InstructorScope(query, me);
+            filter = filter with { DepartmentId = null, FacultyId = null };
+        }
+        else if (role == UserRole.BolumBaskani)
         {
             // Görev 31: başkan sadece kendi bölümündeki kullanıcıların kayıtları (bölüm filtresi yok)
             var users = await HeadScopeAsync(actorUserId, role);
@@ -261,13 +320,17 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
             query = query.Where(a => a.UserId != null && users.Contains(a.UserId.Value));
             filter = filter with { DepartmentId = null, FacultyId = null };
         }
-        else if (!scope.Allowed)
-            return null;
-        // Dekanlık: sadece kendi fakültesi (sunucuda); Rektörlük: isterse fakülte filtresi
-        else if (!scope.Unrestricted)
-            query = query.Where(a => a.FacultyId == scope.FacultyId);
-        else if (filter.FacultyId is int facultyId)
-            query = query.Where(a => a.FacultyId == facultyId);
+        else
+        {
+            var scope = await FacultyScope.ViewerAsync(db, actorUserId, role);
+            if (!scope.Allowed)
+                return null;
+            // Dekanlık: sadece kendi fakültesi (sunucuda); Rektörlük: isterse fakülte filtresi
+            if (!scope.Unrestricted)
+                query = query.Where(a => a.FacultyId == scope.FacultyId);
+            else if (filter.FacultyId is int facultyId)
+                query = query.Where(a => a.FacultyId == facultyId);
+        }
         if (filter.From is DateTime from)
             query = query.Where(a => a.CreatedAt >= LocalDayStartUtc(from));
         if (filter.To is DateTime to)
@@ -281,26 +344,42 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
             query = query.Where(a => a.Action == action);
         if (filter.DepartmentId is int departmentId)
             query = query.Where(a => a.DepartmentId == departmentId);
-
-        var total = await query.CountAsync();
-        var pageSize = Math.Clamp(filter.PageSize, 1, 200);
-        var logs = await query
-            .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
-            .Skip(Math.Max(filter.Page, 0) * pageSize)
-            .Take(pageSize)
-            .ToListAsync();
-        var departments = await db.Departments.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Name);
-
-        return new AuditLogPage
+        if (filter.CourseId is int courseId)
         {
-            TotalCount = total,
-            Rows = logs.Select(a => new AuditLogRow(a.Id, a.CreatedAt, a.UserId, a.UserName, a.Action, a.Description,
-                a.DepartmentId, a.DepartmentId is int d ? departments.GetValueOrDefault(d) : null, a.IpAddress, a.TargetType, a.TargetId)).ToList()
-        };
+            // Ders filtresi (Görev 41-B): hedefi ders olan veya dersin bir sınavı olan kayıtlar
+            var exams = db.Exams.Where(e => e.CourseId == courseId).Select(e => (int?)e.Id);
+            query = query.Where(a => (a.TargetType == AuditTargets.Course && a.TargetId == courseId)
+                || (a.TargetType == AuditTargets.Exam && exams.Contains(a.TargetId)));
+        }
+        return query;
+    }
+
+    /// <summary>
+    /// Görev 41-B: Öğretim Elemanı kapsamı — kendi işlemleri VE sorumlusu olduğu bir derste, o dersin Yardımcı'sının o DERSE veya dersin
+    /// SINAVLARINA ait işlemleri (yardımcının başka dersteki/kişisel işlemleri görünmez). Yardımcının işlemi kendi kimliğiyle yazılır.
+    /// </summary>
+    private IQueryable<AuditLog> InstructorScope(IQueryable<AuditLog> query, int me)
+    {
+        var assistants = db.CourseInstructors.Where(y => y.Role == InstructorRole.Yardimci
+            && db.CourseInstructors.Any(s => s.CourseId == y.CourseId && s.UserId == me && s.Role == InstructorRole.Sorumlu));
+        return query.Where(a => a.UserId == me || assistants.Any(y => y.UserId == a.UserId
+            && ((a.TargetType == AuditTargets.Course && a.TargetId == y.CourseId)
+                || (a.TargetType == AuditTargets.Exam && db.Exams.Any(e => e.Id == a.TargetId && e.CourseId == y.CourseId)))));
     }
 
     public async Task<List<AuditUserOption>?> GetUserOptionsAsync(UserRole role, int? actorUserId = null)
     {
+        if (role == UserRole.OgretimUyesi)
+        {
+            if (actorUserId is not int me)
+                return null;
+            // Kendisi + sorumlusu olduğu derslerin yardımcıları
+            var ids = db.CourseInstructors.Where(y => y.Role == InstructorRole.Yardimci
+                    && db.CourseInstructors.Any(s => s.CourseId == y.CourseId && s.UserId == me && s.Role == InstructorRole.Sorumlu))
+                .Select(y => y.UserId);
+            return await db.Users.AsNoTracking().Where(u => u.Id == me || ids.Contains(u.Id))
+                .OrderBy(u => u.FullName).Select(u => new AuditUserOption(u.Id, u.FullName)).ToListAsync();
+        }
         if (role == UserRole.BolumBaskani)
         {
             var ids = await HeadScopeAsync(actorUserId, role);
@@ -319,6 +398,37 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
             .OrderBy(u => u.FullName)
             .Select(u => new AuditUserOption(u.Id, u.FullName))
             .ToListAsync();
+    }
+
+    public async Task<List<AuditCourseOption>?> GetCourseOptionsAsync(UserRole role, int? actorUserId = null)
+    {
+        if (!CanViewAuditLogs(role) || actorUserId is not int me)
+            return null;
+        var courses = db.Courses.AsNoTracking();
+        if (role == UserRole.OgretimUyesi)
+            courses = courses.Where(c => c.CourseInstructors.Any(i => i.UserId == me));
+        else if (role == UserRole.BolumBaskani)
+        {
+            var department = await DepartmentScope.HeadedDepartmentAsync(db, me, role);
+            if (department is null)
+                return null;
+            courses = courses.Where(c => c.DepartmentId == department);
+        }
+        else
+        {
+            var scope = await FacultyScope.ViewerAsync(db, me, role);
+            if (!scope.Allowed)
+                return null;
+            if (!scope.Unrestricted)
+                courses = courses.Where(c => c.Department.FacultyId == scope.FacultyId);
+        }
+        var list = await courses
+            .Select(c => new { c.Id, c.Code, c.Name, c.AcademicTerm.Year, c.AcademicTerm.Semester })
+            .ToListAsync();
+        return list
+            .OrderByDescending(c => c.Year).ThenByDescending(c => c.Semester).ThenBy(c => c.Code, StringComparer.Ordinal)
+            .Select(c => new AuditCourseOption(c.Id, $"{c.Code} {c.Name} ({TermLabels.Format(c.Year, c.Semester)})"))
+            .ToList();
     }
 
     // Filtredeki gün yerel saattir (Türkiye); kayıtlar UTC saklanır

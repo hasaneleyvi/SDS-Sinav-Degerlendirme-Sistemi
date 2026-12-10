@@ -315,6 +315,21 @@ app.MapGet("/yonetim/yedekleme/indir/{fileName}", async (string fileName, HttpCo
 // Raporlar (Görev 29): GET /rapor/{tür}/{biçim} — PDF / Excel / Word; yetki serviste, indirme işlem kaydına yazılır
 app.MapReportEndpoints();
 
+// Görev 41-B: İşlem Kayıtları Excel'i — ekrandaki filtre; görünürlük SUNUCUDA (AuditService.ExportRowsAsync = SearchAsync kapsamı)
+app.MapGet("/yonetim/islem-kayitlari/excel", async (HttpContext context, IAuditService audit) =>
+{
+    var user = context.User;
+    var filter = AuditLogExcel.ParseFilter(context.Request.Query);
+    var rows = await audit.ExportRowsAsync(filter, user.GetRole(), user.GetUserId());
+    if (rows is null)
+        return Results.Forbid();
+    var fileName = AuditLogExcel.FileName(DateTime.Now);
+    await audit.LogAsync(AuditAction.AuditLogExported, user.GetUserId(),
+        $"İşlem kayıtları Excel indirildi ({rows.Count} kayıt; {AuditLogExcel.Describe(filter)}).");
+    return Results.File(AuditLogExcel.Create(rows, AuditLogExcel.Describe(filter)),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+}).RequireAuthorization();
+
 // Açık uçlu sınav not şablonu (OGRENCINO, ADSOYAD, S1..Sn); yetki kontrolü serviste
 app.MapGet("/sinav/{examId:int}/not-sablonu", async (int examId, HttpContext context, IOpenEndedExamService openEnded) =>
 {

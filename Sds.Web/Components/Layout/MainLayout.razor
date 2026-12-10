@@ -125,6 +125,11 @@
                 {
                     <MudNavLink Href="/derslerim" Icon="@Icons.Material.Outlined.MenuBook"
                                 Class="@(IsCoursePage ? "sds-nav-active" : null)">Derslerim</MudNavLink>
+                    @* Görev 41-B: öğretim elemanı kendi işlemlerini + yardımcılarının dersine ait işlemleri görür (sunucuda süzülür) *@
+                    @if (context.User.GetRole() == UserRole.OgretimUyesi)
+                    {
+                        <MudNavLink Href="/yonetim/islem-kayitlari" Icon="@Icons.Material.Outlined.History">İşlem Kayıtları</MudNavLink>
+                    }
                 }
             </AuthorizeView>
         </MudNavMenu>

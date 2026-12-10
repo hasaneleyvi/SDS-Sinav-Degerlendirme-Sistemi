@@ -86,7 +86,9 @@ public enum AuditAction
     CancelledQuestionsChanged,
     BonusChanged,
     ManualScoreChanged,
-    OutcomeMappingSaved
+    OutcomeMappingSaved,
+    /// <summary>Görev 41-B: İşlem Kayıtları Excel indirme.</summary>
+    AuditLogExported
 }
 
 /// <summary>

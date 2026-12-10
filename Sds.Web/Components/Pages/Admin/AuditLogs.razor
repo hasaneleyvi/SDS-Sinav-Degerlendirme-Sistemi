@@ -1,5 +1,5 @@
 @page "/yonetim/islem-kayitlari"
-@attribute [Authorize(Roles = RoleNames.Viewers + "," + RoleNames.BolumBaskani)]
+@attribute [Authorize(Roles = RoleNames.Viewers + "," + RoleNames.BolumBaskani + "," + RoleNames.OgretimUyesi)]
 @inject IAuditService Audit
 @inject DepartmentService Departments
 @inject FacultyService Faculties
@@ -17,6 +17,10 @@
     @if (_role == UserRole.BolumBaskani)
     {
         <span>Sadece bölümünüzdeki kullanıcıların (öğretim elemanları, yardımcılar ve sizin) kayıtları gösterilir.</span>
+    }
+    else if (_role == UserRole.OgretimUyesi)
+    {
+        <span>Kendi işlemleriniz ve sorumlusu olduğunuz derslerde yardımcılarınızın o derse ait işlemleri gösterilir.</span>
     }
 </MudText>
 
@@ -44,9 +48,11 @@ else
                 <div class="sds-filter-row__item">@UserFilter</div>
                 <div class="sds-filter-row__item">@ActionFilter</div>
                 <div class="sds-filter-row__item">@DepartmentFilter</div>
+                <div class="sds-filter-row__item">@CourseFilter</div>
                 <div class="sds-filter-row__buttons">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="ApplyAsync">Filtrele</MudButton>
                     <MudButton Variant="Variant.Text" OnClick="ClearAsync">Temizle</MudButton>
+                    @ExcelButton
                 </div>
             </div>
         </MudPaper>
@@ -58,14 +64,16 @@ else
             <MudItem xs="12" sm="6" md="3">@DateFilter</MudItem>
             <MudItem xs="12" sm="6" md="3">@UserFilter</MudItem>
             <MudItem xs="12" sm="6" md="3">@ActionFilter</MudItem>
-            @if (_role != UserRole.BolumBaskani)
+            @if (_role is not (UserRole.BolumBaskani or UserRole.OgretimUyesi))
             {
             <MudItem xs="12" sm="6" md="3">@DepartmentFilter</MudItem>
             }
+            <MudItem xs="12" sm="6" md="3">@CourseFilter</MudItem>
         </MudGrid>
         <MudStack Row="true" Spacing="2" Class="mt-3">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.FilterAlt" OnClick="ApplyAsync">Filtrele</MudButton>
             <MudButton Variant="Variant.Text" OnClick="ClearAsync">Temizle</MudButton>
+            @ExcelButton
         </MudStack>
     </MudPaper>
     }
@@ -133,6 +141,21 @@ else
         }
     </MudSelect>;
 
+    // Görev 41-B: ders filtresi (kullanıcının kapsamındaki dersler) ve Excel indirme (aynı filtre; görünürlük sunucuda yeniden uygulanır)
+    private RenderFragment CourseFilter => @<MudSelect T="int?" @bind-Value="_courseId" Label="Ders" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                                                     ToStringFunc="@(id => _courses.FirstOrDefault(c => c.Id == id)?.Label ?? string.Empty)">
+        @foreach (var course in _courses)
+        {
+            <MudSelectItem T="int?" Value="@course.Id">@course.Label</MudSelectItem>
+        }
+    </MudSelect>;
+
+    private RenderFragment ExcelButton => @<MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download"
+                                                     Href="@AuditLogExcel.Url(CurrentFilter())" Target="_blank">Excel indir</MudButton>;
+
+    private AuditLogFilter CurrentFilter(int page = 0, int pageSize = 25) =>
+        new(_range?.Start, _range?.End, _userId, _action, _departmentId, page, pageSize, _facultyId, _courseId);
+
     private RenderFragment DepartmentFilter => @<MudSelect T="int?" @bind-Value="_departmentId" Label="Bölüm" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
         @foreach (var department in _departments)
         {
@@ -157,6 +180,8 @@ else
     private AuditAction? _action;
     private int? _departmentId;
     private int? _facultyId;
+    private int? _courseId;
+    private List<AuditCourseOption> _courses = [];
     private int _actorId;
     private List<FacultyChoice> _faculties = [];
 
@@ -165,9 +190,10 @@ else
         var user = (await AuthState).User;
         _role = user.GetRole();
         _actorId = user.GetUserId();
-        _breadcrumbs = [new(_role == UserRole.Rektorluk ? "Rektörlük" : "Yönetim", _role.GetHomeUrl()), new("İşlem Kayıtları", null, disabled: true)];
+        _breadcrumbs = [new(_role switch { UserRole.Rektorluk => "Rektörlük", UserRole.OgretimUyesi => "Derslerim", _ => "Yönetim" }, _role.GetHomeUrl()), new("İşlem Kayıtları", null, disabled: true)];
         _users = await Audit.GetUserOptionsAsync(_role, _actorId);
-        if (_users is not null && _role != UserRole.BolumBaskani)
+        _courses = await Audit.GetCourseOptionsAsync(_role, _actorId) ?? [];
+        if (_users is not null && _role is not (UserRole.BolumBaskani or UserRole.OgretimUyesi))
             _departments = await Departments.GetOptionsForAsync(_actorId, _role);
         if (_role == UserRole.Rektorluk)
             _faculties = await Faculties.GetChoicesAsync();
@@ -177,7 +203,7 @@ else
     private async Task<TableData<AuditLogRow>> LoadAsync(TableState state, CancellationToken token)
     {
         var page = await Audit.SearchAsync(
-            new AuditLogFilter(_range?.Start, _range?.End, _userId, _action, _departmentId, state.Page, state.PageSize, _facultyId), _role, _actorId);
+            CurrentFilter(state.Page, state.PageSize), _role, _actorId);
         return page is null
             ? new TableData<AuditLogRow> { Items = [], TotalItems = 0 }
             : new TableData<AuditLogRow> { Items = page.Rows, TotalItems = page.TotalCount };
@@ -196,6 +222,7 @@ else
         _action = null;
         _departmentId = null;
         _facultyId = null;
+        _courseId = null;
         await ApplyAsync();
     }
 
