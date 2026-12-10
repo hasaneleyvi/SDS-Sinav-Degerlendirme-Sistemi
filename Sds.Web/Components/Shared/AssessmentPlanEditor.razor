@@ -1,11 +1,13 @@
 @* Değerlendirme planı satırları (bileşen + sıra no + ağırlık). Hem Notlandırma Kuralları (varsayılan plan)
    hem ders sayfası (derse özel plan) kullanır. Doğrulama sunucuyla aynı metottur: AssessmentPlans.Validate. *@
 
-<MudSimpleTable Dense="true" Elevation="0" Class="mb-2">
+<MudSimpleTable Dense="true" Elevation="0" Class="mb-2 sds-fit-table">
     <thead>
         <tr>
             <th>Bileşen</th>
-            <th style="width: 9rem;">Ağırlık (%)</th>
+            <th>Grup</th>
+            <th style="width: 9rem;">Dönem notuna katkı (%)</th>
+            <th>Grup içi katkı</th>
             @if (!ReadOnly)
             {
                 <th style="width: 3rem;"></th>
@@ -17,6 +19,7 @@
         {
             var index = i;
             var item = Plan[index];
+            var share = Share(item);
             <tr>
                 <td>
                     @if (ReadOnly)
@@ -52,6 +55,7 @@
                         </div>
                     }
                 </td>
+                <td>@AssessmentPlans.GroupName(AssessmentPlans.GroupOf(item.Component))</td>
                 <td>
                     @* Görev 31 (Not 14): salt okunur görünümde sayı kutusu yerine düz metin *@
                     @if (ReadOnly)
@@ -65,6 +69,10 @@
                                          Variant="Variant.Outlined" Margin="Margin.Dense"
                                          aria-label="@($"{item.Label} ağırlığı")" />
                     }
+                </td>
+                <td>
+                    @* Görev 41-C: grup içi katkı = satır / grup ağırlığı (otomatik; grup içi toplam %100) *@
+                    @(share is null ? "-" : $"%{ExamLabels.Points(share.InGroupPercent)} / {AssessmentPlans.GroupName(AssessmentPlans.GroupOf(item.Component))} %{GroupWeight(item)}")
                 </td>
                 @if (!ReadOnly)
                 {
@@ -89,6 +97,18 @@
 
 <MudText Typo="Typo.body2" Class="mt-2" Color="@(Total == 100 ? Color.Default : Color.Error)">
     Toplam: <b>%@Total</b>@(Total == 100 ? "" : " — toplam %100 olmalıdır")
+</MudText>
+
+@* Görev 41-C: grup özeti — Ara Sınav grubu / Final grubu ağırlığı ve grup içi katkılar; dönem notu = Σ grup ağırlığı × grup puanı *@
+<MudText Typo="Typo.body2" Class="mt-1">
+    @foreach (var group in AssessmentPlans.Groups(Plan))
+    {
+        <div>
+            <b>@AssessmentPlans.GroupName(group.Group) %@group.WeightPercent</b>
+            <span class="mud-text-secondary">(grup içi: @string.Join(" · ", group.Shares.Select(s => $"{s.Item.Label} %{ExamLabels.Points(s.InGroupPercent)}")))</span>
+        </div>
+    }
+    <span class="mud-text-secondary">Dönem notu = Σ grup ağırlığı × grup puanı; grup puanı = Σ grup içi katkı × bileşen puanı. Final grubunda Final (veya Bütünleme), Ara Sınav grubunda diğer bileşenler yer alır.</span>
 </MudText>
 
 <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Text" Class="mt-2 px-0">
@@ -117,6 +137,12 @@
     public bool DefaultPlan { get; set; }
 
     private int Total => AssessmentPlans.Total(Plan);
+
+    private PlanGroupShare? Share(PlanComponent item) =>
+        AssessmentPlans.Groups(Plan).SelectMany(g => g.Shares).FirstOrDefault(s => s.Item == item);
+
+    private int GroupWeight(PlanComponent item) =>
+        AssessmentPlans.Groups(Plan).FirstOrDefault(g => g.Group == AssessmentPlans.GroupOf(item.Component))?.WeightPercent ?? 0;
 
     // Satırlar değişmez kayıt (record); her değişiklikte yeni liste üst bileşene verilir
     private Task UpdateAsync(List<PlanComponent> plan) => PlanChanged.InvokeAsync(plan);

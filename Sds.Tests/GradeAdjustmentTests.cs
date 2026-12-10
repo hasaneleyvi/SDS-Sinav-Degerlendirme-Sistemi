@@ -139,6 +139,23 @@ public sealed class GradeAdjustmentTests : IDisposable
         Assert.Equal(70m, rows["233011004"].DisplayScore);
     }
 
+    /// <summary>Görev 41-C (madde 7): bonus nihai notu 100'ün üstüne çıkaramaz; sınır uygulanırsa açık mesaj.</summary>
+    [Fact]
+    public async Task Gorev41C_bonus_never_exceeds_100_and_tells_why()
+    {
+        var capped = await _service.AddBonusAsync(_examId, 5, ["233011003", "233011001"], _ownerId, Role, R);   // 98 + 5, 50 + 5
+        Assert.True(capped.Ok);
+        Assert.Equal("1 öğrencinin notu 100'ü aşacağı için 100 ile sınırlandı (bonus nihai notu 100'ün üstüne çıkaramaz).", capped.Info);
+        var rows = await RowsAsync();
+        Assert.Equal(100m, rows["233011003"].DisplayScore);
+        Assert.Equal(55m, rows["233011001"].DisplayScore);
+        Assert.Contains(await _db.AuditLogs.Select(a => a.Description).ToListAsync(), d => d.Contains("ile sınırlandı"));
+
+        // Sınır yoksa mesaj yok
+        Assert.Null((await _service.AddBonusAsync(_examId, 1, ["233011001"], _ownerId, Role, R)).Info);
+        Assert.All((await RowsAsync()).Values, r => Assert.True(r.DisplayScore is null or <= 100m));
+    }
+
     [Fact]
     public async Task Bonus_for_selected_absent_student_is_not_applied()
     {

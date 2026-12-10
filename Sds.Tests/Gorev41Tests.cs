@@ -196,3 +196,65 @@ public sealed partial class Gorev41Tests : IDisposable
         Assert.Contains("Excel indir", WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync()));
     }
 }
+
+/// <summary>Görev 41-C (madde 7): grup ağırlığı — saf kurallar (veritabanı yok).</summary>
+public sealed class Gorev41PlanGroupTests
+{
+    private static PlanComponent P(ExamType type, int weight, int sequence = 1) => new(type, sequence, weight);
+
+    [Fact]
+    public void Example_plan_from_document_groups_70_20_10_times_40_and_final_60()
+    {
+        // Ara grubu: sınav %70, proje %20, kısa sınav %10 → grup × %40; Final grubu × %60
+        PlanComponent[] plan = [P(ExamType.Vize, 28), P(ExamType.Proje, 8), P(ExamType.KisaSinav, 4), P(ExamType.Final, 60)];
+        Assert.Empty(AssessmentPlans.Validate(plan));
+        var groups = AssessmentPlans.Groups(plan);
+        Assert.Equal([(PlanGroup.AraSinav, 40), (PlanGroup.Final, 60)], groups.Select(g => (g.Group, g.WeightPercent)));
+        Assert.Equal([70m, 10m, 20m], groups[0].Shares.Select(s => s.InGroupPercent));     // sıra: Ara Sınav, Kısa Sınav, Proje
+        Assert.Equal([100m], groups[1].Shares.Select(s => s.InGroupPercent));
+        Assert.Equal("Ara Sınav grubu %40 (Ara Sınav %70 · Kısa Sınav 1 %10 · Proje %20) · Final grubu %60 (Final %100)", AssessmentPlans.DescribeGroups(plan));
+
+        // Grup hesabı = düz hesap: 40 × (0,7×80 + 0,1×50 + 0,2×90) + 60 × 70 → 40 × 0,79 + 42 = 31,6 + 42 = 73,6
+        var scores = new Dictionary<ExamSlot, decimal>
+        {
+            [new(ExamType.Vize, 1)] = 80, [new(ExamType.KisaSinav, 1)] = 50, [new(ExamType.Proje, 1)] = 90, [new(ExamType.Final, 1)] = 70
+        };
+        Assert.Equal(73.6m, AssessmentPlans.GroupedScore(plan, scores));
+        Assert.Equal(plan.Sum(p => p.WeightPercent * scores[p.Slot]) / 100m, AssessmentPlans.GroupedScore(plan, scores));
+    }
+
+    public static TheoryData<PlanComponent[]> ExistingPlans => new()
+    {
+        { [P(ExamType.Vize, 40), P(ExamType.Final, 60)] },                                                   // varsayılan
+        { [P(ExamType.Vize, 30), P(ExamType.KisaSinav, 10), P(ExamType.Proje, 20), P(ExamType.Final, 40)] }, // demo Veri Bilimi
+        { [P(ExamType.Final, 100)] }                                                                        // demo Devre Analizi
+    };
+
+    [Theory]
+    [MemberData(nameof(ExistingPlans))]
+    public void Existing_plans_convert_without_changing_weights(PlanComponent[] plan)
+    {
+        Assert.Empty(AssessmentPlans.Validate(plan));
+        var groups = AssessmentPlans.Groups(plan);
+        Assert.Equal(100, groups.Sum(g => g.WeightPercent));                       // gruplar toplamı %100
+        Assert.All(groups, g => Assert.Equal(100m, g.Shares.Sum(s => s.InGroupPercent)));   // grup içi toplam %100
+        Assert.All(plan, p => Assert.Equal(p.Component == ExamType.Final ? PlanGroup.Final : PlanGroup.AraSinav, AssessmentPlans.GroupOf(p.Component)));
+        // Satırların dönem notuna katkısı aynı (dönüşüm saklanan veriyi değiştirmez)
+        Assert.Equal(plan.OrderBy(p => p.Label), groups.SelectMany(g => g.Shares).Select(s => s.Item).OrderBy(p => p.Label));
+    }
+
+    [Fact]
+    public void Veri_Bilimi_in_group_shares_are_shown_and_sum_to_100()
+    {
+        var groups = AssessmentPlans.Groups([P(ExamType.Vize, 30), P(ExamType.KisaSinav, 10), P(ExamType.Proje, 20), P(ExamType.Final, 40)]);
+        Assert.Equal([50m, 16.67m, 33.33m], groups[0].Shares.Select(s => s.InGroupPercent));
+        Assert.Equal(60, groups[0].WeightPercent);
+        Assert.Equal(40, groups[1].WeightPercent);
+        Assert.Equal(Assert.Single(groups[1].Shares).Item.Component, ExamType.Final);
+    }
+
+    [Fact]
+    public void Bonus_cap_message_is_explicit() =>
+        Assert.Equal("2 öğrencinin notu 100'ü aşacağı için 100 ile sınırlandı (bonus nihai notu 100'ün üstüne çıkaramaz).",
+            GradeAdjustmentService.CapMessage(2, 100));
+}

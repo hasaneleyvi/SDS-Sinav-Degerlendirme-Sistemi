@@ -51,11 +51,16 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
         var adjustments = await GetOrCreateAsync(examId, targets);
         foreach (var a in adjustments)
             a.Bonus += amount;
+        // Görev 41-C (madde 7): bonus nihai notu maksimum puanın (100) üstüne çıkaramaz — CalculateExamScore sınırlar; kaç öğrencinin
+        // sınırlandığı kullanıcıya açıkça söylenir (elle verilen puanı olan öğrenci sayılmaz: bonus ona uygulanmaz)
+        var raw = await db.ExamScores.AsNoTracking().Where(s => s.ExamId == examId && targets.Contains(s.StudentNumber))
+            .ToDictionaryAsync(s => s.StudentNumber, s => s.RawScore ?? 0);
+        var capped = adjustments.Count(a => a.ManualScore is null && raw.GetValueOrDefault(a.StudentNumber) + a.Bonus > exam.MaxScore);
         await db.SaveChangesAsync();
         await _history.CompleteAsync(scope, GradeChangeKind.Bonus, userId);
         await _audit.LogExamAsync(AuditAction.BonusChanged, userId, examId, ExamAudit.WithReason(
-            $"bonus {(amount > 0 ? "+" : "")}{ExamLabels.Points(amount)} puan uygulandı ({(studentNumbers is null ? "tüm girenler" : "seçili öğrenciler")}: {targets.Count} öğrenci).", reason));
-        return Done(targets.Count);
+            $"bonus {(amount > 0 ? "+" : "")}{ExamLabels.Points(amount)} puan uygulandı ({(studentNumbers is null ? "tüm girenler" : "seçili öğrenciler")}: {targets.Count} öğrenci)." + (capped > 0 ? $" {CapMessage(capped, exam.MaxScore)}" : ""), reason));
+        return new AdjustmentResult { Status = ExamFileStatus.Ok, AffectedCount = targets.Count, Info = capped > 0 ? CapMessage(capped, exam.MaxScore) : null };
     }
 
     public async Task<AdjustmentResult> RemoveBonusAsync(int examId, IReadOnlyCollection<string>? studentNumbers, int userId, UserRole role, string? reason = null)
@@ -264,6 +269,10 @@ public class GradeAdjustmentService(AppDbContext db, IExamService examService, I
 
     private static AdjustmentResult Fail(ExamFileStatus status, params string[] errors) =>
         new() { Status = status, Errors = [.. errors] };
+
+    /// <summary>Görev 41-C: "3 öğrencinin notu 100'ü aşacağı için 100 ile sınırlandı (bonus nihai notu 100'ün üstüne çıkaramaz)."</summary>
+    public static string CapMessage(int count, decimal maxScore) =>
+        $"{count} öğrencinin notu {ExamLabels.Points(maxScore)}'ü aşacağı için {ExamLabels.Points(maxScore)} ile sınırlandı (bonus nihai notu {ExamLabels.Points(maxScore)}'ün üstüne çıkaramaz).";
 
     private static AdjustmentResult Done(int count) => new() { Status = ExamFileStatus.Ok, AffectedCount = count };
 }

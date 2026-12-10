@@ -483,6 +483,9 @@ else
             return;
         }
         Snackbar.Add(successMessage, Severity.Success);
+        // Görev 41-C: bonus 100'ü aşarsa açık mesaj (not 100 ile sınırlandı)
+        if (result.Info is { } info)
+            Snackbar.Add(info, Severity.Warning);
         _busy = true;
         await LoadAsync();
         _busy = false;

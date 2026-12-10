@@ -15,6 +15,15 @@ public record PlanComponent(ExamType Component, int Sequence, int WeightPercent)
     public string Label => ExamLabels.ExamName(Component, Sequence);
 }
 
+/// <summary>Görev 41-C: değerlendirme planındaki grup (Ara Sınav grubu / Final grubu).</summary>
+public enum PlanGroup { AraSinav, Final }
+
+/// <summary>Bir satırın grup içi katkısı (%).</summary>
+public record PlanGroupShare(PlanComponent Item, decimal InGroupPercent);
+
+/// <summary>Grup: ağırlık (dönem notuna katkı, %) + satırların grup içi katkıları (toplam %100).</summary>
+public record PlanGroupSummary(PlanGroup Group, int WeightPercent, IReadOnlyList<PlanGroupShare> Shares);
+
 /// <summary>
 /// Değerlendirme planı kurallarının TEK yeri (veritabanı yok, saf fonksiyonlar): varsayılan plan, doğrulama,
 /// planın izin verdiği sınavlar, Dönem Değerlendirme için eksik bileşenler. Arayüz ve sunucu aynı metotları çağırır.
@@ -39,6 +48,52 @@ public static class AssessmentPlans
     ];
 
     public static int Total(IEnumerable<PlanComponent> plan) => plan.Sum(p => p.WeightPercent);
+
+    // ---------- Görev 41-C (BMU Son Kontroller madde 7): grup ağırlığı ----------
+    // Bileşenler iki grupta: Final → "Final grubu", diğer tüm bileşenler (Ara Sınav, Kısa Sınav, Ödev, Uygulama, Proje) → "Ara Sınav grubu".
+    // Saklanan değer AYNI: her satırın dönem notuna katkısı (WeightPercent). Grup ağırlığı = gruptaki satırların toplamı; grup içi katkı =
+    // satır / grup ağırlığı × 100. Örn. Ara Sınav 28 + Proje 8 + Kısa Sınav 4 = Ara Sınav grubu %40 (grup içi %70 / %20 / %10), Final %60.
+    // Dönem notu = Σ grup ağırlığı × (Σ grup içi katkı × puan) = Σ katkı × puan → mevcut planlar AYNI sonucu verir (dönüşüm gerekmez).
+    // BELİRSİZ (bizim yorumumuz): grup bileşenden belirlenir (Proje Final grubuna konamaz).
+
+    public static PlanGroup GroupOf(ExamType component) => component is ExamType.Final or ExamType.Butunleme ? PlanGroup.Final : PlanGroup.AraSinav;
+
+    public static string GroupName(PlanGroup group) => group == PlanGroup.Final ? "Final grubu" : "Ara Sınav grubu";
+
+    /// <summary>
+    /// Grup özetleri (sadece satırı olan gruplar, Ara Sınav grubu önce): grup ağırlığı ve her satırın grup içi katkısı (%; 2 ondalık,
+    /// yuvarlama farkı grubun son satırına eklenir → grup içi toplam her zaman tam %100).
+    /// </summary>
+    public static List<PlanGroupSummary> Groups(IEnumerable<PlanComponent> plan)
+    {
+        var result = new List<PlanGroupSummary>();
+        foreach (var group in new[] { PlanGroup.AraSinav, PlanGroup.Final })
+        {
+            var items = Ordered(plan).Where(p => GroupOf(p.Component) == group).ToList();
+            if (items.Count == 0)
+                continue;
+            var weight = Total(items);
+            var shares = new List<PlanGroupShare>();
+            foreach (var item in items)
+                shares.Add(new PlanGroupShare(item, weight == 0 ? 0 : Math.Round(item.WeightPercent * 100m / weight, 2, MidpointRounding.AwayFromZero)));
+            if (weight > 0)
+                shares[^1] = shares[^1] with { InGroupPercent = 100m - shares.Take(shares.Count - 1).Sum(s => s.InGroupPercent) };
+            result.Add(new PlanGroupSummary(group, weight, shares));
+        }
+        return result;
+    }
+
+    /// <summary>"Ara Sınav grubu %40 (Ara Sınav %70 · Proje %20 · Kısa Sınav %10) · Final grubu %60 (Final %100)".</summary>
+    public static string DescribeGroups(IEnumerable<PlanComponent> plan) =>
+        string.Join(" · ", Groups(plan).Select(g =>
+            $"{GroupName(g.Group)} %{g.WeightPercent} ({string.Join(" · ", g.Shares.Select(s => $"{s.Item.Label} %{ExamLabels.Points(s.InGroupPercent)}"))})"));
+
+    /// <summary>
+    /// Görev 41-C: grup içi hesapla dönem notu (Σ grup ağırlığı × Σ grup içi katkı × puan / 10000). Tam sayı katkılarla
+    /// <c>Σ ağırlık × puan / 100</c> ile aynıdır (test); ekranda formülü göstermek ve doğrulamak için.
+    /// </summary>
+    public static decimal GroupedScore(IEnumerable<PlanComponent> plan, IReadOnlyDictionary<ExamSlot, decimal> scores) =>
+        Groups(plan).Sum(g => g.WeightPercent * g.Shares.Sum(s => s.InGroupPercent * scores.GetValueOrDefault(s.Item.Slot)) / 10000m);
 
     public static bool HasFinal(IEnumerable<PlanComponent> plan) => plan.Any(p => p.Component == ExamType.Final);
 
@@ -89,6 +144,12 @@ public static class AssessmentPlans
         var total = Total(plan);
         if (total != 100)
             errors.Add($"Ağırlıkların toplamı 100 olmalıdır (şu an {total}).");
+        // Görev 41-C: gruplar toplamı %100 (Ara Sınav grubu + Final grubu) ve her grubun içi %100
+        var groups = Groups(plan);
+        if (total == 100 && groups.Sum(g => g.WeightPercent) != 100)
+            errors.Add($"Grup ağırlıklarının toplamı 100 olmalıdır (şu an {groups.Sum(g => g.WeightPercent)}).");
+        foreach (var g in groups.Where(g => g.WeightPercent > 0 && g.Shares.Sum(s => s.InGroupPercent) != 100))
+            errors.Add($"{GroupName(g.Group)} içindeki katkıların toplamı %100 olmalıdır.");
         return errors;
     }
 

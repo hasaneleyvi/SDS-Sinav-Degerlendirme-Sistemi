@@ -8,6 +8,8 @@ public class AdjustmentResult
     /// <summary>Ayarlamanın uygulandığı öğrenci sayısı.</summary>
     public int AffectedCount { get; init; }
     public List<string> Errors { get; init; } = [];
+    /// <summary>Görev 41-C: başarılı işlemde ek bilgi (örn. "3 öğrencinin notu 100 ile sınırlandı"). Yoksa null.</summary>
+    public string? Info { get; init; }
     public bool Ok => Status == ExamFileStatus.Ok;
 }
 
