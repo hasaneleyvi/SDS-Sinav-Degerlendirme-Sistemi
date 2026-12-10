@@ -103,13 +103,14 @@ public class SamplePaperOptikSheetTests
         Assert.Equal(["Yüksek başarı", "Orta başarı", "Düşük başarı"], picks.Select(p => p.Level));
         Assert.Equal([100m, 50m, 2.5m], picks.Select(p => p.Row.DisplayScore!.Value));
 
-        Assert.Equal([1, 3, 5, 10], SamplePapers.PerGroupOptions);
-        Assert.Equal(3, SamplePapers.DefaultPerGroup);
+        // Görev 41-A: seçenekler 1–5, varsayılan 1 (önce 1/3/5/10, varsayılan 3)
+        Assert.Equal([1, 2, 3, 4, 5], SamplePapers.PerGroupOptions);
+        Assert.Equal(1, SamplePapers.DefaultPerGroup);
         Assert.Equal(1, SamplePapers.Normalize(null));    // eski adres (adet yok) → Görev 29'daki gibi 3 kâğıt
         Assert.Equal(3, SamplePapers.Normalize(3));
-        Assert.Equal(3, SamplePapers.Normalize(4));
+        Assert.Equal(4, SamplePapers.Normalize(4));
         Assert.Equal(1, SamplePapers.Normalize(0));
-        Assert.Equal(10, SamplePapers.Normalize(99));
+        Assert.Equal(5, SamplePapers.Normalize(99));
         // BELİRSİZ: "orta" tanımı tek yerde (varsayılan ortalama)
         Assert.Equal(SampleCenter.Mean, SamplePapers.Center);
         Assert.Equal(62.74m, SamplePapers.CenterValue(new ScoreStatistics(38, 62.74m, 64m, 1, 0, 100)));

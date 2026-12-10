@@ -413,8 +413,8 @@ else
                         }
                         else
                         {
-                            <MudSimpleTable Dense="true" Elevation="0">
-                                <thead><tr><th>Kâğıt</th><th>No</th><th>Puan</th><th>D/Y/B</th><th class="no-print"></th></tr></thead>
+                            <MudSimpleTable Dense="true" Elevation="0" Class="sds-fit-table">
+                                <thead><tr><th>Kâğıt</th><th>No</th><th>Puan</th><th>Kitapçık</th><th>D/Y/B</th><th class="no-print"></th></tr></thead>
                                 <tbody>
                                     @foreach (var p in picks)
                                     {
@@ -423,6 +423,7 @@ else
                                             <td>@p.Title</td>
                                             <td>@p.MaskedNumber</td>
                                             <td><b>@ExamLabels.Points(p.Row.DisplayScore ?? 0)</b></td>
+                                            <td>@(p.Row.Booklet ?? "-")</td>
                                             <td>@p.Row.CorrectCount / @p.Row.WrongCount / @p.Row.BlankCount</td>
                                             <td class="no-print">
                                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"

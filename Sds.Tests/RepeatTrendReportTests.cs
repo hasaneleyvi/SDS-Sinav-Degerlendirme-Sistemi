@@ -519,4 +519,48 @@ public sealed class RepeatTrendReportTests : IDisposable
         Assert.Contains($"Yanlış {sheet.WrongCount}", pdf);
         Assert.Contains($"Boş {sheet.BlankCount}", pdf);
     }
+
+    /// <summary>
+    /// Görev 41-A (madde 6): varsayılan her gruptan 1 kâğıt (88 / 60 / 44); her kâğıtta kitapçık, D/Y/B ve soru bazında
+    /// "cevap – doğru cevap" listesi; PDF / Excel / Word aynı sayı (N) ve aynı liste; kimlik gizli.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Gorev41A_sample_papers_show_answer_list_in_all_formats(int n)
+    {
+        var (_, spring) = await SeedAsync();
+        var screen = await Get<SamplePaperService>().GetAsync(spring, SamplePapers.DefaultPerGroup, _ownerId, Role);
+        // Orta = ortalamaya (62,74) en yakın → 64 (Görev 32'den beri; medyana göre Görev 29'da 60 idi — SamplePapers.Center, BELİRSİZ)
+        Assert.Equal([88m, 64m, 44m], screen.Selection!.Picks.Select(p => p.Row.DisplayScore!.Value));
+
+        var selection = (await Get<SamplePaperService>().GetAsync(spring, n, _ownerId, Role)).Selection!;
+        var document = await BuildAsync(new ReportRequest(ReportKind.OrnekKagitlar, ExamId: spring, SampleCount: n));
+        Assert.Equal(1 + 3 * n, document.Sections.Count);
+
+        var first = selection.Picks[0];
+        var student = await Get<IExamReportService>().GetStudentReportAsync(spring, first.Row.StudentNumber, _ownerId, Role);
+        var expected = ReportService.AnswerPair(student.Questions[0]);
+        Assert.Matches(@"^[A-E-] – [A-E]+ \((D|Y|B|Çift|Geçersiz|İptal)\)$", expected);
+
+        var word = ReportWriter.Write(document, ReportFormat.Word);
+        var answerTables = WordTables(word).Where(t => t[0].SequenceEqual(ReportService.AnswerListHeaders)).ToList();
+        Assert.Equal(3 * n, answerTables.Count);
+        Assert.Equal(5, answerTables[0].Count - 1);                     // 25 soru, satır başına 5
+        Assert.Equal(["S1", expected], answerTables[0][1].Take(2));
+        Assert.Contains($"Kitapçık", WordText(word));
+
+        var excel = ExcelText(ReportWriter.Write(document, ReportFormat.Excel));
+        Assert.Contains(expected, excel);
+        var pdf = PdfText(ReportWriter.Write(document, ReportFormat.Pdf));
+        Assert.Contains("Soru Bazında Cevap", pdf);
+        Assert.Contains($"Öğrenci {3 * n}", pdf);
+
+        var students = (await Get<IScoringService>().GetScoresAsync(spring, _ownerId, Role)).Rows;
+        foreach (var s in students)
+        {
+            Assert.DoesNotContain(s.StudentNumber, excel);
+            Assert.DoesNotContain(s.FullName, pdf);
+        }
+    }
 }

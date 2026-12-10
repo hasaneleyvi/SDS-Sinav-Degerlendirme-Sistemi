@@ -441,7 +441,7 @@ public class ReportService(
         {
             var student = await examReports.GetStudentReportAsync(examId, pick.Row.StudentNumber, userId, role, request.Threshold);
             if (student.Ok)
-                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title)
+                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title, answerList: true)
                     with { StartsOnNewPage = true });
         }
         var document = new ReportDocument
@@ -481,7 +481,8 @@ public class ReportService(
     /// Bir öğrencinin kâğıdı: puan özeti, soru soru cevaplar (öğrenci cevabı, doğru cevap, durum / puan) ve ÖÇ sonuçları.
     /// Kimlik: tek öğrenci raporunda gerçek numara + ad; örnek kâğıtlarda maskeli numara + "Öğrenci n".
     /// </summary>
-    public static ReportSection StudentSection(string title, ExamReport r, StudentReport s, string shownNumber, string shownName)
+    public static ReportSection StudentSection(string title, ExamReport r, StudentReport s, string shownNumber, string shownName,
+        bool answerList = false)
     {
         var score = s.Score!;
         var section = new SectionBuilder(title);
@@ -515,6 +516,9 @@ public class ReportService(
         {
             // Görev 32: cevaplar optik form gibi (PDF'te çizim; Word/Excel'de aynı bilgi sembollü tablo)
             section.Heading("Cevaplar (optik form)").Block(new ReportOptikSheet(sheet));
+            // Görev 41-A (madde 6): örnek kâğıtta soru bazında "öğrenci cevabı – doğru cevap" listesi (üç biçimde aynı tablo)
+            if (answerList)
+                section.Heading("Soru Bazında Cevap – Doğru Cevap").Table(AnswerListHeaders, AnswerListRows(s.Questions));
         }
         else if (r.IsMultipleChoice)
         {
@@ -552,6 +556,46 @@ public class ReportService(
                 ]), [0.6f, 3f, 1.4f, 0.8f, 1f]);
         }
         return section.Build();
+    }
+
+    /// <summary>Görev 41-A: cevap listesinde bir satırda kaç soru (yatay kaydırma olmadan sığsın diye).</summary>
+    public const int AnswerListPerRow = 5;
+
+    public static IReadOnlyList<string> AnswerListHeaders { get; } =
+        Enumerable.Range(0, AnswerListPerRow).SelectMany(_ => new[] { "Soru", "Cevap – Doğru" }).ToList();
+
+    /// <summary>"B – C (Y)": öğrenci cevabı – doğru cevap (durum: D doğru, Y yanlış, B boş, Çift, Geçersiz, İptal). PDF yazı tipinde ✓ yok.</summary>
+    public static string AnswerPair(StudentQuestionRow q)
+    {
+        var answer = q.Answer?.ToString().Trim() is { Length: > 0 } a ? a : "-";
+        var mark = q.Status switch
+        {
+            AnswerStatus.Correct => "D",
+            AnswerStatus.Wrong => "Y",
+            AnswerStatus.Blank => "B",
+            AnswerStatus.Double => "Çift",
+            AnswerStatus.Invalid => "Geçersiz",
+            _ => "İptal"
+        };
+        return $"{answer} – {q.CorrectAnswers} ({mark})";
+    }
+
+    /// <summary>Satır başına <see cref="AnswerListPerRow"/> soru: "S1" | "A – A (D)" | "S2" | …</summary>
+    public static List<IReadOnlyList<ReportCell>> AnswerListRows(IReadOnlyList<StudentQuestionRow> questions)
+    {
+        var rows = new List<IReadOnlyList<ReportCell>>();
+        for (var i = 0; i < questions.Count; i += AnswerListPerRow)
+        {
+            var cells = new List<ReportCell>();
+            for (var k = 0; k < AnswerListPerRow; k++)
+            {
+                var has = i + k < questions.Count;
+                cells.Add(has ? $"S{questions[i + k].QuestionNo}" : "");
+                cells.Add(has ? AnswerPair(questions[i + k]) : "");
+            }
+            rows.Add(cells);
+        }
+        return rows;
     }
 
     public static string AnswerStatusName(AnswerStatus status) => status switch

@@ -49,11 +49,11 @@ public static class SamplePapers
     /// </summary>
     public const SampleCenter Center = SampleCenter.Mean;
 
-    /// <summary>Hocanın seçebileceği "her gruptan kâğıt sayısı".</summary>
-    public static IReadOnlyList<int> PerGroupOptions { get; } = [1, 3, 5, 10];
+    /// <summary>Hocanın seçebileceği "her gruptan kâğıt sayısı" (Görev 41-A, BMU Son Kontroller madde 6: 1–5).</summary>
+    public static IReadOnlyList<int> PerGroupOptions { get; } = [1, 2, 3, 4, 5];
 
-    /// <summary>Analiz sayfasındaki varsayılan seçim.</summary>
-    public const int DefaultPerGroup = 3;
+    /// <summary>Analiz sayfasındaki varsayılan seçim (Görev 41-A: 1).</summary>
+    public const int DefaultPerGroup = 1;
 
     /// <summary>
     /// Adreste kâğıt sayısı yoksa (Görev 29'un eski adresi <c>/rapor/ornek-kagitlar/…?sinav=</c>): her gruptan 1 kâğıt (eski rapor aynı kalır).
@@ -62,9 +62,9 @@ public static class SamplePapers
     public const int LegacyPerGroup = 1;
 
 
-    /// <summary>Seçilebilir değer değilse en yakın küçük seçenek (en az 1).</summary>
+    /// <summary>Değer 1–5 aralığına çekilir (Görev 41-A; adresteki adet=10 → 5, adet=0 → 1).</summary>
     public static int Normalize(int? perGroup) =>
-        perGroup is int n ? PerGroupOptions.LastOrDefault(o => o <= n, PerGroupOptions[0]) : LegacyPerGroup;
+        perGroup is int n ? Math.Clamp(n, PerGroupOptions[0], PerGroupOptions[^1]) : LegacyPerGroup;
 
     public static IReadOnlyList<string> Levels { get; } = ["Yüksek başarı", "Orta başarı", "Düşük başarı"];
 
