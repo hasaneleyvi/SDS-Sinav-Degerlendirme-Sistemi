@@ -8,6 +8,7 @@
 @inject QuestionBankService QuestionBank
 @inject IDialogService DialogService
 @inject SamplePaperService SamplePaperService
+@inject ReportSubmissionService Submissions
 
 <PageTitle>Sınav Analizi - SDS</PageTitle>
 
@@ -26,6 +27,11 @@ else if (_report.Status == ExamReportStatus.NotFound)
 else if (_report.Status == ExamReportStatus.Forbidden)
 {
     <MudAlert Severity="Severity.Error">Bu sınava erişim yetkiniz yok.</MudAlert>
+}
+else if (_gateMessage is not null)
+{
+    @* Görev 41-D: bölüm başkanı raporu sadece Bölüm Başkanlığına gönderildiyse görür (sunucuda) *@
+    <MudAlert Severity="Severity.Info">@_gateMessage</MudAlert>
 }
 else if (_report.Status == ExamReportStatus.NotCompleted)
 {
@@ -719,6 +725,8 @@ else
                new($"{r.ExamName} Analizi", null, disabled: true)]
             : [new("Derslerim", "/derslerim")];
 
+    private string? _gateMessage;
+
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState).User;
@@ -726,6 +734,11 @@ else
         _role = user.GetRole();
         _report = await ExamReports.GetReportAsync(ExamId, _userId, _role);
         _threshold = _report.OutcomeThresholdPercent;
+        if (_report.Ok && await Submissions.GateAsync(_report.CourseId, _userId, _role) is { Allowed: false } gate)
+        {
+            _gateMessage = gate.Message ?? "Bu rapora erişim yetkiniz yok.";
+            return;
+        }
         if (_report.Ok)
         {
             _bank = await QuestionBank.GetExamBadgesAsync(ExamId, _userId, _role);

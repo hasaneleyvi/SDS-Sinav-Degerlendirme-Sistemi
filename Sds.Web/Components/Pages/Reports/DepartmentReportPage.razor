@@ -61,7 +61,7 @@ else
     <MudPaper Outlined="true" Class="mb-6">
         <MudSimpleTable Dense="true" Elevation="0" Striped="true" Class="sds-fit-table">
             <thead>
-                <tr><th>Ders</th><th>Öğretim elemanı</th><th>Öğrenci</th><th>Ortalama</th><th>Geçme oranı</th><th>ÖÇ başarı özeti</th><th>Değerlendirme tamamlandı mı</th></tr>
+                <tr><th>Ders</th><th>Öğretim elemanı</th><th>Öğrenci</th><th>Ortalama</th><th>Geçme oranı</th><th>ÖÇ başarı özeti</th><th>Değerlendirme tamamlandı mı</th><th>Gönderilen rapor</th></tr>
             </thead>
             <tbody>
                 @foreach (var c in r.Courses)
@@ -77,16 +77,35 @@ else
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(c.Completed ? Color.Success : Color.Warning)">
                                 @(c.Completed ? "Evet" : "Hayır")
                             </MudChip>
-                            @if (!c.Completed)
+                            @if (!c.Submitted)
+                            {
+                                <span class="mud-text-secondary" style="font-size: 0.8rem;">@DepartmentCourseSummary.NotSubmittedText</span>
+                            }
+                            else if (!c.Completed)
                             {
                                 <span class="mud-text-secondary" style="font-size: 0.8rem;">eksik: @string.Join(", ", c.Missing)</span>
+                            }
+                        </td>
+                        <td>
+                            @* Görev 41-D: sadece gönderilmiş dersin Dönem raporu (TF-BM-SBA-02); yetki ve gönderim SUNUCUDA tekrar kontrol edilir *@
+                            @if (c.Submitted && c.Completed)
+                            {
+                                <span style="white-space: nowrap;">
+                                    <a href="@ReportKinds.Url(ReportKind.Donem, ReportFormat.Pdf, courseId: c.CourseId)" target="_blank">PDF</a> ·
+                                    <a href="@ReportKinds.Url(ReportKind.Donem, ReportFormat.Excel, courseId: c.CourseId)" target="_blank">Excel</a> ·
+                                    <a href="@ReportKinds.Url(ReportKind.Donem, ReportFormat.Word, courseId: c.CourseId)" target="_blank">Word</a>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="mud-text-secondary">—</span>
                             }
                         </td>
                     </tr>
                 }
                 @if (r.Courses.Count == 0)
                 {
-                    <tr><td colspan="7">Bu dönemde bölümün dersi yok.</td></tr>
+                    <tr><td colspan="8">Bu dönemde bölümün dersi yok.</td></tr>
                 }
             </tbody>
         </MudSimpleTable>

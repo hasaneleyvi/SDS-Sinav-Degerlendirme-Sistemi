@@ -1,0 +1,107 @@
+@* Görev 41-D (BMU Son Kontroller madde 11): raporların Bölüm Başkanlığına gönderimi. Durum ders + dönem bazında
+   (Taslak / Gönderildi / Revizyon İstendi). Gönder: dersin öğretim elemanı veya yardımcısı (onay penceresiyle). Revizyon İste: dersin
+   bölüm başkanı (zorunlu not). Tüm kontroller SUNUCUDA (ReportSubmissionService); bu bileşen sadece gösterir. *@
+@inject ReportSubmissionService Submissions
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+@if (_view is { } v)
+{
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <div class="d-flex align-center flex-wrap gap-2 mb-2">
+            <MudIcon Icon="@Icons.Material.Outlined.Send" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">Raporların Bölüm Başkanlığına Gönderimi</MudText>
+            <MudChip T="string" Size="Size.Small" Class="ma-0" Variant="Variant.Outlined" Color="@StatusColor(v.Status)">@v.StatusName</MudChip>
+        </div>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            Bölüm Başkanı ve Dekanlık bu dersin raporlarını (Sınav Başarı Analiz Raporu, Dönem Analiz Raporu, PDF / Excel / Word) sadece
+            gönderildikten sonra görüntüleyebilir; Bölüm ve Fakülte Raporu da sadece gönderilmiş dersleri sayar.
+        </MudText>
+        @if (v.SubmittedAt is DateTime at)
+        {
+            <MudText Typo="Typo.body2">Son gönderim: <b>@v.SubmittedBy</b> · @at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") (@v.SubmissionCount. gönderim)</MudText>
+        }
+        @if (v.Status == ReportSubmissionStatus.RevizyonIstendi)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                <b>Revizyon istendi</b> — @v.RevisionBy · @v.RevisionAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")<br />
+                Not: @v.RevisionNote
+            </MudAlert>
+        }
+        @if (v.SubmitBlockedReason is { } reason)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">@reason</MudText>
+        }
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @if (v.CanSubmit)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Send" Disabled="_busy" OnClick="SubmitAsync">
+                    @(v.Status == ReportSubmissionStatus.RevizyonIstendi ? "Yeniden Gönder" : "Bölüm Başkanlığına Gönder")
+                </MudButton>
+            }
+            @if (v.CanRequestRevision)
+            {
+                <MudTextField T="string" @bind-Value="_note" Label="Revizyon notu (zorunlu)" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Lines="2" Immediate="true" Style="min-width: 20rem;" />
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Undo"
+                           Disabled="@(_busy || (_note?.Trim().Length ?? 0) < ReportSubmissionService.MinRevisionNoteLength)" OnClick="RequestRevisionAsync">
+                    Revizyon İste
+                </MudButton>
+            }
+        </div>
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public int CourseId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private ReportSubmissionView? _view;
+    private string? _note;
+    private bool _busy;
+    private int _userId;
+    private UserRole _role;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        _view = await Submissions.GetAsync(CourseId, _userId, _role);
+    }
+
+    private static Color StatusColor(ReportSubmissionStatus status) => status switch
+    {
+        ReportSubmissionStatus.Gonderildi => Color.Success,
+        ReportSubmissionStatus.RevizyonIstendi => Color.Warning,
+        _ => Color.Default
+    };
+
+    private async Task SubmitAsync()
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync("Bölüm Başkanlığına Gönder",
+            "Bu dersin raporları Bölüm Başkanlığına gönderilecek. Bölüm Başkanı ve Dekanlık raporları görüntüleyip indirebilecek; " +
+            "Bölüm Başkanı revizyon isteyebilir. Gönderilsin mi?", yesText: "Gönder", cancelText: "Vazgeç");
+        if (confirmed != true)
+            return;
+        _busy = true;
+        var result = await Submissions.SubmitAsync(CourseId, _userId, _role);
+        _busy = false;
+        Snackbar.Add(result.Ok ? "Raporlar Bölüm Başkanlığına gönderildi." : result.Error!, result.Ok ? Severity.Success : Severity.Error);
+        _view = await Submissions.GetAsync(CourseId, _userId, _role);
+    }
+
+    private async Task RequestRevisionAsync()
+    {
+        _busy = true;
+        var result = await Submissions.RequestRevisionAsync(CourseId, _note, _userId, _role);
+        _busy = false;
+        Snackbar.Add(result.Ok ? "Revizyon istendi; öğretim elemanı notu ders sayfasında görecek." : result.Error!, result.Ok ? Severity.Success : Severity.Error);
+        if (result.Ok)
+            _note = null;
+        _view = await Submissions.GetAsync(CourseId, _userId, _role);
+    }
+}

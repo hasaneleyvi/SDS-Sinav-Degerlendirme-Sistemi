@@ -136,6 +136,20 @@ public class ReportService(
     {
         try
         {
+            // Görev 41-D: ders raporlarında gönderim kapısı (Bölüm Başkanı / Dekanlık sadece Gönderildi; URL ile de) — SUNUCUDA
+            if (request.Kind is not (ReportKind.Bolum or ReportKind.Fakulte))
+            {
+                var courseId = request.Kind is ReportKind.OgrenmeCiktilari or ReportKind.Donem
+                    ? request.CourseId
+                    : request.ExamId is int examId ? await db.Exams.Where(e => e.Id == examId).Select(e => (int?)e.CourseId).FirstOrDefaultAsync() : null;
+                if (courseId is int id)
+                {
+                    var gate = await ReportSubmissionService.GateAsync(db, id, userId, role);
+                    if (!gate.Allowed)
+                        return new ReportResult { Status = ReportStatus.Forbidden, Message = gate.Message };
+                    (userId, role) = (gate.UserId, gate.Role);
+                }
+            }
             return request.Kind switch
             {
                 ReportKind.Sinav => await ExamAsync(request, userId, role),

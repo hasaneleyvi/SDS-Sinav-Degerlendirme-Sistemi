@@ -102,6 +102,9 @@ else
         <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
     }
 
+    @* Görev 41-D: raporların Bölüm Başkanlığına gönderimi (durum, gönder, revizyon) *@
+    <ReportSubmissionPanel CourseId="Id" />
+
     @* Değerlendirme planı: dersin özel planı veya dönemin varsayılan planı. Sadece sorumlu öğretim elemanı değiştirir. *@
     @if (_plan is { Ok: true } plan)
     {

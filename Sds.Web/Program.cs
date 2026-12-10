@@ -138,6 +138,7 @@ builder.Services.AddScoped<ContinuousImprovementService>();
 // Raporlar (Görev 29): ortak model + PDF (QuestPDF) / Excel (ClosedXML) / Word (OpenXml); bölüm ve fakülte özeti
 builder.Services.AddScoped<Sds.Web.Services.Reports.DepartmentReportService>();
 builder.Services.AddScoped<Sds.Web.Services.Reports.ReportService>();
+builder.Services.AddScoped<ReportSubmissionService>();
 // Soru bankası (Görev 30-A): değerler sınav analiz raporundan; yetki serviste
 builder.Services.AddScoped<QuestionBankService>();
 // Görev 32: örnek kâğıtlar (analiz sayfası ve rapor aynı seçim)
@@ -292,6 +293,9 @@ app.MapGet("/dersler/{courseId:int}/donem-analiz/excel", async (int courseId, Ht
             _ => Results.Forbid()
         };
     }
+    // Görev 41-D: bölüm başkanı sadece Bölüm Başkanlığına gönderilmiş dersin raporunu indirir (URL ile de)
+    if (!(await ReportSubmissionService.GateAsync(context.RequestServices.GetRequiredService<AppDbContext>(), courseId, user.GetUserId(), user.GetRole())).Allowed)
+        return Results.Forbid();
     var (label, department) = await audit.DescribeCourseAsync(courseId);
     await audit.LogAsync(AuditAction.TermAnalysisExcelDownloaded, user.GetUserId(),
         $"Dönem Analiz Raporu Excel indirildi: {label} ({report.FileName}).", AuditTargets.Course, courseId, department);

@@ -3,6 +3,7 @@
 @* Dönem Analiz Raporu. Tüm hesaplar TermAnalysisService'te (Dönem Değerlendirme sonuçlarından); sayfa sadece gösterir.
    Yetki (dersin eğitmeni / kendi bölümünün başkanı) ve "Dönem Değerlendirme açık mı" kontrolü sunucuda, serviste yapılır. *@
 @inject TermAnalysisService Analysis
+@inject ReportSubmissionService Submissions
 @inject IJSRuntime JS
 
 <PageTitle>Dönem Analiz Raporu - SDS</PageTitle>
@@ -22,6 +23,11 @@ else if (_report.Status == TermAnalysisStatus.NotFound)
 else if (_report.Status == TermAnalysisStatus.Forbidden)
 {
     <MudAlert Severity="Severity.Error">Bu derse erişim yetkiniz yok.</MudAlert>
+}
+else if (_gateMessage is not null)
+{
+    @* Görev 41-D: bölüm başkanı raporu sadece Bölüm Başkanlığına gönderildiyse görür (sunucuda) *@
+    <MudAlert Severity="Severity.Info">@_gateMessage</MudAlert>
 }
 else if (_report.Status == TermAnalysisStatus.NotAvailable)
 {
@@ -271,6 +277,7 @@ else
     private Task<AuthenticationState> AuthState { get; set; } = default!;
 
     private TermAnalysis? _report;
+    private string? _gateMessage;
 
     // Görev 29: Dönem Değerlendirme Raporu (TF-BM-SBA-02) ve ders öğrenme çıktısı raporu
     private IReadOnlyList<ReportMenuItem> Reports =>
@@ -325,6 +332,8 @@ else
         // Yetki kontrolü sunucuda (servis): dersin eğitmeni veya bölüm başkanı
         var user = (await AuthState).User;
         _report = await Analysis.GetAnalysisAsync(Id, user.GetUserId(), user.GetRole());
+        _gateMessage = _report.Ok && await Submissions.GateAsync(Id, user.GetUserId(), user.GetRole()) is { Allowed: false } gate
+            ? gate.Message ?? "Bu rapora erişim yetkiniz yok." : null;
     }
 
     // Tarayıcının yazdırma penceresi; menü ve butonlar print CSS ile gizlenir (app.css)

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sds.Web.Data;
 using Sds.Web.Data.Entities;
 using Sds.Web.Services;
+using Sds.Web.Services.Reports;
 
 namespace Sds.Tests;
 
@@ -194,6 +195,112 @@ public sealed partial class Gorev41Tests : IDisposable
         var page = await client.GetAsync("/yonetim/islem-kayitlari");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("Excel indir", WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync()));
+    }
+
+    // ---------- 41-D: raporların Bölüm Başkanlığına gönderimi ----------
+
+    private Task<ReportResult> DonemReportAsync(int courseId, User user, UserRole role) =>
+        Get<ReportService>().BuildAsync(new ReportRequest(ReportKind.Donem, CourseId: courseId), user.Id, role);
+
+    [Fact]
+    public async Task Gorev41D_seed_spring_submitted_active_term_draft_and_reference_values_same()
+    {
+        var spring = await CourseAsync("3301767", year: "2025-2026");
+        var active = await CourseAsync("3301767");
+        Assert.Equal(ReportSubmissionStatus.Gonderildi, await ReportSubmissionService.StatusAsync(_db, spring));
+        Assert.Equal(ReportSubmissionStatus.Taslak, await ReportSubmissionService.StatusAsync(_db, active));
+        Assert.False(await _db.ReportSubmissions.AnyAsync(s => s.Course.AcademicTerm.IsActive));
+
+        // Bölüm Raporu: 40 · 63,20 · %82,5 (aynı)
+        var head = await UserAsync("fbasciftci");
+        var springTerm = await _db.AcademicTerms.Where(t => t.Year == "2025-2026").Select(t => t.Id).SingleAsync();
+        var bm = Assert.Single((await Get<Sds.Web.Services.Reports.DepartmentReportService>()
+            .GetDepartmentReportAsync(null, springTerm, head.Id, UserRole.BolumBaskani)).Courses);
+        Assert.Equal((40, 63.20m, 82.5m, true), (bm.StudentCount, bm.Mean, bm.PassRate, bm.Submitted));
+
+        // Aktif dönemde (taslak) Bölüm Raporu: "Henüz gönderilmedi", sayı yok
+        var activeReport = await Get<Sds.Web.Services.Reports.DepartmentReportService>().GetDepartmentReportAsync(null, null, head.Id, UserRole.BolumBaskani);
+        Assert.All(activeReport.Courses, c => Assert.Equal(("Henüz gönderilmedi", (decimal?)null), (c.CompletedText, c.Mean)));
+
+        // Taslak dersin raporu: başkan ve Dekanlık göremez; Dönem Değerlendirme açık değilken gönderilemez
+        var oinan = await UserAsync("oinan");
+        Assert.Equal(ReportStatus.Forbidden, (await DonemReportAsync(active, head, UserRole.BolumBaskani)).Status);
+        var submit = await Get<ReportSubmissionService>().SubmitAsync(active, oinan.Id, UserRole.OgretimUyesi);
+        Assert.False(submit.Ok);
+        Assert.StartsWith("Dönem Değerlendirme henüz açılmadı", submit.Error);
+    }
+
+    [Fact]
+    public async Task Gorev41D_revision_and_resubmit_flow_with_permissions_and_audit()
+    {
+        var service = Get<ReportSubmissionService>();
+        var spring = await CourseAsync("3301767", year: "2025-2026");
+        var oinan = await UserAsync("oinan");
+        var zacar = await UserAsync("zacar");
+        var head = await UserAsync("fbasciftci");
+        var eemHead = await UserAsync("akurt");
+        var dean = await UserAsync("hornek");
+
+        // Gönderildi: başkan ve Dekanlık raporu alır (Dekanlık ders sayfası açamasa da Bölüm Raporu'ndan indirir)
+        Assert.Equal(ReportStatus.Ok, (await DonemReportAsync(spring, head, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ReportStatus.Ok, (await DonemReportAsync(spring, dean, UserRole.Admin)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await DonemReportAsync(spring, eemHead, UserRole.BolumBaskani)).Status);
+
+        // Revizyon: sadece dersin bölüm başkanı, not zorunlu
+        Assert.False((await service.RequestRevisionAsync(spring, "Tablo eksik", oinan.Id, UserRole.OgretimUyesi)).Ok);
+        Assert.False((await service.RequestRevisionAsync(spring, "Tablo eksik", eemHead.Id, UserRole.BolumBaskani)).Ok);
+        Assert.False((await service.RequestRevisionAsync(spring, "  ", head.Id, UserRole.BolumBaskani)).Ok);
+        Assert.False((await service.RequestRevisionAsync(spring, "Tablo eksik", dean.Id, UserRole.Admin)).Ok);
+        Assert.True((await service.RequestRevisionAsync(spring, "ÖÇ3 yorumu eksik", head.Id, UserRole.BolumBaskani)).Ok);
+
+        // Revizyon İstendi: başkan / Dekanlık artık göremez; Bölüm Raporu saymaz; öğretim elemanı notu görür
+        Assert.Equal(ReportStatus.Forbidden, (await DonemReportAsync(spring, head, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await DonemReportAsync(spring, dean, UserRole.Admin)).Status);
+        Assert.Equal(ReportStatus.Ok, (await DonemReportAsync(spring, oinan, UserRole.OgretimUyesi)).Status);
+        var view = (await service.GetAsync(spring, oinan.Id, UserRole.OgretimUyesi))!;
+        Assert.Equal((ReportSubmissionStatus.RevizyonIstendi, "ÖÇ3 yorumu eksik", true, false), (view.Status, view.RevisionNote, view.CanSubmit, view.CanRequestRevision));
+        Assert.Contains("BAŞÇİFTÇİ", view.RevisionBy);
+
+        // Eğitmen olmayan gönderemez; yardımcı gönderebilir (ders + dönem bazında yardımcı)
+        Assert.False((await service.SubmitAsync(spring, zacar.Id, UserRole.OgretimUyesi)).Ok);
+        Assert.False((await service.SubmitAsync(spring, head.Id, UserRole.BolumBaskani)).Ok);
+        _db.CourseInstructors.Add(new CourseInstructor { CourseId = spring, UserId = zacar.Id, Role = InstructorRole.Yardimci });
+        await _db.SaveChangesAsync();
+        Assert.True((await service.SubmitAsync(spring, zacar.Id, UserRole.OgretimUyesi)).Ok);
+        Assert.False((await service.SubmitAsync(spring, oinan.Id, UserRole.OgretimUyesi)).Ok);   // zaten gönderildi
+
+        var row = await _db.ReportSubmissions.AsNoTracking().SingleAsync(s => s.CourseId == spring);
+        Assert.Equal((ReportSubmissionStatus.Gonderildi, zacar.Id, 2), (row.Status, row.SubmittedByUserId, row.SubmissionCount));
+        Assert.Equal(ReportStatus.Ok, (await DonemReportAsync(spring, head, UserRole.BolumBaskani)).Status);
+
+        // İşlem kayıtları: revizyon (başkan) + yeniden gönderme (yardımcının KENDİ kimliğiyle)
+        var logs = await _db.AuditLogs.AsNoTracking().Where(a => a.TargetType == AuditTargets.Course && a.TargetId == spring
+            && (a.Action == AuditAction.ReportRevisionRequested || a.Action == AuditAction.ReportResubmitted)).ToListAsync();
+        Assert.Contains(logs, a => a.Action == AuditAction.ReportRevisionRequested && a.UserId == head.Id && a.Description.Contains("ÖÇ3 yorumu eksik"));
+        Assert.Contains(logs, a => a.Action == AuditAction.ReportResubmitted && a.UserId == zacar.Id);
+    }
+
+    [Fact]
+    public async Task Gorev41D_download_urls_are_blocked_on_server()
+    {
+        var spring = await CourseAsync("3301767", year: "2025-2026");
+        var active = await CourseAsync("3301767");
+        var head = await LoginAsync("fbasciftci");
+
+        Assert.Equal(HttpStatusCode.OK, (await head.GetAsync($"/rapor/donem/pdf?ders={spring}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await head.GetAsync($"/dersler/{spring}/donem-analiz/excel")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await head.GetAsync($"/rapor/ogrenme-ciktilari/excel?ders={active}")).StatusCode);
+
+        // Revizyon istenince aynı adresler kapanır (URL ile de indirilemez)
+        Assert.True((await Get<ReportSubmissionService>().RequestRevisionAsync(spring, "Tekrar kontrol", (await UserAsync("fbasciftci")).Id, UserRole.BolumBaskani)).Ok);
+        Assert.NotEqual(HttpStatusCode.OK, (await head.GetAsync($"/rapor/donem/pdf?ders={spring}")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await head.GetAsync($"/dersler/{spring}/donem-analiz/excel")).StatusCode);
+        var exam = await _db.Exams.Where(e => e.CourseId == spring && e.ExamType == ExamType.Vize).Select(e => e.Id).SingleAsync();
+        Assert.NotEqual(HttpStatusCode.OK, (await head.GetAsync($"/rapor/sinav/word?sinav={exam}")).StatusCode);
+
+        // Eğitmen her zaman indirir
+        var owner = await LoginAsync("oinan");
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/rapor/sinav/word?sinav={exam}")).StatusCode);
     }
 }
 

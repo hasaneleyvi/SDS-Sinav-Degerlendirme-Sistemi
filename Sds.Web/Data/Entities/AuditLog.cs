@@ -88,7 +88,11 @@ public enum AuditAction
     ManualScoreChanged,
     OutcomeMappingSaved,
     /// <summary>Görev 41-B: İşlem Kayıtları Excel indirme.</summary>
-    AuditLogExported
+    AuditLogExported,
+    /// <summary>Görev 41-D: raporların Bölüm Başkanlığına gönderimi.</summary>
+    ReportSubmitted,
+    ReportRevisionRequested,
+    ReportResubmitted
 }
 
 /// <summary>

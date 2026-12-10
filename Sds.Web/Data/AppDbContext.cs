@@ -42,6 +42,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ExamEvaluation> ExamEvaluations => Set<ExamEvaluation>();
     public DbSet<ImprovementAction> ImprovementActions => Set<ImprovementAction>();
     public DbSet<QuestionBankLink> QuestionBankLinks => Set<QuestionBankLink>();
+    public DbSet<ReportSubmission> ReportSubmissions => Set<ReportSubmission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -385,6 +386,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ApplyTerm).WithMany().HasForeignKey(x => x.ApplyTermId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Exam>().WithMany().HasForeignKey(x => x.SourceExamId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Görev 41-D: rapor gönderimi — ders kaydı (ders + dönem) başına bir satır; ders dönemden kaldırılırsa silinir
+        modelBuilder.Entity<ReportSubmission>(e =>
+        {
+            e.HasIndex(x => x.CourseId).IsUnique();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RevisionNote).HasMaxLength(2000);
+            e.HasOne(x => x.Course).WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.SubmittedByUser).WithMany().HasForeignKey(x => x.SubmittedByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.RevisionRequestedByUser).WithMany().HasForeignKey(x => x.RevisionRequestedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         // Soru bankası elle bağlama / ayırma (Görev 30-A): sınav + A soru no başına en fazla bir satır; sınav silinince silinir

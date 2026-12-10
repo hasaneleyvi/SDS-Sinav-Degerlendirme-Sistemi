@@ -108,6 +108,9 @@ public static class AuditLabels
         AuditAction.ManualScoreChanged => "Tekil not değişikliği",
         AuditAction.OutcomeMappingSaved => "ÖÇ / soru eşleştirme kaydı",
         AuditAction.AuditLogExported => "İşlem kayıtları Excel indirme",
+        AuditAction.ReportSubmitted => "Raporları Bölüm Başkanlığına gönderme",
+        AuditAction.ReportRevisionRequested => "Rapor revizyonu isteme",
+        AuditAction.ReportResubmitted => "Raporları yeniden gönderme",
         _ => action.ToString()
     };
 

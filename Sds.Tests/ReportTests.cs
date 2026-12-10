@@ -133,6 +133,13 @@ public sealed class ReportTests : IDisposable
     }
 
     /// <summary>Demo ile aynı (SeedData). 2025-2026 Bahar Ara Sınav Id'si döner.</summary>
+    /// <summary>Görev 41-D: dersin raporları Bölüm Başkanlığına gönderilmiş say (demo seed ile aynı durum).</summary>
+    private async Task SubmitReportsAsync(int courseId)
+    {
+        _db.ReportSubmissions.Add(new ReportSubmission { CourseId = courseId, Status = ReportSubmissionStatus.Gonderildi, SubmissionCount = 1 });
+        await _db.SaveChangesAsync();
+    }
+
     private async Task<int> SeedAsync()
     {
         var sp = _scope.ServiceProvider;
@@ -431,7 +438,13 @@ public sealed class ReportTests : IDisposable
         Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _otherHeadId, UserRole.BolumBaskani)).Status);
         Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _adminId, UserRole.Admin)).Status);
         // Kendi bölümünün başkanı görüntüleyebilir (Yönerge §2: izler)
+        // Görev 41-D: rapor Bölüm Başkanlığına gönderilmeden başkan da göremez; gönderilince görür (Dekanlık da, kendi fakültesi)
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _headId, UserRole.BolumBaskani)).Status);
+        await SubmitReportsAsync(await _db.Exams.Where(e => e.Id == vize).Select(e => e.CourseId).SingleAsync());
         Assert.Equal(ReportStatus.Ok, (await Reports.BuildAsync(request, _headId, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ReportStatus.Ok, (await Reports.BuildAsync(request, _adminId, UserRole.Admin)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _otherHeadId, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _otherId, Role)).Status);
     }
 
     [Theory]
@@ -443,6 +456,10 @@ public sealed class ReportTests : IDisposable
         var request = new ReportRequest(kind, CourseId: _pastCourseId);
         Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _otherId, Role)).Status);
         Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _otherHeadId, UserRole.BolumBaskani)).Status);
+        // Görev 41-D: gönderilmeden başkan göremez, eğitmen her zaman görür
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.BuildAsync(request, _headId, UserRole.BolumBaskani)).Status);
+        Assert.Equal(ReportStatus.Ok, (await Reports.BuildAsync(request, _ownerId, Role)).Status);
+        await SubmitReportsAsync(_pastCourseId);
         Assert.Equal(ReportStatus.Ok, (await Reports.BuildAsync(request, _headId, UserRole.BolumBaskani)).Status);
         Assert.Equal(ReportStatus.Ok, (await Reports.BuildAsync(request, _ownerId, Role)).Status);
     }
@@ -476,6 +493,10 @@ public sealed class ReportTests : IDisposable
     {
         await SeedAsync();
         var departments = Get<DepartmentReportService>();
+        // Görev 41-D: gönderilmeden sayılmaz ("Henüz gönderilmedi"); gönderilince aynı sayılar
+        var before = Assert.Single((await departments.GetDepartmentReportAsync(_departmentId, _pastTerm.Id, _adminId, UserRole.Admin)).Courses);
+        Assert.Equal((false, false, null, "Henüz gönderilmedi"), (before.Submitted, before.Completed, before.Mean, before.CompletedText));
+        await SubmitReportsAsync(_pastCourseId);
         var report = await departments.GetDepartmentReportAsync(_departmentId, _pastTerm.Id, _adminId, UserRole.Admin);
         var course = Assert.Single(report.Courses);
         Assert.True(course.Completed);

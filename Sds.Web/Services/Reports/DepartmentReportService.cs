@@ -15,7 +15,10 @@ public record DepartmentCourseSummary(
     /// <summary>Ölçülen ÖÇ satırı / tüm ÖÇ satırları (Dönem Analiz Raporu satırları).</summary>
     public int OutcomeMeasured { get; init; }
     public int OutcomeTotal { get; init; }
-    public string CompletedText => Completed ? "Evet" : $"Hayır (eksik: {string.Join(", ", Missing)})";
+    /// <summary>Görev 41-D: raporlar Bölüm Başkanlığına gönderildi mi. Gönderilmemiş ders sayılara girmez ("Henüz gönderilmedi").</summary>
+    public bool Submitted { get; init; } = true;
+    public string CompletedText => !Submitted ? NotSubmittedText : Completed ? "Evet" : $"Hayır (eksik: {string.Join(", ", Missing)})";
+    public const string NotSubmittedText = "Henüz gönderilmedi";
 }
 
 /// <summary>Fakülte raporunda bir bölüm: bölümün derslerinin birleşik özeti (sadece değerlendirmesi tamamlanmış dersler sayılara girer).</summary>
@@ -67,6 +70,7 @@ public class FacultyReport
 public class DepartmentReportService(AppDbContext db, TermEvaluationService evaluation)
 {
     public const string AggregateNote =
+        "Sadece raporları Bölüm Başkanlığına gönderilmiş dersler sayılır (Görev 41-D). " +
         "Bölüm ortalaması ve geçme oranı: değerlendirmesi tamamlanmış derslerin tüm öğrenci kayıtları birlikte (Dönem Değerlendirme ile aynı fonksiyon; " +
         "aynı öğrenci iki derste ise iki kayıt sayılır). Değerlendirmesi tamamlanmamış dersler sayılara girmez.";
 
@@ -254,21 +258,26 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
                 g.Where(i => i.Role == InstructorRole.Sorumlu).Select(i => i.FullName).Order().ToList(),
                 g.Where(i => i.Role == InstructorRole.Yardimci).Select(i => i.FullName).Order().ToList()));
 
+        // Görev 41-D: sadece Bölüm Başkanlığına GÖNDERİLMİŞ dersler sayılara girer; diğerleri "Henüz gönderilmedi"
+        var submitted = await ReportSubmissionService.SubmittedCoursesAsync(db, ids);
         var result = new List<DepartmentCourseSummary>();
         var gradeRows = new List<TermGradeRow>();
         foreach (var course in courses)
         {
+            var isSubmitted = submitted.Contains(course.Id);
             var eval = await evaluation.EvaluateAsync(course.Id, null);
-            var outcomes = await TermAnalysisService.TermOutcomeRowsAsync(db, course.Id);
-            if (eval.Ok)
+            var outcomes = isSubmitted ? await TermAnalysisService.TermOutcomeRowsAsync(db, course.Id) : [];
+            var counted = eval.Ok && isSubmitted;
+            if (counted)
                 gradeRows.AddRange(eval.Rows);
             result.Add(new DepartmentCourseSummary(course.Id, course.Code, course.Name,
-                instructors.GetValueOrDefault(course.Id) ?? "—", eval.Ok, eval.Missing,
-                eval.Ok ? eval.StudentCount : null, eval.Ok ? eval.ClassAverage : null, eval.Ok ? eval.SuccessRate : null,
-                OutcomeSummary(outcomes))
+                instructors.GetValueOrDefault(course.Id) ?? "—", counted, eval.Missing,
+                counted ? eval.StudentCount : null, counted ? eval.ClassAverage : null, counted ? eval.SuccessRate : null,
+                isSubmitted ? OutcomeSummary(outcomes) : DepartmentCourseSummary.NotSubmittedText)
             {
                 OutcomeMeasured = outcomes.Count(o => o.Measured),
-                OutcomeTotal = outcomes.Count
+                OutcomeTotal = outcomes.Count,
+                Submitted = isSubmitted
             });
         }
         return (result, gradeRows);

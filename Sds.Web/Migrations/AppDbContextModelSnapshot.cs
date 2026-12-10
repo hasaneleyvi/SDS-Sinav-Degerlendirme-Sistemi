@@ -1516,6 +1516,51 @@ namespace Sds.Web.Migrations
                     b.ToTable("QuestionScores");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.ReportSubmission", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CourseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RevisionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RevisionRequestedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RevisionRequestedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SubmissionCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SubmittedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CourseId")
+                        .IsUnique();
+
+                    b.HasIndex("RevisionRequestedByUserId");
+
+                    b.HasIndex("SubmittedByUserId");
+
+                    b.ToTable("ReportSubmissions");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>
                 {
                     b.Property<int>("Id")
@@ -2056,6 +2101,31 @@ namespace Sds.Web.Migrations
                         .IsRequired();
 
                     b.Navigation("Exam");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.ReportSubmission", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.Course", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Sds.Web.Data.Entities.User", "RevisionRequestedByUser")
+                        .WithMany()
+                        .HasForeignKey("RevisionRequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Sds.Web.Data.Entities.User", "SubmittedByUser")
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Course");
+
+                    b.Navigation("RevisionRequestedByUser");
+
+                    b.Navigation("SubmittedByUser");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.ScoreAdjustment", b =>

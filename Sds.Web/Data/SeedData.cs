@@ -296,6 +296,18 @@ public static class SeedData
         await audit.LogAsync(AuditAction.ImprovementActionCreated, instructor1.Id,
             "İyileştirme eylemi eklendi: 3301767 Bulut Bilişim (2024-2025 Güz): ÖÇ3, uygulama 2025-2026 Bahar (demo verisi).",
             AuditTargets.Course, olderCloud.Id, bm.Id);
+
+        // Görev 41-D: geçmiş dönemlerin değerlendirmesi tamamlanmış dersleri Bölüm Başkanlığına GÖNDERİLMİŞ (Bölüm/Fakülte Raporu ve
+        // referans değerler aynı kalsın: 63,20 / %82,5; EEM 65,60). Aktif dönem (2026-2027 Güz) dersleri Taslak (kayıt yok).
+        foreach (var (course, by) in new[] { (pastCloud, instructor1), (olderCloud, instructor1), (pastCircuits, eemInstructor) })
+        {
+            db.ReportSubmissions.Add(new ReportSubmission
+            {
+                CourseId = course.Id, Status = ReportSubmissionStatus.Gonderildi, SubmittedByUserId = by.Id,
+                SubmittedAt = DateTime.UtcNow, SubmissionCount = 1
+            });
+        }
+        await db.SaveChangesAsync();
     }
 
     /// <summary>
