@@ -58,10 +58,15 @@ else
             <MudPaper Outlined="true" Class="pa-4 sds-full-height">
                 <MudText Typo="Typo.h6" Class="mb-1">Varsayılan Değerlendirme Planı</MudText>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
-                    Derse özel planı olmayan dersler bu planı kullanır. Dersin sorumlu öğretim elemanı ders sayfasından
-                    derse özel plan oluşturabilir.
+                    Fakülte geneli: sadece Ara Sınav ve Final ağırlıkları. Kısa sınav, ödev, uygulama ve proje gibi bileşenleri dersin sorumlu
+                    öğretim elemanı ders sayfasındaki değerlendirme planına ekler.
                 </MudText>
                 <AssessmentPlanEditor @bind-Plan="_plan" ReadOnly="Locked" DefaultPlan="true" />
+                @* Görev 42-D: Bütünleme kuralı (hesap TermEvaluationService'te; tek yer) *@
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3" Icon="@Icons.Material.Outlined.Info">
+                    <b>Bütünleme:</b> Bütünleme sınavına giren öğrencide Bütünleme notu Final notunun yerine aynı ağırlıkla geçer (düşük olsa bile);
+                    dönem notu ve harf notu buna göre hesaplanır. Bütünlemeye girmeyen öğrencide Final notu kullanılır.
+                </MudAlert>
             </MudPaper>
         </MudItem>
 

@@ -185,9 +185,9 @@ public sealed class Gorev37HttpTests : IDisposable
         Assert.False(await db.Departments.AnyAsync(d => d.Faculty.Name == "Teknoloji Fakültesi" && d.HeadUserId == null));
     }
 
-    // Madde 20: "Derse özel plan oluştur" bayrakla gizli (DegerlendirmePlani:DerseOzelPlanOlustur = false); plan bölümü kalır
+    // Madde 20 gizlemişti; Görev 42-D (hoca 10-12): kısa sınav, proje vb. öğretim elemanının ders planında → buton yeniden görünür
     [Fact]
-    public async Task Course_specific_plan_button_is_hidden_by_flag()
+    public async Task Course_specific_plan_button_is_visible_again_gorev42d()
     {
         await SetPasswordsAsync("oinan@selcuk.edu.tr");
         int courseId;
@@ -198,7 +198,7 @@ public sealed class Gorev37HttpTests : IDisposable
         }
         var html = await PageAsync(await LoginAsync("oinan@selcuk.edu.tr"), $"/dersler/{courseId}");
         Assert.Contains("Değerlendirme Planı", html);
-        Assert.DoesNotContain("Derse özel plan oluştur", html);
+        Assert.Contains("Derse özel plan oluştur", html);
     }
 
     // Madde 14 + Görev 38-B (Tasarım 5) + 38-C: sol yarı fotoğraf (kutusuz logo + tek satır "Selçuk Üniversitesi", telif),

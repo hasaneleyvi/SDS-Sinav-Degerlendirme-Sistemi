@@ -340,25 +340,27 @@ public sealed class AssessmentPlanServiceTests : IDisposable
         Assert.Equal(GradingRuleStatus.Invalid, refused.Status);
         Assert.Contains("Ara Sınav satırı silinemez", refused.Message);
 
-        var withHomework = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 30), new(ExamType.Odev, 1, 10), new(ExamType.Final, 1, 60)] };
+        // Görev 42-D: varsayılan planda sadece Ara Sınav + Final → "sınavı olan satır" kuralı Ara Sınav 2 ile denenir (önceden Ödev)
+        var withHomework = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 30), new(ExamType.Vize, 2, 10), new(ExamType.Final, 1, 60)] };
         Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, withHomework, UserRole.Admin)).Ok);
-        AddExam(ExamType.Odev);   // ders varsayılan planı kullanıyor
+        AddExam(ExamType.Vize, 2);   // ders varsayılan planı kullanıyor
 
         var withoutHomework = GradeRules.Default;
         var result = await _rules.SaveRuleAsync(_activeTerm.Id, withoutHomework, UserRole.Admin);
 
         Assert.Equal(GradingRuleStatus.Invalid, result.Status);
-        Assert.Contains("Ödev", result.Message);
+        Assert.Contains("Ara Sınav 2", result.Message);
 
         // Ders derse özel plana geçince varsayılan plan serbestçe değişebilir
-        Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Odev, 1, 20), new(ExamType.Final, 1, 80)], _owner.Id, Instructor)).Ok);
+        Assert.True((await _plans.SaveCoursePlanAsync(_course.Id, [new(ExamType.Vize, 2, 20), new(ExamType.Final, 1, 80)], _owner.Id, Instructor)).Ok);
         Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, withoutHomework, UserRole.Admin)).Ok);
     }
 
     [Fact]
     public async Task Closed_term_keeps_its_own_default_plan_when_active_default_changes()
     {
-        var newDefault = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 30), new(ExamType.Odev, 1, 10), new(ExamType.Final, 1, 60)] };
+        // Görev 42-D: varsayılan planda Ödev yerine Ara Sınav 2
+        var newDefault = GradeRules.Default with { Plan = [new(ExamType.Vize, 1, 30), new(ExamType.Vize, 2, 10), new(ExamType.Final, 1, 60)] };
         Assert.True((await _rules.SaveRuleAsync(_activeTerm.Id, newDefault, UserRole.Admin)).Ok);
         // Kapalı dönemin varsayılan planı değiştirilemez
         Assert.Equal(GradingRuleStatus.TermClosed, (await _rules.SaveRuleAsync(_closedTerm.Id, newDefault, UserRole.Admin)).Status);

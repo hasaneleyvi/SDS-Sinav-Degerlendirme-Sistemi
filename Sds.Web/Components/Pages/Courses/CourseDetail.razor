@@ -126,7 +126,8 @@ else
                     }
                     else if (CustomPlanCreationEnabled)
                     {
-                        @* Görev 37 (Madde 20): varsayılan olarak GİZLİ; appsettings "DegerlendirmePlani:DerseOzelPlanOlustur": true ile geri açılır.
+                        @* Görev 37 (Madde 20) gizlemişti; Görev 42-D (hoca 10-12: kısa sınav, proje vb. öğretim elemanının planında) ile yeniden AÇIK.
+                           appsettings "DegerlendirmePlani:DerseOzelPlanOlustur": false ile gizlenebilir.
                            Servis, sunucu kuralları ve mevcut derse özel planlar (Planı Düzenle / Varsayılana dön) aynı. *@
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ContentCopy"
                                    OnClick="@(() => OpenPlanDialogAsync(plan.DefaultPlan))">Derse özel plan oluştur</MudButton>
@@ -545,7 +546,7 @@ else
     }
 
     // Görev 37 (Madde 20): "Derse özel plan oluştur" butonu ayarla açılır/kapanır (varsayılan kapalı)
-    private bool CustomPlanCreationEnabled => Configuration.GetValue("DegerlendirmePlani:DerseOzelPlanOlustur", false);
+    private bool CustomPlanCreationEnabled => Configuration.GetValue("DegerlendirmePlani:DerseOzelPlanOlustur", true);
 
     // "Derse özel plan oluştur" (varsayılan planın kopyası) ve "Planı Düzenle" aynı pencereyi kullanır
     private async Task OpenPlanDialogAsync(IReadOnlyList<PlanComponent> initialPlan)

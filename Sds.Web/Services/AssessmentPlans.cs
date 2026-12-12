@@ -47,6 +47,15 @@ public static class AssessmentPlans
         ExamType.Vize, ExamType.KisaSinav, ExamType.Odev, ExamType.Uygulama, ExamType.Proje, ExamType.Final
     ];
 
+    /// <summary>
+    /// Görev 42-D (hoca 10-12): Dekanlık'ın VARSAYILAN planında (Notlandırma Kuralları) sadece Ara Sınav ve Final olur; Bütünleme kuralı
+    /// otomatiktir (Final'in yerine geçer). Kısa Sınav, Ödev, Uygulama, Proje öğretim elemanının DERSE ÖZEL planında eklenir.
+    /// </summary>
+    public static IReadOnlyList<ExamType> DefaultPlanComponents { get; } = [ExamType.Vize, ExamType.Final];
+
+    /// <summary>Plan düzenleyicisinin açılır listesi: varsayılan planda Ara Sınav + Final, derse özel planda tüm bileşenler.</summary>
+    public static IReadOnlyList<ExamType> ComponentsFor(bool defaultPlan) => defaultPlan ? DefaultPlanComponents : PlannableComponents;
+
     public static int Total(IEnumerable<PlanComponent> plan) => plan.Sum(p => p.WeightPercent);
 
     // ---------- Görev 41-C (BMU Son Kontroller madde 7): grup ağırlığı ----------
@@ -169,6 +178,10 @@ public static class AssessmentPlans
             errors.Add("Varsayılan planda Ara Sınav satırı silinemez.");
         if (plan.Count > 0 && !HasFinal(plan))
             errors.Add("Varsayılan planda Final satırı silinemez.");
+        // Görev 42-D: varsayılan planda sadece Ara Sınav ve Final (diğerleri dersin planında)
+        foreach (var other in plan.Where(p => p.Component != ExamType.Butunleme && !DefaultPlanComponents.Contains(p.Component))
+                     .Select(p => ExamLabels.ExamTypeName(p.Component)).Distinct())
+            errors.Add($"Notlandırma Kuralları'nda sadece Ara Sınav ve Final olur; {other} dersin değerlendirme planında öğretim elemanı tarafından eklenir.");
         return errors;
     }
 

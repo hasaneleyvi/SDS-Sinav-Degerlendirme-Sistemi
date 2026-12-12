@@ -42,7 +42,7 @@
                             <MudSelect T="ExamType" Value="item.Component" ValueChanged="v => ChangeComponentAsync(index, v)"
                                        Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 10rem;"
                                        aria-label="@($"{index + 1}. satır bileşeni")">
-                                @foreach (var component in AssessmentPlans.PlannableComponents)
+                                @foreach (var component in AssessmentPlans.ComponentsFor(DefaultPlan))
                                 {
                                     <MudSelectItem T="ExamType" Value="component">@ExamLabels.ExamTypeName(component)</MudSelectItem>
                                 }
@@ -168,7 +168,9 @@
     private Task AddAsync()
     {
         var plan = Plan.ToList();
-        plan.Add(new PlanComponent(ExamType.KisaSinav, AssessmentPlans.NextSequence(plan, ExamType.KisaSinav), 0));
+        // Görev 42-D: varsayılan planda yeni satır Ara Sınav (Ara Sınav 2); derse özel planda Kısa Sınav
+        var component = DefaultPlan ? ExamType.Vize : ExamType.KisaSinav;
+        plan.Add(new PlanComponent(component, AssessmentPlans.NextSequence(plan, component), 0));
         return UpdateAsync(plan);
     }
 
