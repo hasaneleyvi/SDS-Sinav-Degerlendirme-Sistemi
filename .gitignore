@@ -488,6 +488,8 @@ $RECYCLE.BIN/
 
 # SDS: Development e-postaları (gerçek gönderim yok; geçici şifre içerir)
 Sds.Web/App_Data/GidenEpostalar/
+# Görev 42-C: DataProtection anahtar halkası (yapay zekâ API anahtarının şifresi; git e GİRMEZ)
+Sds.Web/App_Data/Anahtarlar/
 
 # SDS: veritabanı yedekleri (Görev 30-B; gerçek veri içerebilir)
 Sds.Web/Backups/

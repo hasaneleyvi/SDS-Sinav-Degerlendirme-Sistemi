@@ -82,7 +82,7 @@ public record BackupValidation(bool Valid, string? Error = null);
 /// </summary>
 public partial class BackupService(
     AppDbContext db, IConfiguration configuration, BackupSettings settings, IAuditService audit, AppBootId bootId,
-    ILogger<BackupService>? logger = null)
+    ILogger<BackupService>? logger = null, AiProviderState? aiState = null)
 {
     public const string FilePrefix = "sds-yedek-";
     private const string TimeFormat = "yyyyMMdd-HHmmss";
@@ -349,6 +349,9 @@ public partial class BackupService(
             SqliteConnection.ClearAllPools();
             db.ChangeTracker.Clear();
             bootId.Rotate();
+            // Görev 42-C: yapay zekâ ayarı da geri yüklenen veritabanından okunur
+            if (aiState is not null)
+                await aiState.ReloadAsync(db);
 
             // İşlem kaydı GERİ YÜKLENEN veritabanına yazılır (önceki kayıtlar "geri yükleme öncesi" yedekte)
             await audit.LogAsync(AuditAction.BackupRestored, userId,

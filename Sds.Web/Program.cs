@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using Sds.Web.Data;
@@ -118,15 +119,18 @@ builder.Services.AddSingleton<IBolognaService>(bolognaSettings.Provider switch
 });
 builder.Services.AddScoped<BolognaImportService>();
 
-// Yapay zekâ (Görev 26): sağlayıcı appsettings "Ai:Provider" ile seçilir. Şimdilik sadece "Demo" (kurala dayalı ayrıştırıcı).
-// Gerçek sağlayıcı gelince: IAiService uygulayan yeni sınıf + burada yeni bir dal + ayar. Kimliksizleştirme ve kayıt değişmez.
+// Yapay zekâ (Görev 26; Görev 42-C): sağlayıcı artık Rektörlük → Yapay Zekâ Ayarları'ndan (veritabanı) seçilir: "Demo" veya "Claude".
+// IAiService = AiServiceRouter (her istekte geçerli ayara bakar; Claude seçili ama anahtar yoksa Demo). Anahtar DataProtection ile
+// şifreli saklanır; appsettings'te veya git'te anahtar YOK. Kimliksizleştirme, kayıt, onay ve doğrulama değişmez.
 var aiSettings = AiSettings.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(aiSettings);
-builder.Services.AddSingleton<IAiService>(aiSettings.Provider switch
-{
-    AiSettings.DemoProvider => new DemoAiService(),
-    _ => throw new InvalidOperationException($"Bilinmeyen yapay zekâ sağlayıcısı: {aiSettings.Provider}")
-});
+builder.Services.AddDataProtection()
+    .SetApplicationName("SDS")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "Anahtarlar")));
+builder.Services.AddHttpClient(ClaudeAiService.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(3));
+builder.Services.AddSingleton<AiProviderState>();
+builder.Services.AddSingleton<IAiService, AiServiceRouter>();
+builder.Services.AddScoped<AiSettingsService>();
 builder.Services.AddScoped<AnonymizationService>();
 builder.Services.AddScoped<AiRequestLogService>();
 builder.Services.AddScoped<IQuestionFileService, QuestionFileService>();
@@ -160,6 +164,10 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DemoVer
 
 // Bekleyen migration'ları uygula ve boşsa deneme verilerini ekle
 await SeedData.InitializeAsync(app.Services);
+
+// Görev 42-C: yapay zekâ ayarını (sağlayıcı, model, şifreli anahtar) belleğe al
+using (var aiScope = app.Services.CreateScope())
+    await app.Services.GetRequiredService<AiProviderState>().ReloadAsync(aiScope.ServiceProvider.GetRequiredService<AppDbContext>());
 
 // Otomatik yedek (Görev 30-B): açılışta günde bir kez, en fazla 10 otomatik yedek. Testlerde (Testing ortamı) alınmaz.
 if (!app.Environment.IsEnvironment("Testing") && app.Services.GetRequiredService<BackupSettings>().AutomaticBackup)

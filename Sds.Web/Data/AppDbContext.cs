@@ -43,6 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ImprovementAction> ImprovementActions => Set<ImprovementAction>();
     public DbSet<QuestionBankLink> QuestionBankLinks => Set<QuestionBankLink>();
     public DbSet<ReportSubmission> ReportSubmissions => Set<ReportSubmission>();
+    /// <summary>Görev 42-C: yapay zekâ sağlayıcı ayarı (tek satır; API anahtarı DataProtection ile şifreli).</summary>
+    public DbSet<AiProviderSetting> AiProviderSettings => Set<AiProviderSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

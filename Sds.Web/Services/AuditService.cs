@@ -111,6 +111,8 @@ public static class AuditLabels
         AuditAction.ReportSubmitted => "Raporları Bölüm Başkanlığına gönderme",
         AuditAction.ReportRevisionRequested => "Rapor revizyonu isteme",
         AuditAction.ReportResubmitted => "Raporları yeniden gönderme",
+        AuditAction.AiSettingsChanged => "Yapay zekâ ayarı değişikliği",
+        AuditAction.AiConnectionTested => "Yapay zekâ bağlantı testi",
         _ => action.ToString()
     };
 

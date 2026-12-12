@@ -92,7 +92,11 @@ public enum AuditAction
     /// <summary>Görev 41-D: raporların Bölüm Başkanlığına gönderimi.</summary>
     ReportSubmitted,
     ReportRevisionRequested,
-    ReportResubmitted
+    ReportResubmitted,
+    /// <summary>Görev 42-C: Yapay Zekâ Ayarları değişikliği (sağlayıcı, model, anahtar eklendi/değişti/silindi — anahtarın kendisi ASLA yazılmaz).</summary>
+    AiSettingsChanged,
+    /// <summary>Görev 42-C: "Bağlantıyı test et" (sonuç; anahtar yazılmaz).</summary>
+    AiConnectionTested
 }
 
 /// <summary>

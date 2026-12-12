@@ -1,0 +1,142 @@
+@page "/yonetim/yapay-zeka-ayarlari"
+@attribute [Authorize(Roles = RoleNames.Rektorluk)]
+@* Görev 42-C (hoca 10-12): Yapay Zekâ Ayarları — sadece Rektörlük. [Authorize] sayfayı korur; AiSettingsService rolü sunucuda ayrıca
+   kontrol eder. API anahtarı ekrana geri GELMEZ (sadece son 4 karakter); veritabanında DataProtection ile şifreli. *@
+@inject AiSettingsService Settings
+@inject ISnackbar Snackbar
+
+<PageTitle>Yapay Zekâ Ayarları - SDS</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" />
+<MudText Typo="Typo.h4" Class="sds-page-title mb-1">Yapay Zekâ Ayarları</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
+    Cevap anahtarı ayrıştırma, soru–çıktı eşleştirme ve iyileştirme önerilerinde kullanılan sağlayıcı. Yapay zekâ sadece öneri yapar;
+    giden metin kimliksizleştirilir. Anahtar yoksa veya servise erişilemezse sistem Demo sağlayıcıyla / elle çalışmaya devam eder.
+    Her değişiklik İşlem Kayıtları'na yazılır (anahtarın kendisi asla yazılmaz).
+</MudText>
+
+@if (_view is null)
+{
+    <MudProgressCircular Indeterminate="true" />
+}
+else
+{
+    <MudAlert Severity="@(_view.EffectiveProvider == AiProviders.Claude ? Severity.Success : Severity.Info)" Class="mb-4" Dense="true">
+        Şu an kullanılan: <b>@AiProviders.Label(_view.EffectiveProvider)</b>
+        @if (_view.Provider == AiProviders.Claude && _view.EffectiveProvider != AiProviders.Claude)
+        {
+            <span> — Claude seçili ama geçerli API anahtarı olmadığı için Demo kullanılıyor.</span>
+        }
+        @if (_view.UpdatedAt is DateTime at)
+        {
+            <span class="mud-text-secondary"> · Son değişiklik: @at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") @_view.UpdatedByName</span>
+        }
+    </MudAlert>
+    @if (_view.KeyUnreadable)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4" Dense="true">
+            Kayıtlı anahtar bu sunucuda çözülemiyor (başka sunucudan alınmış yedek olabilir). Anahtarı yeniden girin.
+        </MudAlert>
+    }
+
+    <MudPaper Outlined="true" Class="pa-4" Style="max-width: 40rem;">
+        <MudStack Spacing="3">
+            <MudSelect T="string" @bind-Value="_provider" Label="Sağlayıcı" Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@AiProviders.Demo">@AiProviders.Label(AiProviders.Demo)</MudSelectItem>
+                <MudSelectItem T="string" Value="@AiProviders.Claude">@AiProviders.Label(AiProviders.Claude)</MudSelectItem>
+            </MudSelect>
+            @if (_provider == AiProviders.Claude)
+            {
+                <MudTextField T="string" @bind-Value="_model" Label="Model adı" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              HelperText="@($"Varsayılan: {AiProviders.DefaultClaudeModel}")" spellcheck="false" autocomplete="off" />
+                <MudTextField T="string" @bind-Value="_apiKey" Label="API anahtarı" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              InputType="InputType.Password" autocomplete="new-password"
+                              HelperText="@(_view.HasApiKey ? $"Kayıtlı anahtar: {_view.MaskedApiKey} — değiştirmek için yenisini yazın; boş bırakırsanız aynı kalır." : "Henüz anahtar yok.")" />
+                @if (_view.HasApiKey)
+                {
+                    <MudCheckBox T="bool" @bind-Value="_removeKey" Label="Kayıtlı anahtarı sil" Color="Color.Error" />
+                }
+            }
+            <MudStack Row="true" Spacing="2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" Disabled="_busy" OnClick="SaveAsync">Kaydet</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NetworkCheck" Disabled="_busy" OnClick="TestAsync">Bağlantıyı Test Et</MudButton>
+            </MudStack>
+            @if (_testMessage is not null)
+            {
+                <MudAlert Severity="@(_testOk ? Severity.Success : Severity.Error)" Dense="true">@_testMessage</MudAlert>
+            }
+        </MudStack>
+    </MudPaper>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    private readonly List<BreadcrumbItem> _breadcrumbs =
+    [
+        new("Rektörlük", "/rektorluk"),
+        new("Yapay Zekâ Ayarları", null, disabled: true)
+    ];
+
+    private AiSettingsView? _view;
+    private int _userId;
+    private UserRole _role;
+    private string _provider = AiProviders.Demo;
+    private string? _model;
+    private string? _apiKey;
+    private bool _removeKey;
+    private bool _busy;
+    private string? _testMessage;
+    private bool _testOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState).User;
+        _userId = user.GetUserId();
+        _role = user.GetRole();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _view = await Settings.GetAsync(_role);
+        if (_view is null)
+            return;
+        _provider = _view.Provider;
+        _model = _view.Model;
+        _apiKey = null;
+        _removeKey = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            var result = await Settings.SaveAsync(_provider, _model, _apiKey, _removeKey, _userId, _role);
+            Snackbar.Add(result.Message ?? (result.Ok ? "Kaydedildi." : "Kaydedilemedi."), result.Ok ? Severity.Success : Severity.Error);
+            if (result.Ok)
+                await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task TestAsync()
+    {
+        _busy = true;
+        _testMessage = null;
+        try
+        {
+            var result = await Settings.TestAsync(_provider, _model, _apiKey, _userId, _role);
+            (_testOk, _testMessage) = (result.Ok, result.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
