@@ -84,7 +84,7 @@ public class ErrorLogService(DbContextOptions<AppDbContext> options, ILogger<Err
         if (!scope.Unrestricted || facultyId is not null)
         {
             var scopedUserIds = db.Users.Where(u => (u.Department != null && u.Department.FacultyId == filterFaculty)
-                || db.Faculties.Any(f => f.Id == filterFaculty && f.DeanUserId == u.Id)).Select(u => u.Id);
+                || db.Faculties.Any(f => f.Id == filterFaculty && f.DeanUserId == u.Id) || u.DeputyFacultyId == filterFaculty).Select(u => u.Id);
             errors = errors.Where(e => e.UserId != null && scopedUserIds.Contains(e.UserId.Value));
         }
         pageSize = Math.Clamp(pageSize, 1, 200);

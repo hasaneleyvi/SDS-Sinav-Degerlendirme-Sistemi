@@ -16,7 +16,8 @@
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-5">
     Her fakültenin bir Dekanlık hesabı vardır; Dekanlık sadece kendi fakültesinin bölümlerini, kullanıcılarını, raporlarını, optik
     şablonlarını ve notlandırma kurallarını yönetir. Dekan değişince hesabın şifresini Kullanıcılar sayfasından sıfırlayın veya başka bir
-    Dekanlık hesabı atayın (eski hesap fakültenin yetkilerini hemen kaybeder). Fakülteler silinmez.
+    Dekanlık hesabı atayın (eski hesap fakültenin yetkilerini hemen kaybeder). Dekan yardımcıları (ek Dekanlık hesapları) aynı yetkilere
+    sahiptir; aktif/pasif yapılabilir veya fakülteden kaldırılabilir. Fakülteler silinmez.
 </MudText>
 
 @if (_loading)
@@ -33,6 +34,7 @@ else
         <HeaderContent>
             <MudTh>Fakülte</MudTh>
             <MudTh>Dekanlık Hesabı</MudTh>
+            <MudTh>Dekan Yardımcıları</MudTh>
             <MudTh>Bölüm</MudTh>
             <MudTh>Kullanıcı</MudTh>
             <MudTh>Ders (aktif dönem)</MudTh>
@@ -50,6 +52,29 @@ else
                     <div>@context.DeanName</div>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.DeanEmail</MudText>
                 }
+            </MudTd>
+            @* Görev 42-E: dekan yardımcıları (aynı yetkiler); aktif/pasif ve kaldırma sunucuda FacultyService ile *@
+            <MudTd DataLabel="Dekan Yardımcıları">
+                @foreach (var deputy in context.Deputies)
+                {
+                    <div class="d-flex align-center gap-1 flex-wrap">
+                        <span class="@(deputy.IsActive ? null : "mud-text-disabled")">@deputy.FullName</span>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(deputy.IsActive ? Color.Success : Color.Default)" Class="ma-0">
+                            @(deputy.IsActive ? "Aktif" : "Pasif")
+                        </MudChip>
+                        <MudTooltip Text="@(deputy.IsActive ? "Pasif yap" : "Aktif yap")">
+                            <MudIconButton Size="Size.Small" Icon="@(deputy.IsActive ? Icons.Material.Outlined.ToggleOn : Icons.Material.Outlined.ToggleOff)"
+                                           aria-label="@($"{deputy.FullName} {(deputy.IsActive ? "pasif yap" : "aktif yap")}")"
+                                           Disabled="_busy" OnClick="() => ToggleDeputyAsync(context, deputy)" />
+                        </MudTooltip>
+                        <MudTooltip Text="Fakülteden kaldır">
+                            <MudIconButton Size="Size.Small" Icon="@Icons.Material.Outlined.PersonRemove" Color="Color.Error"
+                                           aria-label="@($"{deputy.FullName} kaldır")" Disabled="_busy" OnClick="() => RemoveDeputyAsync(context, deputy)" />
+                        </MudTooltip>
+                    </div>
+                }
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.PersonAdd"
+                           OnClick="() => OpenDeputyAsync(context)">Dekan Yardımcısı Ekle</MudButton>
             </MudTd>
             <MudTd DataLabel="Bölüm">@context.DepartmentCount</MudTd>
             <MudTd DataLabel="Kullanıcı">@context.UserCount</MudTd>
@@ -136,6 +161,95 @@ else
                    OnClick="SaveDeanAsync">Kaydet</MudButton>
     </DialogActions>
 </MudDialog>
+
+@* Görev 42-E: dekan yardımcısı ekle *@
+<MudDialog @bind-Visible="_deputyVisible" Options="_dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Dekan Yardımcısı Ekle</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@_deputyFaculty?.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (_deputyError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_deputyError</MudAlert>
+            }
+            @if (_deputyCandidates.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">Görevi olmayan aktif Dekanlık hesabı yok. Önce Dekanlık Hesapları sayfasından yeni hesap oluşturun.</MudAlert>
+            }
+            else
+            {
+                <MudSelect T="int?" @bind-Value="_selectedDeputyId" Label="Dekanlık hesabı" Variant="Variant.Outlined">
+                    @foreach (var candidate in _deputyCandidates)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)candidate.Id)">@candidate.FullName (@candidate.Email)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    Dekan yardımcısı, fakültenin Dekanlık hesabıyla aynı yetkilere sahiptir. Bir hesap tek fakültede görev alır.
+                </MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _deputyVisible = false">Vazgeç</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || _selectedDeputyId is null)" OnClick="SaveDeputyAsync">Ekle</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool _deputyVisible;
+    private FacultyRow? _deputyFaculty;
+    private List<DeanCandidate> _deputyCandidates = [];
+    private int? _selectedDeputyId;
+    private string? _deputyError;
+
+    private async Task OpenDeputyAsync(FacultyRow row)
+    {
+        _deputyFaculty = row;
+        _deputyError = null;
+        _selectedDeputyId = null;
+        _deputyCandidates = await FacultyService.GetDeputyCandidatesAsync(_role);
+        _deputyVisible = true;
+    }
+
+    private async Task SaveDeputyAsync()
+    {
+        if (_deputyFaculty is null || _selectedDeputyId is null)
+            return;
+        _busy = true;
+        var result = await FacultyService.AddDeputyAsync(_deputyFaculty.Id, _selectedDeputyId.Value, _role, _userId);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _deputyError = result.Message;
+            return;
+        }
+        _deputyVisible = false;
+        Snackbar.Add("Dekan yardımcısı eklendi.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ToggleDeputyAsync(FacultyRow row, DeputyRow deputy)
+    {
+        _busy = true;
+        var result = await FacultyService.SetDeputyActiveAsync(row.Id, deputy.UserId, !deputy.IsActive, _role, _userId);
+        _busy = false;
+        Snackbar.Add(result.Ok ? (deputy.IsActive ? "Dekan yardımcısı pasif yapıldı." : "Dekan yardımcısı aktif yapıldı.") : result.Message,
+            result.Ok ? Severity.Success : Severity.Error);
+        await LoadAsync();
+    }
+
+    private async Task RemoveDeputyAsync(FacultyRow row, DeputyRow deputy)
+    {
+        _busy = true;
+        var result = await FacultyService.RemoveDeputyAsync(row.Id, deputy.UserId, _role, _userId);
+        _busy = false;
+        Snackbar.Add(result.Ok ? "Dekan yardımcısı fakülteden kaldırıldı." : result.Message, result.Ok ? Severity.Success : Severity.Error);
+        await LoadAsync();
+    }
+}
 
 @code {
     [CascadingParameter]

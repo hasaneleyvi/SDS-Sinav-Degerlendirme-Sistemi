@@ -1702,6 +1702,9 @@ namespace Sds.Web.Migrations
                     b.Property<int?>("DepartmentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("DeputyFacultyId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1746,6 +1749,8 @@ namespace Sds.Web.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DepartmentId");
+
+                    b.HasIndex("DeputyFacultyId");
 
                     b.HasIndex("Email")
                         .IsUnique();
@@ -2199,7 +2204,14 @@ namespace Sds.Web.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Sds.Web.Data.Entities.Faculty", "DeputyFaculty")
+                        .WithMany()
+                        .HasForeignKey("DeputyFacultyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Department");
+
+                    b.Navigation("DeputyFaculty");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.AcademicTerm", b =>

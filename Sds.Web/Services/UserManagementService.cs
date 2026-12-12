@@ -103,7 +103,8 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
                 u.DepartmentId, DepartmentName = u.Department != null ? u.Department.Name : null,
                 FacultyId = u.Department != null ? (int?)u.Department.FacultyId : null,
                 // Görev 36: Dekanlık hesabının fakültesi (atanmamışsa null)
-                DeanOf = db.Faculties.Where(f => f.DeanUserId == u.Id).Select(f => f.Name).FirstOrDefault(),
+                DeanOf = db.Faculties.Where(f => f.DeanUserId == u.Id).Select(f => f.Name).FirstOrDefault()
+                    ?? (u.DeputyFaculty != null ? u.DeputyFaculty.Name + " (dekan yardımcısı)" : null),   // Görev 42-E
                 // "Verdiği dersler": aktif dönemin dersleri
                 Courses = u.CourseInstructors
                     .Where(ci => ci.Course.AcademicTerm.IsActive)
@@ -338,7 +339,7 @@ public partial class UserManagementService(AppDbContext db, IAuditService? audit
         if (departmentFaculty is null)
             return ["Seçilen bölüm bulunamadı."];
         if (deanUserId is int id
-            && await db.Faculties.AsNoTracking().Where(f => f.DeanUserId == id).Select(f => (int?)f.Id).FirstOrDefaultAsync() is int deanFaculty
+            && await FacultyScope.DeanFacultyOfAsync(db, id) is int deanFaculty   // Görev 42-E: dekan yardımcısı dahil
             && deanFaculty != departmentFaculty)
             return ["Dekanlık hesabının bölümü, Dekanlığı olduğu fakültenin bir bölümü olmalıdır."];
         return [];

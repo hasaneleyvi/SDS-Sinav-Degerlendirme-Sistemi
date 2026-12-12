@@ -21,6 +21,14 @@ public class User
     public int? DepartmentId { get; set; }
     public Department? Department { get; set; }
 
+    /// <summary>
+    /// Görev 42-E (hoca 10-12): dekan yardımcısı — bu Dekanlık (Admin) hesabı, fakültenin ana Dekanlık hesabıyla (<see cref="Faculty.DeanUserId"/>)
+    /// AYNI yetkilerle bu fakülteyi yönetir. Rektörlük Fakülteler sayfasından atar/kaldırır, aktif/pasif yapar. Bir hesap en fazla bir
+    /// fakültede (ana Dekanlık VEYA yardımcı) görev alır. Kapsam her istekte veritabanından okunur (<see cref="Services.FacultyScope"/>).
+    /// </summary>
+    public int? DeputyFacultyId { get; set; }
+    public Faculty? DeputyFaculty { get; set; }
+
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
 
     public static string BuildFullName(string? title, string? firstName, string? lastName) =>

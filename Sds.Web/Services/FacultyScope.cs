@@ -36,13 +36,9 @@ public static class FacultyScope
     {
         if (role != UserRole.Admin)
             return FacultyAccess.Denied;
-        if (userId is int id)
-        {
-            var own = await db.Faculties.AsNoTracking().Where(f => f.DeanUserId == id).Select(f => (int?)f.Id).FirstOrDefaultAsync();
-            if (own is not null)
-                return new FacultyAccess(true, own, false);
-        }
-        if (await db.Faculties.AnyAsync(f => f.DeanUserId != null))
+        if (userId is int id && await DeanFacultyOfAsync(db, id) is int own)
+            return new FacultyAccess(true, own, false);
+        if (await db.Faculties.AnyAsync(f => f.DeanUserId != null) || await db.Users.AnyAsync(u => u.DeputyFacultyId != null))
             return FacultyAccess.Denied;
         var faculties = await db.Faculties.AsNoTracking().OrderBy(f => f.Id).Select(f => f.Id).Take(2).ToListAsync();
         return faculties.Count switch
@@ -52,6 +48,14 @@ public static class FacultyScope
             _ => FacultyAccess.Denied
         };
     }
+
+    /// <summary>
+    /// Görev 42-E — hesabın Dekanlık görevi olduğu fakülte (TEK yer): fakültenin ana Dekanlık hesabı (<see cref="Faculty.DeanUserId"/>)
+    /// VEYA aktif bir Dekanlık hesabı olarak dekan yardımcısı (<see cref="User.DeputyFacultyId"/>). İkisi de aynı yetkiler. Yoksa null.
+    /// </summary>
+    public static async Task<int?> DeanFacultyOfAsync(AppDbContext db, int userId) =>
+        await db.Faculties.AsNoTracking().Where(f => f.DeanUserId == userId).Select(f => (int?)f.Id).FirstOrDefaultAsync()
+        ?? await db.Users.AsNoTracking().Where(u => u.Id == userId && u.Role == UserRole.Admin && u.IsActive).Select(u => u.DeputyFacultyId).FirstOrDefaultAsync();
 
     /// <summary>
     /// Görüntüleme sayfaları (Fakülte Raporu, İşlem/Hata Kayıtları) için kapsam: Rektörlük → tüm fakülteler; Dekanlık → <see cref="DeanAsync"/>.
@@ -93,8 +97,7 @@ public static class FacultyScope
             return await OfDepartmentAsync(db, d);
         if (userId is not int id)
             return null;
-        var dean = await db.Faculties.AsNoTracking().Where(f => f.DeanUserId == id).Select(f => (int?)f.Id).FirstOrDefaultAsync();
-        if (dean is not null)
+        if (await DeanFacultyOfAsync(db, id) is int dean)
             return dean;
         return await db.Users.AsNoTracking().Where(u => u.Id == id && u.Department != null)
             .Select(u => (int?)u.Department!.FacultyId).FirstOrDefaultAsync();

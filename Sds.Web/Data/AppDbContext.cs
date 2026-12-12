@@ -59,6 +59,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.LastName).HasMaxLength(100);
             // Kullanıcılar ve bölümler silinmez; Restrict yanlışlıkla toplu silmeyi engeller
             e.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            // Görev 42-E: dekan yardımcısı (ek Dekanlık hesabı) — fakülte silinmez
+            e.HasOne(x => x.DeputyFaculty).WithMany().HasForeignKey(x => x.DeputyFacultyId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Faculty>(e =>
