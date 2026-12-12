@@ -193,15 +193,39 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
     /// </summary>
     public static bool CanViewAuditLogs(UserRole role) => CanView(role) || role is UserRole.BolumBaskani or UserRole.OgretimUyesi;
 
-    /// <summary>Başkanın göreceği kullanıcılar: başkanı olduğu bölümün Dekanlık/Rektörlük olmayan kullanıcıları (veritabanından). Yoksa null.</summary>
-    private async Task<IQueryable<int>?> HeadScopeAsync(int? actorUserId, UserRole role)
+    /// <summary>Başkanı olduğu bölüm (veritabanından; cookie'den değil). Başkan değilse null.</summary>
+    private async Task<int?> HeadDepartmentAsync(int? actorUserId, UserRole role) =>
+        role == UserRole.BolumBaskani && actorUserId is int id ? await DepartmentScope.HeadedDepartmentAsync(db, id, role) : null;
+
+    /// <summary>Bölümün Dekanlık/Rektörlük olmayan kullanıcıları (başkan, öğretim elemanları, Arş. Gör.).</summary>
+    private IQueryable<int> DepartmentUsers(int department) =>
+        db.Users.Where(u => u.DepartmentId == department && u.Role != UserRole.Admin && u.Role != UserRole.Rektorluk).Select(u => u.Id);
+
+    /// <summary>
+    /// Görev 42-B — Bölüm Başkanı kapsamı (hiyerarşi: üst, altındakilerin hepsini görür; üstündekileri görmez):
+    /// (1) bölümündeki kullanıcıların (kendisi, öğretim elemanları, yardımcılar) TÜM işlemleri;
+    /// (2) bölüm DERSLERİNDE, o dersin eğitmeninin (sorumlu/yardımcı — başka bölümden yardımcı veya ders veren Dekanlık hesabı dahil)
+    /// o derse/sınavlarına ait işlemleri. Dekanlık'ın yönetim işlemleri (başkan atama…) ve Rektörlük görünmez.
+    /// </summary>
+    private IQueryable<AuditLog> HeadScope(IQueryable<AuditLog> query, int department)
     {
-        if (role != UserRole.BolumBaskani || actorUserId is not int id)
-            return null;
-        var department = await DepartmentScope.HeadedDepartmentAsync(db, id, role);
-        if (department is null)
-            return null;
-        return db.Users.Where(u => u.DepartmentId == department && u.Role != UserRole.Admin && u.Role != UserRole.Rektorluk).Select(u => u.Id);
+        var users = DepartmentUsers(department);
+        var teaching = db.CourseInstructors.Where(ci => ci.Course.DepartmentId == department);
+        return query.Where(a => a.UserId != null && (users.Contains(a.UserId.Value)
+            || teaching.Any(ci => ci.UserId == a.UserId
+                && ((a.TargetType == AuditTargets.Course && a.TargetId == ci.CourseId)
+                    || (a.TargetType == AuditTargets.Exam && db.Exams.Any(e => e.Id == a.TargetId && e.CourseId == ci.CourseId))))));
+    }
+
+    /// <summary>
+    /// Görev 42-B — Dekanlık kapsamı: kayıt anında kopyalanan fakülte (<see cref="AuditLog.FacultyId"/>) kendi fakültesi; Rektörlük'ün
+    /// işlemleri (üst) görünmez. Kendisi, fakültenin diğer Dekanlık hesapları (dekan yardımcıları), bölüm başkanları, öğretim elemanları
+    /// ve yardımcıların (başka fakülteden de olsa bu fakültenin dersindeki) işlemleri görünür.
+    /// </summary>
+    private IQueryable<AuditLog> DeanScope(IQueryable<AuditLog> query, int? facultyId)
+    {
+        var rectorate = db.Users.Where(u => u.Role == UserRole.Rektorluk).Select(u => u.Id);
+        return query.Where(a => a.FacultyId == facultyId && (a.UserId == null || !rectorate.Contains(a.UserId.Value)));
     }
 
     public async Task LogAsync(AuditAction action, int? userId, string description,
@@ -316,11 +340,10 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
         }
         else if (role == UserRole.BolumBaskani)
         {
-            // Görev 31: başkan sadece kendi bölümündeki kullanıcıların kayıtları (bölüm filtresi yok)
-            var users = await HeadScopeAsync(actorUserId, role);
-            if (users is null)
+            // Görev 31 / 42-B: başkan kendi bölümünün kullanıcıları + bölüm derslerindeki eğitmen işlemleri (bölüm filtresi yok)
+            if (await HeadDepartmentAsync(actorUserId, role) is not int department)
                 return null;
-            query = query.Where(a => a.UserId != null && users.Contains(a.UserId.Value));
+            query = HeadScope(query, department);
             filter = filter with { DepartmentId = null, FacultyId = null };
         }
         else
@@ -330,7 +353,10 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
                 return null;
             // Dekanlık: sadece kendi fakültesi (sunucuda); Rektörlük: isterse fakülte filtresi
             if (!scope.Unrestricted)
-                query = query.Where(a => a.FacultyId == scope.FacultyId);
+            {
+                query = DeanScope(query, scope.FacultyId);
+                filter = filter with { FacultyId = null };
+            }
             else if (filter.FacultyId is int facultyId)
                 query = query.Where(a => a.FacultyId == facultyId);
         }
@@ -385,8 +411,12 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
         }
         if (role == UserRole.BolumBaskani)
         {
-            var ids = await HeadScopeAsync(actorUserId, role);
-            return ids is null ? null : await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
+            // Görev 42-B: bölüm kullanıcıları + bölüm derslerinin eğitmenleri (başka bölümden yardımcı dahil)
+            if (await HeadDepartmentAsync(actorUserId, role) is not int department)
+                return null;
+            var ids = DepartmentUsers(department);
+            var teachers = db.CourseInstructors.Where(ci => ci.Course.DepartmentId == department).Select(ci => ci.UserId);
+            return await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) || teachers.Contains(u.Id))
                 .OrderBy(u => u.FullName).Select(u => new AuditUserOption(u.Id, u.FullName)).ToListAsync();
         }
         if (!CanView(role))
@@ -396,7 +426,12 @@ public class AuditService(AppDbContext db, ClientInfo? client = null, IHttpConte
             return null;
         var users = db.Users.AsNoTracking();
         if (!scope.Unrestricted)
-            users = users.Where(u => (u.Department != null && u.Department.FacultyId == scope.FacultyId) || u.Id == actorUserId);
+        {
+            // Görev 42-B: kayıtlarda adı geçen (bu fakültenin) kullanıcılar + fakültenin bölümlerindeki kullanıcılar; Rektörlük yok
+            var logged = DeanScope(db.AuditLogs, scope.FacultyId).Where(a => a.UserId != null).Select(a => a.UserId!.Value);
+            users = users.Where(u => u.Role != UserRole.Rektorluk
+                && ((u.Department != null && u.Department.FacultyId == scope.FacultyId) || u.Id == actorUserId || logged.Contains(u.Id)));
+        }
         return await users
             .OrderBy(u => u.FullName)
             .Select(u => new AuditUserOption(u.Id, u.FullName))

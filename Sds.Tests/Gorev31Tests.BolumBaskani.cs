@@ -116,8 +116,10 @@ public sealed partial class Gorev31Tests
         Assert.Null(await audit.SearchAsync(new AuditLogFilter(), UserRole.BolumBaskani, _bmInstructor.Id));
         Assert.False(AuditService.CanView(UserRole.BolumBaskani));
         Assert.True(AuditService.CanViewAuditLogs(UserRole.BolumBaskani));
-        // Dekanlık eskisi gibi tüm fakülteyi görür
-        Assert.Equal(7, (await audit.SearchAsync(new AuditLogFilter(), UserRole.Admin, _hkaplan.Id))!.TotalCount);
+        // Dekanlık eskisi gibi tüm fakülteyi görür; Görev 42-B: üst kademe (Rektörlük) işlemi hariç → 6
+        var deanRows = (await audit.SearchAsync(new AuditLogFilter(), UserRole.Admin, _hkaplan.Id))!;
+        Assert.Equal(6, deanRows.TotalCount);
+        Assert.DoesNotContain(deanRows.Rows, r => r.Description == "rektorluk");
     }
 
     // ---------- C13 (Not 19): sınav işlemleri denetim kaydı (taslak sınavda da) ----------
