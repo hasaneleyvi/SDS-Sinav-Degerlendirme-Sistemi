@@ -94,8 +94,11 @@ public sealed class RectorateHttpTests : IDisposable
         Assert.DoesNotContain("Derslerim", panel);
         Assert.Equal(HttpStatusCode.OK, (await rector.GetAsync("/yonetim/yedekleme")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await rector.GetAsync("/yonetim/fakulteler")).StatusCode);
-        foreach (var url in new[] { "/yonetim", "/yonetim/bolumler", "/derslerim", "/yonetim/notlandirma" })
+        // Görev 42-A: Fakülte Raporu Rektörlük menüsünde yok; sayfa ve indirme adresi de yetkisiz
+        Assert.DoesNotContain("/raporlar/fakulte", panel);
+        foreach (var url in new[] { "/yonetim", "/yonetim/bolumler", "/derslerim", "/yonetim/notlandirma", "/raporlar/fakulte" })
             Assert.Equal("/erisim-yok", PathOf(await rector.GetAsync(url)));
+        Assert.Equal("/erisim-yok", PathOf(await rector.GetAsync("/rapor/fakulte/pdf")));
 
         var (dean, deanSignIn) = await LoginAsync("hornek@selcuk.edu.tr");
         Assert.Equal("/yonetim", PathOf(deanSignIn));

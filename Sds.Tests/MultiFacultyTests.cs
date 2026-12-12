@@ -217,12 +217,11 @@ public sealed class MultiFacultyTests : IDisposable
         Assert.Equal("Mimarlık ve Tasarım Fakültesi", own.FacultyName);
         Assert.Equal(["MIM"], own.Departments.Select(d => d.Code));
 
-        // Rektörlük: tüm fakülteler (seçerek); bölüm raporu yok
-        var tech = await Reports.GetFacultyReportAsync(_term.Id, _rector.Id, UserRole.Rektorluk, _tech.Id);
-        var arch = await Reports.GetFacultyReportAsync(_term.Id, _rector.Id, UserRole.Rektorluk, _arch.Id);
+        // Görev 42-A: Rektörlük Fakülte Raporu'nu görmez (hiçbir fakülte); bölüm raporu da yok
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.GetFacultyReportAsync(_term.Id, _rector.Id, UserRole.Rektorluk, _tech.Id)).Status);
+        Assert.Equal(ReportStatus.Forbidden, (await Reports.GetFacultyReportAsync(_term.Id, _rector.Id, UserRole.Rektorluk, _arch.Id)).Status);
+        var tech = await Reports.GetFacultyReportAsync(_term.Id, _hkaplan.Id, UserRole.Admin);
         Assert.Equal(["BM"], tech.Departments.Select(d => d.Code));
-        Assert.Equal(["MIM"], arch.Departments.Select(d => d.Code));
-        Assert.Equal(2, (await Reports.GetFacultyOptionsAsync(_rector.Id, UserRole.Rektorluk)).Count);
         Assert.Single(await Reports.GetFacultyOptionsAsync(_hkaplan.Id, UserRole.Admin));
         Assert.Equal(ReportStatus.Forbidden, (await Reports.GetDepartmentReportAsync(_bm.Id, _term.Id, _rector.Id, UserRole.Rektorluk)).Status);
     }

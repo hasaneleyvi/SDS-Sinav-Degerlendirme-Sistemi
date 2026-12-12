@@ -1,5 +1,6 @@
 @page "/raporlar/fakulte"
-@attribute [Authorize(Roles = RoleNames.Viewers)]
+@attribute [Authorize(Roles = RoleNames.Admin)]
+@* Görev 42-A (hoca 10-12): Rektörlük Fakülte Raporu'nu görmez (sayfa + /rapor/fakulte/... adresi sunucuda Forbidden). *@
 @* Görev 29: Fakülte Raporu (Yönerge §2: Dekanlık "fakülte/bölüm raporlarını izler") — bölüm bazında dönem özeti.
    Görev 36: Dekanlık sadece kendi fakültesi; Rektörlük tüm fakülteler (fakülte seçimiyle). Hesap ve yetki DepartmentReportService'te
    (sunucuda). İndirilen rapor aynı nesneden. *@

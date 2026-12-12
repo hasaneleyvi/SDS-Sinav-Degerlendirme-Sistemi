@@ -75,8 +75,11 @@ public class DepartmentReportService(AppDbContext db, TermEvaluationService eval
         "aynı öğrenci iki derste ise iki kayıt sayılır). Değerlendirmesi tamamlanmamış dersler sayılara girmez.";
 
     public static bool CanViewDepartmentReport(UserRole role) => role is UserRole.Admin or UserRole.BolumBaskani;
-    /// <summary>Görev 36: Dekanlık kendi fakültesinin, Rektörlük tüm fakültelerin raporunu görür.</summary>
-    public static bool CanViewFacultyReport(UserRole role) => role is UserRole.Admin or UserRole.Rektorluk;
+    /// <summary>
+    /// Görev 36: Dekanlık kendi fakültesinin raporunu görür. Görev 42-A (hoca 10-12): Rektörlük Fakülte Raporu'nu artık GÖRMEZ
+    /// (menü, sayfa ve indirme adresi; sunucuda).
+    /// </summary>
+    public static bool CanViewFacultyReport(UserRole role) => role is UserRole.Admin;
 
     /// <summary>
     /// Raporu açılacak bölüm: başkan için başkanı olduğu bölüm (başka bölüm istenirse Forbidden); Dekanlık için istenen bölüm

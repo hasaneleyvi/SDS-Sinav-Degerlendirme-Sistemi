@@ -171,11 +171,9 @@ public sealed class Gorev38Tests : IDisposable
         var dean = await UserAsync("hornek@selcuk.edu.tr");
         var rector = await UserAsync(SeedData.RectorateEmail);
 
-        foreach (var report in new[]
-                 {
-                     await reports.GetFacultyReportAsync(spring, dean.Id, UserRole.Admin),
-                     await reports.GetFacultyReportAsync(spring, rector.Id, UserRole.Rektorluk)   // Tüm fakülteler
-                 })
+        // Görev 42-A: Rektörlük Fakülte Raporu'nu artık görmez (sunucuda)
+        Assert.Equal(ReportStatus.Forbidden, (await reports.GetFacultyReportAsync(spring, rector.Id, UserRole.Rektorluk)).Status);
+        foreach (var report in new[] { await reports.GetFacultyReportAsync(spring, dean.Id, UserRole.Admin) })
         {
             Assert.True(report.Ok);
             var bm = report.Departments.Single(d => d.Code == "BM");
@@ -238,7 +236,15 @@ public sealed class Gorev38Tests : IDisposable
         var rector = await UserAsync(SeedData.RectorateEmail);
         var spring = await SpringTermIdAsync();
         var reportService = Get<ReportService>();
-        var empty = await Get<DepartmentReportService>().GetFacultyReportAsync(spring, rector.Id, UserRole.Rektorluk, facultyIds[0]);
+        // Görev 42-A: Rektörlük Fakülte Raporu'nu görmez; boş fakülteyi o fakülteye atanan bir Dekanlık hesabı açar
+        Assert.Equal(ReportStatus.Forbidden,
+            (await Get<DepartmentReportService>().GetFacultyReportAsync(spring, rector.Id, UserRole.Rektorluk, facultyIds[0])).Status);
+        var emptyDean = new User { Email = "bosdekan@selcuk.edu.tr", FirstName = "Boş", LastName = "Dekan", FullName = "Boş Dekan", EmployeeNumber = "99901", Role = UserRole.Admin, MustChangePassword = false };
+        _db.Users.Add(emptyDean);
+        await _db.SaveChangesAsync();
+        (await _db.Faculties.SingleAsync(f => f.Id == facultyIds[0])).DeanUserId = emptyDean.Id;
+        await _db.SaveChangesAsync();
+        var empty = await Get<DepartmentReportService>().GetFacultyReportAsync(spring, emptyDean.Id, UserRole.Admin, facultyIds[0]);
         Assert.True(empty.Ok);
         Assert.Empty(empty.Departments);
         // Bölüm Raporu'nu Rektörlük görmez (Görev 36); Teknoloji Dekanlığı kendi fakültesinin boş bölümünü görür
@@ -248,7 +254,7 @@ public sealed class Gorev38Tests : IDisposable
         Assert.Empty(emptyDepartment.Courses);
         foreach (var (request, userId, role) in new[]
                  {
-                     (new ReportRequest(ReportKind.Fakulte, TermId: spring, FacultyId: facultyIds[0]), rector.Id, UserRole.Rektorluk),
+                     (new ReportRequest(ReportKind.Fakulte, TermId: spring, FacultyId: facultyIds[0]), emptyDean.Id, UserRole.Admin),
                      (new ReportRequest(ReportKind.Bolum, DepartmentId: departmentIds[0], TermId: spring), dean.Id, UserRole.Admin)
                  })
         {
@@ -259,7 +265,7 @@ public sealed class Gorev38Tests : IDisposable
         }
 
         // Teknoloji Fakültesi (yeni boş bölümlerle) — BM / EEM değerleri aynı, boş bölümler "Ders yok"
-        var tech = await Get<DepartmentReportService>().GetFacultyReportAsync(spring, rector.Id, UserRole.Rektorluk, technology.Id);
+        var tech = await Get<DepartmentReportService>().GetFacultyReportAsync(spring, dean.Id, UserRole.Admin, technology.Id);
         Assert.Equal((63.20m, 82.5m), (tech.Departments.Single(d => d.Code == "BM").Mean, tech.Departments.Single(d => d.Code == "BM").PassRate));
         Assert.Equal((65.60m, 87.5m), (tech.Departments.Single(d => d.Code == "EEM").Mean, tech.Departments.Single(d => d.Code == "EEM").PassRate));
         Assert.All(tech.Departments.Where(d => d.Code is "BYM" or "MTM"), d => Assert.Equal((0, null, "Ders yok"), (d.CourseCount, d.Head, d.OutcomeSummary)));
