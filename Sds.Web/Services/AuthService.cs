@@ -91,16 +91,11 @@ public class AuthService(AppDbContext db, IAuditService? audit = null) : IAuthSe
         return ChangePasswordResult.Success(ToAuthenticatedUser(user));
     }
 
-    // Yeni şifre kuralları: en az 8 karakter, en az bir harf ve bir rakam, eski şifreden farklı
+    // Yeni şifre kuralları (Görev 42-F): PasswordPolicy (8+ karakter, büyük harf, küçük harf, rakam, özel karakter)
+    // + eski şifreden farklı
     public static List<string> ValidateNewPassword(string currentPassword, string newPassword)
     {
-        var errors = new List<string>();
-        if (newPassword.Length < 8)
-            errors.Add("Yeni şifre en az 8 karakter olmalıdır.");
-        if (!newPassword.Any(char.IsLetter))
-            errors.Add("Yeni şifre en az bir harf içermelidir.");
-        if (!newPassword.Any(char.IsDigit))
-            errors.Add("Yeni şifre en az bir rakam içermelidir.");
+        var errors = PasswordPolicy.Validate(newPassword);
         if (newPassword == currentPassword)
             errors.Add("Yeni şifre mevcut şifrenizle aynı olamaz.");
         return errors;

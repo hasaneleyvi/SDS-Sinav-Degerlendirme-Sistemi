@@ -127,12 +127,12 @@ public sealed class AuditLogTests : IDisposable
     [Fact]
     public async Task ChangePassword_IsLogged_WithoutOldOrNewPassword()
     {
-        var result = await new AuthService(_db).ChangePasswordAsync(_owner.Id, OwnPassword, "YeniSifre2026");
+        var result = await new AuthService(_db).ChangePasswordAsync(_owner.Id, OwnPassword, "YeniSifre2026!");
 
         Assert.True(result.Succeeded);
         var log = await SingleLogAsync(AuditAction.PasswordChanged);
         Assert.Equal(_owner.Id, log.UserId);
-        await AssertNoSecretsAsync(OwnPassword, "YeniSifre2026");
+        await AssertNoSecretsAsync(OwnPassword, "YeniSifre2026!");
     }
 
     // ---------- Kullanıcılar ----------

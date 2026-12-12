@@ -208,6 +208,18 @@ app.Use(async (context, next) =>
         context.Response.Redirect("/giris");
         return;
     }
+    // Görev 42-F: zorunlu şifre değişimi TÜM korumalı adreslerde (rol kısıtlı sayfalar ve indirme adresleri dahil).
+    // [Authorize(Roles = …)] varsayılan politikayı (şifre değişimi kontrolü) birleştirmediği için kontrol burada da yapılır.
+    if (context.User.MustChangePassword())
+    {
+        var endpoint = context.GetEndpoint();
+        if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>() is not null
+            && endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null)
+        {
+            context.Response.Redirect("/sifre-degistir");
+            return;
+        }
+    }
     await next();
 });
 app.UseAuthorization();
