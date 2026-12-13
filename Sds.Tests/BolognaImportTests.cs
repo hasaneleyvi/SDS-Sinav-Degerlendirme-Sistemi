@@ -132,7 +132,7 @@ public sealed class BolognaImportTests : IDisposable
         // Üç dersin de yarıyıl/kredi/AKTS'si boştan doluya
         Assert.Equal(3, c.ChangedCourses.Count());
         var cloud = c.ChangedCourses.Single(x => x.CourseId == _cloudId);
-        Assert.Equal(["Yarıyıl", "Kredi", "AKTS"], cloud.Fields.Select(f => f.Field));
+        Assert.Equal(["Yarıyıl", "Kredi", "AKTS", "Tür"], cloud.Fields.Select(f => f.Field));   // Görev 43-D: tür de Bologna'dan
         Assert.All(cloud.Fields, f => Assert.Null(f.Old));
         // Bulut Bilişim: metin aynı, kaynak Manuel → 3 "bağlanacak"; Veri Bilimi 4, Büyük Veri 3 eklenecek
         Assert.Equal(3, c.OutcomeChanges.Count(x => x.Kind == BolognaChangeKind.OutcomeLinked && x.CourseId == _cloudId));

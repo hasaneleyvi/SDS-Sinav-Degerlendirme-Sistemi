@@ -95,6 +95,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(x => new { x.Code, x.AcademicTermId, x.EducationType }).IsUnique();
             e.Property(x => x.EducationType).HasConversion<string>();
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.HasOne(x => x.AcademicTerm)
                 .WithMany(t => t.Courses)
                 .HasForeignKey(x => x.AcademicTermId)

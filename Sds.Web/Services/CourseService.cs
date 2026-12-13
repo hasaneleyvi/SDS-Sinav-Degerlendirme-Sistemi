@@ -90,9 +90,9 @@ public class CourseAddResult
 public record TermOption(int Id, string Name, bool IsActive);
 
 /// <summary>Ders üst bilgisi (Görev 24): Bologna'dan gelen yarıyıl/kredi/AKTS (boş olabilir) ve ÖÇ kaynağı etiketi.</summary>
-public record CourseCatalogInfo(int? Semester, int? Credit, int? Ects, string? OutcomeSourceLabel)
+public record CourseCatalogInfo(int? Semester, int? Credit, int? Ects, string? OutcomeSourceLabel, CourseKind? Kind = null)
 {
-    public bool HasCatalog => Semester is not null || Credit is not null || Ects is not null;
+    public bool HasCatalog => Semester is not null || Credit is not null || Ects is not null || Kind is not null;
 }
 
 public record InstructorOption(int Id, string FullName);
@@ -349,10 +349,10 @@ public class CourseService(AppDbContext db, IAuditService? audit = null)
         if ((await GetCourseForUserAsync(courseId, userId, role)).Status != CourseAccessStatus.Allowed)
             return null;
         var course = await db.Courses.AsNoTracking().Where(c => c.Id == courseId)
-            .Select(c => new { c.CurriculumSemester, c.Credit, c.Ects }).FirstAsync();
+            .Select(c => new { c.CurriculumSemester, c.Credit, c.Ects, c.Kind }).FirstAsync();
         var sources = await OutcomeStore.Current(db.LearningOutcomes.AsNoTracking()).Where(o => o.CourseId == courseId)
             .Select(o => o.Source).Distinct().ToListAsync();
-        return new CourseCatalogInfo(course.CurriculumSemester, course.Credit, course.Ects, OutcomeSourceLabel(sources));
+        return new CourseCatalogInfo(course.CurriculumSemester, course.Credit, course.Ects, OutcomeSourceLabel(sources), course.Kind);
     }
 
     public static string? OutcomeSourceLabel(IReadOnlyCollection<OutcomeSource> sources) =>

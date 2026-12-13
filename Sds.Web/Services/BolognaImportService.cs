@@ -26,7 +26,7 @@ public record BolognaFieldChange(string Field, string? Old, string? New);
 public record BolognaChange(
     string Key, BolognaChangeKind Kind, string CourseCode, string CourseName, int? CourseId,
     IReadOnlyList<BolognaFieldChange> Fields, string? OutcomeCode = null, string? OldText = null, string? NewText = null,
-    BolognaCourse? NewCourse = null, int? OutcomeId = null)
+    BolognaCourse? NewCourse = null, int? OutcomeId = null, int? InstructorUserId = null)
 {
     public string KindName => Kind switch
     {
@@ -44,7 +44,11 @@ public record BolognaChange(
 
 /// <summary>Karşılaştırma için yerel ders (aktif dönem, bölüm) ve güncel ÖÇ'leri.</summary>
 public record LocalBolognaCourse(int Id, string Code, string Name, EducationType EducationType,
-    int? Semester, int? Credit, int? Ects, IReadOnlyList<LocalBolognaOutcome> Outcomes);
+    int? Semester, int? Credit, int? Ects, IReadOnlyList<LocalBolognaOutcome> Outcomes,
+    CourseKind? Kind = null, IReadOnlyList<string>? ResponsibleEmails = null);
+
+/// <summary>Bölümde derse atanabilecek aktif kullanıcı (Görev 43-D: Bologna öğretim elemanı E-POSTA ile eşleşir).</summary>
+public record BolognaUser(int Id, string FullName, string Email);
 
 public record LocalBolognaOutcome(int Id, string Code, string Text, OutcomeSource Source);
 
@@ -88,6 +92,8 @@ public class BolognaApplyResult
     public int OutcomesChanged { get; init; }
     public int OutcomesRemoved { get; init; }
     public int OutcomesLinked { get; init; }
+    /// <summary>Görev 43-D: Bologna'dan eşleşen sorumlu öğretim elemanı atamaları ("3301785 → Ad (e-posta)").</summary>
+    public List<string> InstructorsAssigned { get; init; } = [];
     /// <summary>Kullanıcıya bildirilecek notlar (örn. taslak sınavdan kaldırılan ÖÇ bağlantıları).</summary>
     public List<string> Notes { get; init; } = [];
     public int OutcomeTotal => OutcomesAdded + OutcomesChanged + OutcomesRemoved + OutcomesLinked;
@@ -110,9 +116,11 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
     /// <summary>
     /// Yerel dersler ↔ Bologna. Ders kodla, ÖÇ ders içinde KODLA (ÖÇ1 ↔ ÖÇ1) eşleşir; metinde boşluk farkı yok sayılır.
     /// otherDepartmentCodes: aktif dönemde başka bölümde kayıtlı kodlar (yeni ders olarak önerilmez, uyarı verilir).
+    /// departmentUsers (Görev 43-D; e-posta küçük harf → kullanıcı): verilirse Bologna öğretim elemanı eşleştirilir (yeni derste ve sorumlusu
+    /// olmayan derste "Öğretim elemanı (sorumlu)" alanı; eşleşmezse uyarı). Verilmezse öğretim elemanı karşılaştırılmaz.
     /// </summary>
     public static BolognaDiff Compare(IReadOnlyList<LocalBolognaCourse> local, IReadOnlyList<BolognaCourse> remote,
-        IReadOnlySet<string>? otherDepartmentCodes = null)
+        IReadOnlySet<string>? otherDepartmentCodes = null, IReadOnlyDictionary<string, BolognaUser>? departmentUsers = null)
     {
         var changes = new List<BolognaChange>();
         var warnings = new List<string>();
@@ -134,8 +142,14 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                     warnings.Add($"{course.Code} {course.Name}: bu kodla başka bir bölümde ders var; aktarılmadı.");
                     continue;
                 }
+                var newFields = CourseFields(null, course);
+                var (newInstructor, newNote) = departmentUsers is null ? (null, null) : MatchInstructor(course, departmentUsers);
+                if (newInstructor is not null)
+                    newFields.Add(new BolognaFieldChange(InstructorField, null, InstructorText(newInstructor)));
+                if (newNote is not null)
+                    warnings.Add($"{course.Code} {course.Name} (yeni ders): {newNote}");
                 changes.Add(new BolognaChange($"new:{course.Code}", BolognaChangeKind.NewCourse, course.Code, course.Name, null,
-                    CourseFields(null, course), NewCourse: course));
+                    newFields, NewCourse: course, InstructorUserId: newInstructor?.Id));
                 continue;
             }
 
@@ -144,10 +158,32 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                 var name = matches.Count > 1 && mine.EducationType == EducationType.IkinciOgretim ? $"{mine.Name} (İÖ)" : mine.Name;
                 var courseChanged = false;
                 var fields = CourseFields(mine, course);
+                // Öğretim elemanı (Görev 43-D): sadece dersin SORUMLUSU yoksa önerilir; yerel atama Bologna ile DEĞİŞTİRİLMEZ (uyarı)
+                int? instructorId = null;
+                var responsible = mine.ResponsibleEmails ?? [];
+                if (course.Instructor is not null && departmentUsers is not null && mine.ResponsibleEmails is not null)
+                {
+                    var (user, note) = MatchInstructor(course, departmentUsers);
+                    if (responsible.Count == 0)
+                    {
+                        if (user is not null)
+                        {
+                            fields.Add(new BolognaFieldChange(InstructorField, null, InstructorText(user)));
+                            instructorId = user.Id;
+                        }
+                        else if (note is not null)
+                            warnings.Add($"{mine.Code} {name}: {note}");
+                    }
+                    else if (course.Instructor.Email is not { } email || !responsible.Contains(email, StringComparer.OrdinalIgnoreCase))
+                        warnings.Add($"{mine.Code} {name}: Bologna'da öğretim elemanı {course.Instructor.Name}" +
+                                     $"{(course.Instructor.Email is null ? "" : $" ({course.Instructor.Email})")}; dersin sorumlusu farklı. " +
+                                     "Atama değiştirilmedi; gerekirse Dönemler → Eğitmenleri Düzenle.");
+                }
                 if (fields.Count > 0)
                 {
                     courseChanged = true;
-                    changes.Add(new BolognaChange($"course:{mine.Id}", BolognaChangeKind.CourseChanged, mine.Code, name, mine.Id, fields));
+                    changes.Add(new BolognaChange($"course:{mine.Id}", BolognaChangeKind.CourseChanged, mine.Code, name, mine.Id, fields,
+                        InstructorUserId: instructorId));
                 }
 
                 var localByCode = mine.Outcomes.GroupBy(o => OutcomeCodes.Key(o.Code)).ToDictionary(g => g.Key, g => g.First());
@@ -205,7 +241,29 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
         Check("Yarıyıl", mine?.Semester?.ToString(), remote.Semester?.ToString());
         Check("Kredi", mine?.Credit?.ToString(), remote.Credit?.ToString());
         Check("AKTS", mine?.Ects?.ToString(), remote.Ects?.ToString());
+        Check(KindField, mine?.Kind is CourseKind k ? CourseKinds.Label(k) : null, remote.Kind is CourseKind r ? CourseKinds.Label(r) : null);
         return fields;
+    }
+
+    public const string KindField = "Tür";
+    public const string InstructorField = "Öğretim elemanı (sorumlu)";
+    public const string NoInstructorNote = "Bologna'da öğretim elemanı yok; bölüm başkanı Dönemler → Eğitmenleri Düzenle ile atar.";
+
+    private static string InstructorText(BolognaUser user) => $"{user.FullName} ({user.Email})";
+
+    /// <summary>
+    /// Bologna öğretim elemanı ↔ bölümün aktif kullanıcısı: SADECE e-posta ile (büyük/küçük harf önemsiz; ad benzerliği kullanılmaz).
+    /// Eşleşmezse not döner: bölüm başkanı elle atar (Görev 21: Dönemler → Eğitmenleri Düzenle).
+    /// </summary>
+    public static (BolognaUser? User, string? Note) MatchInstructor(BolognaCourse course, IReadOnlyDictionary<string, BolognaUser>? users)
+    {
+        if (course.Instructor is null)
+            return (null, NoInstructorNote);
+        if (course.Instructor.Email is { } email && users?.TryGetValue(email.ToLowerInvariant(), out var user) == true)
+            return (user, null);
+        return (null, $"Bologna'daki öğretim elemanı {course.Instructor.Name}" +
+                      $"{(course.Instructor.Email is null ? " (e-posta yok)" : $" ({course.Instructor.Email})")} bu bölümde aktif kullanıcı olarak bulunamadı; " +
+                      "bölüm başkanı Dönemler → Eğitmenleri Düzenle ile atar.");
     }
 
     /// <summary>Yeni dersin sınıfı yarıyıldan: 1–2 → 1. sınıf, 7–8 → 4. sınıf (yarıyıl yoksa 1).</summary>
@@ -251,9 +309,26 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                 .OrderBy(o => o.OrderNo).ThenBy(o => o.Id)
                 .ToListAsync())
             .ToLookup(o => o.CourseId);
+        var responsible = (await db.CourseInstructors.AsNoTracking()
+                .Where(ci => ids.Contains(ci.CourseId) && ci.Role == InstructorRole.Sorumlu)
+                .Select(ci => new { ci.CourseId, ci.User.Email })
+                .ToListAsync())
+            .ToLookup(x => x.CourseId, x => x.Email);
         return courses.Select(c => new LocalBolognaCourse(c.Id, c.Code, c.Name, c.EducationType, c.CurriculumSemester, c.Credit, c.Ects,
-            outcomes[c.Id].Select(o => new LocalBolognaOutcome(o.Id, o.Code, o.Text, o.Source)).ToList())).ToList();
+            outcomes[c.Id].Select(o => new LocalBolognaOutcome(o.Id, o.Code, o.Text, o.Source)).ToList(),
+            c.Kind, responsible[c.Id].ToList())).ToList();
     }
+
+    /// <summary>Derse sorumlu olarak atanabilecek kullanıcılar (<see cref="CourseService.SetCourseInstructorsAsync"/> ile aynı kural): bölümün aktif
+    /// Öğretim Elemanı / Bölüm Başkanı / ders verdiği bölümü bu olan Dekanlık hesabı. Anahtar: küçük harf e-posta.</summary>
+    private async Task<Dictionary<string, BolognaUser>> DepartmentUsersAsync(int departmentId) =>
+        (await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.DepartmentId == departmentId &&
+                        (u.Role == UserRole.OgretimUyesi || u.Role == UserRole.BolumBaskani || u.Role == UserRole.Admin))
+            .Select(u => new BolognaUser(u.Id, u.FullName, u.Email))
+            .ToListAsync())
+        .GroupBy(u => u.Email.ToLowerInvariant())
+        .ToDictionary(g => g.Key, g => g.First());
 
     private async Task<(BolognaDiff? Diff, string SourceName, string? Error)> DiffAsync(Scope scope, string? sourceKey)
     {
@@ -271,7 +346,7 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                 .Where(c => c.AcademicTermId == scope.TermId && c.DepartmentId != scope.DepartmentId)
                 .Select(c => c.Code).ToListAsync())
             .ToHashSet();
-        return (Compare(local, catalog.Courses, otherCodes), catalog.SourceName, null);
+        return (Compare(local, catalog.Courses, otherCodes, await DepartmentUsersAsync(scope.DepartmentId)), catalog.SourceName, null);
     }
 
     /// <summary>Karşılaştırma (salt okunur; hiçbir şey kaydedilmez). departmentId sadece Dekanlık için kullanılır.</summary>
@@ -328,6 +403,7 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
         var notes = new List<string>();
         int created = 0, updated = 0, added = 0, changed = 0, removed = 0, linked = 0;
         var touched = new SortedSet<string>(StringComparer.Ordinal);
+        var assigned = new List<string>();
 
         await using var tx = await db.Database.BeginTransactionAsync();
         foreach (var change in chosen)
@@ -342,9 +418,15 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                     {
                         Code = source.Code, Name = source.Name, AcademicTermId = scope.TermId, DepartmentId = scope.DepartmentId,
                         EducationType = EducationType.Normal, ClassLevel = ClassLevelOf(source.Semester),
-                        CurriculumSemester = source.Semester, Credit = source.Credit, Ects = source.Ects
+                        CurriculumSemester = source.Semester, Credit = source.Credit, Ects = source.Ects, Kind = source.Kind
                     };
-                    db.Courses.Add(course);   // öğretim elemanı yok: başkan sonra atar
+                    // Görev 43-D: Bologna öğretim elemanı bölümde e-postayla eşleştiyse sorumlu; yoksa başkan sonra atar
+                    if (change.InstructorUserId is int instructorId)
+                    {
+                        course.CourseInstructors.Add(new CourseInstructor { Course = course, UserId = instructorId, Role = InstructorRole.Sorumlu });
+                        assigned.Add($"{source.Code} → {change.Fields.First(x => x.Field == InstructorField).New}");
+                    }
+                    db.Courses.Add(course);
                     await db.SaveChangesAsync();
                     var order = 0;
                     foreach (var outcome in source.Outcomes.DistinctBy(o => OutcomeCodes.Key(o.Code)))
@@ -364,6 +446,16 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
                             case "Yarıyıl": course.CurriculumSemester = int.Parse(field.New!); break;
                             case "Kredi": course.Credit = int.Parse(field.New!); break;
                             case "AKTS": course.Ects = int.Parse(field.New!); break;
+                            case KindField: course.Kind = CourseKinds.Parse(field.New); break;
+                            case InstructorField:
+                                // Sadece hâlâ sorumlusu yoksa (karşılaştırma sunucuda yeniden yapıldı; yine de kontrol)
+                                if (change.InstructorUserId is int userIdToAssign &&
+                                    !await db.CourseInstructors.AnyAsync(ci => ci.CourseId == course.Id && ci.Role == InstructorRole.Sorumlu))
+                                {
+                                    db.CourseInstructors.Add(new CourseInstructor { CourseId = course.Id, UserId = userIdToAssign, Role = InstructorRole.Sorumlu });
+                                    assigned.Add($"{course.Code} → {field.New}");
+                                }
+                                break;
                         }
                     }
                     updated++;
@@ -408,11 +500,14 @@ public class BolognaImportService(AppDbContext db, IBolognaService bologna, IAud
             Status = BolognaStatus.Ok,
             CoursesCreated = created, CoursesUpdated = updated,
             OutcomesAdded = added, OutcomesChanged = changed, OutcomesRemoved = removed, OutcomesLinked = linked,
+            InstructorsAssigned = assigned,
             Notes = notes
         };
         var description = $"Bologna aktarımı uygulandı ({sourceName}; {scope.TermName}, {scope.DepartmentName}): " +
             $"{created} yeni ders, {updated} ders bilgisi güncellendi; ÖÇ: {added} eklendi, {changed} metni değişti, {removed} çıkarıldı, " +
             $"{linked} Bologna'ya bağlandı. Dersler: {string.Join(", ", touched)}.";
+        if (assigned.Count > 0)
+            description += $" Sorumlu öğretim elemanı atandı: {string.Join("; ", assigned)}.";
         if (notes.Count > 0)
             description += " " + string.Join(" ", notes);
         if (description.Length > AuditService.MaxDescriptionLength)

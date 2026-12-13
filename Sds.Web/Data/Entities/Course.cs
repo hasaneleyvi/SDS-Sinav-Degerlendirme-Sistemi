@@ -20,9 +20,36 @@ public class Course
     public int? Credit { get; set; }
     /// <summary>AKTS. Bologna'dan gelir; boş olabilir.</summary>
     public int? Ects { get; set; }
+    /// <summary>Ders türü (Zorunlu / Seçmeli). Bologna'dan gelir (Görev 43-D, madde 5); eski derslerde boş olabilir.</summary>
+    public CourseKind? Kind { get; set; }
 
     public List<CourseInstructor> CourseInstructors { get; set; } = [];
 
     /// <summary>Derse özel değerlendirme planı. Boşsa dönemin varsayılan planı kullanılır.</summary>
     public List<CoursePlanItem> PlanItems { get; set; } = [];
+}
+
+/// <summary>Ders türü (Görev 43-D: Bologna'dan gelir).</summary>
+public enum CourseKind
+{
+    Zorunlu,
+    Secmeli
+}
+
+public static class CourseKinds
+{
+    public static string Label(CourseKind kind) => kind == CourseKind.Secmeli ? "Seçmeli" : "Zorunlu";
+
+    /// <summary>Bologna metnini çevirir ("Zorunlu", "Seçmeli", "secmeli", "S"…); tanınmazsa null.</summary>
+    public static CourseKind? Parse(string? text)
+    {
+        var value = (text ?? string.Empty).Trim().ToLower(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))
+            .Replace("\u0307", "").Replace('ç', 'c').Replace('ş', 's').Replace('ı', 'i');
+        return value switch
+        {
+            "zorunlu" or "z" or "compulsory" => CourseKind.Zorunlu,
+            "secmeli" or "s" or "elective" => CourseKind.Secmeli,
+            _ => null
+        };
+    }
 }

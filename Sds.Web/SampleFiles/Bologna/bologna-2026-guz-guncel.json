@@ -11,6 +11,8 @@
           "yariyil": 7,
           "kredi": 3,
           "akts": 4,
+          "tur": "Seçmeli",
+          "ogretimElemani": { "ad": "Doç. Dr. Onur İNAN", "eposta": "oinan@selcuk.edu.tr" },
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Bulut bilişim kavramlarını ve hizmet modellerini (IaaS, PaaS, SaaS) açıklar." },
             { "kod": "ÖÇ2", "metin": "Sanallaştırma ve konteyner teknolojilerini karşılaştırır." },
@@ -24,6 +26,8 @@
           "yariyil": 7,
           "kredi": 3,
           "akts": 5,
+          "tur": "Seçmeli",
+          "ogretimElemani": { "ad": "Dr. Öğr. Üyesi Züleyha YILMAZ ACAR", "eposta": "zacar@selcuk.edu.tr" },
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Veri bilimi sürecinin aşamalarını açıklar." },
             { "kod": "ÖÇ2", "metin": "Veriyi temizler, dönüştürür ve keşifsel analiz yapar." },
@@ -37,6 +41,8 @@
           "yariyil": 7,
           "kredi": 3,
           "akts": 5,
+          "tur": "Seçmeli",
+          "ogretimElemani": { "ad": "Prof. Dr. Fatih BAŞÇİFTÇİ", "eposta": "fbasciftci@selcuk.edu.tr" },
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Büyük veri kavramını ve özelliklerini açıklar." },
             { "kod": "ÖÇ2", "metin": "Dağıtık veri işleme araçlarını (Hadoop, Spark) kullanır." },
@@ -49,6 +55,8 @@
           "yariyil": 7,
           "kredi": 3,
           "akts": 5,
+          "tur": "Seçmeli",
+          "ogretimElemani": { "ad": "Doç. Dr. İlkay ÇINAR", "eposta": "icinar@selcuk.edu.tr" },
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Yapay sinir ağlarının temel yapısını açıklar." },
             { "kod": "ÖÇ2", "metin": "Evrişimli ve yinelemeli ağ modellerini uygular." },
@@ -66,6 +74,8 @@
           "yariyil": 3,
           "kredi": 4,
           "akts": 6,
+          "tur": "Zorunlu",
+          "ogretimElemani": { "ad": "Dr. Öğr. Üyesi Canan Öz", "eposta": "coz@selcuk.edu.tr" },
           "ogrenmeCiktilari": [
             { "kod": "ÖÇ1", "metin": "Temel devre yasalarını uygular." },
             { "kod": "ÖÇ2", "metin": "Doğru ve alternatif akım devrelerini analiz eder." }

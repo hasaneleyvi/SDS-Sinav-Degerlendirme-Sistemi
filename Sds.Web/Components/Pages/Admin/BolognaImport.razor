@@ -104,7 +104,7 @@ else
                 <MudText Typo="Typo.h6" Class="mb-1">Yeni Dersler</MudText>
                 <MudPaper Outlined="true" Class="pa-2 mb-4" Style="overflow-x: auto;">
                     <MudSimpleTable Dense="true" Elevation="0">
-                        <thead><tr>@if (c.CanApply) { <th style="width: 3rem;"></th> }<th>Kod</th><th>Ad</th><th>Yarıyıl</th><th>Kredi</th><th>AKTS</th><th>Öğrenme Çıktıları</th></tr></thead>
+                        <thead><tr>@if (c.CanApply) { <th style="width: 3rem;"></th> }<th>Kod</th><th>Ad</th><th>Yarıyıl</th><th>Kredi</th><th>AKTS</th><th>Tür</th><th>Öğretim elemanı</th><th>Öğrenme Çıktıları</th></tr></thead>
                         <tbody>
                             @foreach (var row in c.NewCourses)
                             {
@@ -115,6 +115,8 @@ else
                                     <td>@(row.NewCourse!.Semester?.ToString() ?? "—")</td>
                                     <td>@(row.NewCourse.Credit?.ToString() ?? "—")</td>
                                     <td>@(row.NewCourse.Ects?.ToString() ?? "—")</td>
+                                    <td>@(row.NewCourse.Kind is { } kind ? CourseKinds.Label(kind) : "—")</td>
+                                    <td>@(row.Fields.FirstOrDefault(x => x.Field == BolognaImportService.InstructorField)?.New ?? (row.NewCourse.Instructor is { } bi ? $"{bi.Name} — eşleşmedi, başkan atar" : "— (başkan atar)"))</td>
                                     <td>
                                         @foreach (var o in row.NewCourse.Outcomes)
                                         {

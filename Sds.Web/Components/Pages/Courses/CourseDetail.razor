@@ -33,7 +33,7 @@ else
         @course.ClassLevel. sınıf · @course.TermName
         @if (_catalog is { HasCatalog: true })
         {
-            <span> · Yarıyıl @Dash(_catalog.Semester) · Kredi @Dash(_catalog.Credit) · AKTS @Dash(_catalog.Ects)</span>
+            <span> · Yarıyıl @Dash(_catalog.Semester) · Kredi @Dash(_catalog.Credit) · AKTS @Dash(_catalog.Ects)@(_catalog.Kind is { } courseKind ? " · " + CourseKinds.Label(courseKind) : "")</span>
         }
         @if (_catalog?.OutcomeSourceLabel is { } source)
         {
