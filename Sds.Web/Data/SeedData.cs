@@ -45,7 +45,6 @@ public static class SeedData
         if (!provider.GetRequiredService<StartupSettings>().LoadDemoData)
         {
             await InitialSetupSeeder.SeedAsync(provider, db);
-            await EnsureRectorateAsync(db, provider);
             return;
         }
 
@@ -71,12 +70,13 @@ public static class SeedData
         var mkt = new Department { Name = "Mekatronik Mühendisliği", Code = "MKT", Faculty = faculty };
         db.Departments.AddRange(bm, eem, mm, mkt);
 
-        // Şifre: SADECE Development ortamında appsettings.Development.json → "Demo:Sifre" (demo kolaylığı).
-        // Başka ortamda sabit şifre yoktur: her hesap rastgele geçici şifre alır; ilk girişte değiştirme zorunludur.
+        // Şifre: Development'ta appsettings.Development.json → "Demo:Sifre" (demo kolaylığı; değişmedi).
+        // Görev 45-D: başka ortamda (Production demo) kodda sabit şifre yoktur: Sds:BaslangicSifresi (ortam değişkeni) varsa o,
+        // yoksa her hesap rastgele geçici şifre alır (aşağıda konsola bir kez yazılır); ilk girişte değiştirme zorunludur.
         var environment = provider.GetRequiredService<IHostEnvironment>();
-        var demoPassword = environment.IsDevelopment()
-            ? provider.GetRequiredService<IConfiguration>()["Demo:Sifre"]
-            : null;
+        var demoPassword = InitialAccounts.ConfiguredPassword(provider.GetRequiredService<IConfiguration>(), environment, out var passwordProblem);
+        if (passwordProblem is not null)
+            Console.WriteLine($"UYARI: {passwordProblem}");
         var hasher = new PasswordHasher<User>();
         var generatedPasswords = new Dictionary<User, string>();
         User CreateUser(string email, string title, string firstName, string lastName, string employeeNumber, UserRole role, Department? department)
@@ -105,10 +105,12 @@ public static class SeedData
         // harf). Öğrenciler ve diğer hesaplar (myalin, akurt, coz, karslan, sucar, ftekin, daksoy) sentetik kaldı. Sicil numaraları aynı.
         // Dekanlık (Admin) bir bölüme bağlı değildir; Görev 31 (Not 15): isteğe bağlı "kendi bölümü" ders verebilmek içindir —
         // demo'da hornek BM'de ders verir (üst çubuktaki [Yönetim | Derslerim] anahtarıyla Derslerim'e geçer).
-        var dean = CreateUser("hornek@selcuk.edu.tr", "Prof. Dr.", "Humar", "KAHRAMANLI ÖRNEK", "10001", UserRole.Admin, bm);
-        var head = CreateUser("fbasciftci@selcuk.edu.tr", "Prof. Dr.", "Fatih", "BAŞÇİFTÇİ", "10002", UserRole.BolumBaskani, bm);
-        var instructor1 = CreateUser("oinan@selcuk.edu.tr", "Doç. Dr.", "Onur", "İNAN", "10003", UserRole.OgretimUyesi, bm);
-        var instructor2 = CreateUser("zacar@selcuk.edu.tr", "Dr. Öğr. Üyesi", "Züleyha", "YILMAZ ACAR", "10004", UserRole.OgretimUyesi, bm);
+        // Görev 45-C: sunum senaryosunun 5 hesabı temiz kurulumdaki başlangıç hesaplarıyla aynı tanımdan (InitialAccounts)
+        User FromInitial(InitialAccount a) => CreateUser(a.Email, a.Title, a.FirstName, a.LastName, a.EmployeeNumber, a.Role, a.InDepartment ? bm : null);
+        var dean = FromInitial(InitialAccounts.Dean);
+        var head = FromInitial(InitialAccounts.Head);
+        var instructor1 = FromInitial(InitialAccounts.Instructor);
+        var instructor2 = FromInitial(InitialAccounts.Assistant);
         // Görev 38-D: iki yeni BM öğretim üyesi (sadece Kullanıcılar listesinde ve 2026-2027 Güz derslerinde; sunum senaryosunda yok)
         var alan = CreateUser("salan@selcuk.edu.tr", "Prof. Dr.", "Selahattin", "ALAN", "10016", UserRole.OgretimUyesi, bm);
         var cinar = CreateUser("icinar@selcuk.edu.tr", "Doç. Dr.", "İlkay", "ÇINAR", "10017", UserRole.OgretimUyesi, bm);
@@ -124,7 +126,7 @@ public static class SeedData
         // Görev 36: Üniversite Yönetimi (Rektörlük) — bölüme/fakülteye bağlı değil. Her ortamda oluşturulur (yoksa fakülte yönetimi ve
         // yedekleme kimsede kalmaz); şifre Development'ta demo şifresi, diğer ortamlarda rastgele (Dekanlık gibi konsola bir kez yazılır).
         // Görev 38-D: görünen ad kurumun adıdır (kişi adı yok)
-        var rectorate = CreateUser(RectorateEmail, "", RectorateFirstName, RectorateLastName, RectorateEmployeeNumber, UserRole.Rektorluk, null);
+        var rectorate = FromInitial(InitialAccounts.Rectorate);
         db.Users.Add(rectorate);
         // Görev 36 demo (SADECE Development): ikinci fakülte, dersi olmayan bir bölüm ve fakültenin Dekanlık hesabı
         Faculty? architecture = null;
@@ -267,12 +269,16 @@ public static class SeedData
             await audit.LogAsync(AuditAction.DepartmentCreated, dean.Id, $"Bölüm eklendi: {department.Name} ({department.Code}) (demo verisi).",
                 AuditTargets.Department, department.Id, department.Id);
 
-        // Demo şifresi yoksa: sisteme girebilmek için SADECE Dekanlık ve Rektörlük hesaplarının geçici şifresi bir kez konsola yazılır.
-        // Diğer hesapların şifresini Dekanlık (Dekanlık hesaplarınınkini Rektörlük) "Şifreyi Sıfırla" ile verir.
-        if (generatedPasswords.TryGetValue(dean, out var deanPassword))
-            Console.WriteLine($"İlk Dekanlık hesabı: {dean.Email} · geçici şifre (bir kez gösterilir): {deanPassword}");
-        if (generatedPasswords.TryGetValue(rectorate, out var rectoratePassword))
-            Console.WriteLine($"Rektörlük hesabı: {rectorate.Email} · geçici şifre (bir kez gösterilir): {rectoratePassword}");
+        // Demo şifresi yoksa (Production demo, Görev 45-D): sunum senaryosunun 5 rol hesabının geçici şifresi bir kez konsola yazılır
+        // (ortak şifre ayardan geldiyse şifre yazılmaz). Diğer demo hesaplarının şifresini Dekanlık / Rektörlük "Şifreyi Sıfırla" ile verir.
+        foreach (var (account, user) in new[] { (InitialAccounts.Rectorate, rectorate), (InitialAccounts.Dean, dean), (InitialAccounts.Head, head),
+                     (InitialAccounts.Instructor, instructor1), (InitialAccounts.Assistant, instructor2) })
+        {
+            if (generatedPasswords.TryGetValue(user, out var generated))
+                Console.WriteLine(InitialAccounts.ConsoleLine(account, generated));
+            else if (!environment.IsDevelopment())
+                Console.WriteLine(InitialAccounts.ConsoleLine(account, null));
+        }
 
         // Geçmiş dönemde tamamlanmış Vize ve Final (örnek dosyalarla, servisler üzerinden)
         // Faz 4 (Not 25): kaynak dosyalar SampleFiles/Demo-Veri (Fakülte Formu düzeni)
@@ -399,20 +405,16 @@ public static class SeedData
     {
         if (await db.Users.AnyAsync(u => u.Role == UserRole.Rektorluk || u.Email == RectorateEmail || u.EmployeeNumber == RectorateEmployeeNumber))
             return;
-        var environment = provider.GetRequiredService<IHostEnvironment>();
-        var demoPassword = environment.IsDevelopment() ? provider.GetRequiredService<IConfiguration>()["Demo:Sifre"] : null;
-        var password = string.IsNullOrEmpty(demoPassword) ? TemporaryPasswordGenerator.Generate() : demoPassword;
-        var user = new User
-        {
-            Email = RectorateEmail, Title = "", FirstName = RectorateFirstName, LastName = RectorateLastName,
-            FullName = User.BuildFullName("", RectorateFirstName, RectorateLastName),
-            EmployeeNumber = RectorateEmployeeNumber, Role = UserRole.Rektorluk, MustChangePassword = true
-        };
-        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password);
-        db.Users.Add(user);
+        // Görev 45-C: şifre kaynağı başlangıç hesaplarıyla aynı (Development: Demo:Sifre; diğer: Sds:BaslangicSifresi, yoksa rastgele)
+        var configured = InitialAccounts.ConfiguredPassword(provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>(), out var problem);
+        if (problem is not null)
+            Console.WriteLine($"UYARI: {problem}");
+        var generated = configured is null ? TemporaryPasswordGenerator.Generate() : null;
+        db.Users.Add(InitialAccounts.CreateUser(InitialAccounts.Rectorate, null, configured ?? generated!));
         await db.SaveChangesAsync();
-        if (string.IsNullOrEmpty(demoPassword))
-            Console.WriteLine($"Rektörlük hesabı oluşturuldu: {user.Email} · geçici şifre (bir kez gösterilir): {password}");
+        if (generated is not null || !provider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+            Console.WriteLine(InitialAccounts.ConsoleLine(InitialAccounts.Rectorate, generated));
     }
 
     private static Task SetActiveTermAsync(AppDbContext db, int termId) =>

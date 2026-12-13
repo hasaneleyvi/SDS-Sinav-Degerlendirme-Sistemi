@@ -73,5 +73,67 @@ public static class InitialSetupSeeder
         if (createdDepartment)
             await audit.LogAsync(AuditAction.DepartmentCreated, null, $"Bölüm eklendi: {department.Name} ({department.Code}) {Note}.",
                 AuditTargets.Department, department.Id, department.Id);
+
+        await SeedAccountsAsync(provider, db, faculty, department);
+    }
+
+    /// <summary>
+    /// Görev 45-C (T7): <see cref="InitialAccounts.All"/> — her rol için bir hesap. Hesap (e-posta veya sicil no) zaten varsa tekrar
+    /// oluşturulmaz (Rektörlük: herhangi bir Rektörlük hesabı varsa). Dekanlık fakülteye, Bölüm Başkanı bölüme SADECE o görev boşsa atanır.
+    /// Rastgele şifre yalnızca oluşturulan hesap için, bir kez konsola yazılır; ortak şifre (ayar) asla yazılmaz.
+    /// </summary>
+    public static async Task SeedAccountsAsync(IServiceProvider provider, AppDbContext db, Faculty faculty, Department department)
+    {
+        var configured = InitialAccounts.ConfiguredPassword(provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>(), out var problem);
+        if (problem is not null)
+            Console.WriteLine($"UYARI: {problem}");
+
+        var created = new List<(InitialAccount Account, User User, string? Generated)>();
+        foreach (var account in InitialAccounts.All)
+        {
+            var exists = await db.Users.AnyAsync(u => u.Email == account.Email || u.EmployeeNumber == account.EmployeeNumber
+                || (account.Role == UserRole.Rektorluk && u.Role == UserRole.Rektorluk));
+            if (exists)
+                continue;
+            var generated = configured is null ? TemporaryPasswordGenerator.Generate() : null;
+            var user = InitialAccounts.CreateUser(account, department, configured ?? generated!);
+            db.Users.Add(user);
+            created.Add((account, user, generated));
+        }
+        await db.SaveChangesAsync();
+
+        // Görevler: sadece boşsa (sonradan değiştirilmiş atamaya dokunulmaz)
+        var dean = await db.Users.FirstOrDefaultAsync(u => u.Email == InitialAccounts.Dean.Email && u.Role == UserRole.Admin);
+        var head = await db.Users.FirstOrDefaultAsync(u => u.Email == InitialAccounts.Head.Email && u.Role == UserRole.BolumBaskani);
+        var rectorateId = await db.Users.Where(u => u.Role == UserRole.Rektorluk).Select(u => (int?)u.Id).FirstOrDefaultAsync();
+        var deanAssigned = false;
+        var headAssigned = false;
+        if (faculty.DeanUserId is null && dean is not null && created.Any(c => c.User == dean))
+        {
+            faculty.DeanUserId = dean.Id;
+            deanAssigned = true;
+        }
+        if (department.HeadUserId is null && head is not null && created.Any(c => c.User == head)
+            && !await db.Departments.AnyAsync(d => d.HeadUserId == head.Id))
+        {
+            department.HeadUserId = head.Id;
+            headAssigned = true;
+        }
+        await db.SaveChangesAsync();
+
+        var audit = provider.GetRequiredService<IAuditService>();
+        foreach (var (account, user, _) in created)
+            await audit.LogAsync(AuditAction.UserCreated, rectorateId, $"Başlangıç hesabı oluşturuldu: {user.FullName} ({user.Email}), {account.RoleLabel} {Note}.",
+                AuditTargets.User, user.Id, user.DepartmentId);
+        if (deanAssigned)
+            await audit.LogAsync(AuditAction.FacultyDeanAssigned, rectorateId, $"{faculty.Name} Dekanlık hesabı: {dean!.FullName} ({dean.Email}) {Note}.",
+                AuditTargets.Faculty, faculty.Id);
+        if (headAssigned)
+            await audit.LogAsync(AuditAction.DepartmentHeadAssigned, dean?.Id ?? rectorateId, $"{department.Name} bölüm başkanı: {head!.FullName} {Note}.",
+                AuditTargets.Department, department.Id, department.Id);
+
+        foreach (var (account, _, generated) in created)
+            Console.WriteLine(InitialAccounts.ConsoleLine(account, generated));
     }
 }
