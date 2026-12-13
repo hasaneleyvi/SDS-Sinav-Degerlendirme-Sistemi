@@ -1,0 +1,36 @@
+# Görev 47-A: imaja sadece Sds.Web kaynak kodu girer (derleme çıktısı, testler, yerel veri ve gizli bilgiler girmez)
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+.git/
+.gitignore
+Sds.Tests/
+tools/
+Docs/
+*.md
+!Sds.Web/SampleFiles/README.md
+
+# Yerel veri (veritabanı, yedekler, anahtarlar, e-posta dosyaları) — canlıda /app/veri içinde yeniden oluşur
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.db-journal
+**/App_Data/
+**/Backups/
+**/Anahtarlar/
+**/GidenEpostalar/
+**/*.eml
+
+# Gizli bilgi
+.env
+.env.*
+**/secrets.json
+**/appsettings.*.local.json
+**/*.pem
+**/*.key
+**/*.pfx
+
+Dockerfile
+.dockerignore
+render.yaml

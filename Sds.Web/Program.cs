@@ -11,7 +11,17 @@ using Sds.Web.Components;
 using Sds.Web.Services;
 using Sds.Web.Services.Reports;
 
+// Görev 47-A: sayılar ve tarihler her ortamda Türkçe biçimde ("62,74"); Linux konteynerinde sistem kültürü Türkçe değildir
+HostingSettings.ApplyTurkishCulture();
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Görev 47-A: Render dinlenecek portu PORT ortam değişkeniyle verir (yoksa ASP.NET varsayılanı / ASPNETCORE_URLS kalır).
+// Ters vekil (Render HTTPS'i kendisi sonlandırır): ASPNETCORE_FORWARDEDHEADERS_ENABLED=true (Dockerfile) ile ASP.NET'in
+// yerleşik ForwardedHeaders ara katmanı X-Forwarded-Proto / X-Forwarded-For'u okur → istek "https" sayılır; çerezler
+// (Secure) ve Blazor Server bağlantısı doğru çalışır, işlem kaydındaki IP kullanıcının adresidir.
+if (HostingSettings.UrlFromPort(Environment.GetEnvironmentVariable("PORT")) is { } portUrl)
+    builder.WebHost.UseUrls(portUrl);
 
 // Görev 45-A (T6): kalıcı dosyalar (veritabanı, yedekler, anahtarlar) ayardan / ortam değişkeninden (Sds__VeriKlasoru vb.).
 // Çözülmüş bağlantı dizesi yapılandırmaya yazılır; veritabanını kullanan her yer aynı dosyayı görür.
@@ -205,6 +215,8 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Görev 47-A: her istek (Blazor bağlantısı dahil) tr-TR; tarayıcının dil tercihi kültürü değiştirmez
+app.UseRequestLocalization(HostingSettings.CultureName);
 app.UseHttpsRedirection();
 
 app.UseAuthentication();
