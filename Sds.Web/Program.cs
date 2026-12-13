@@ -18,6 +18,9 @@ var builder = WebApplication.CreateBuilder(args);
 var storage = StorageSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 storage.Apply(builder.Configuration);
 builder.Services.AddSingleton(storage);
+// Görev 45-B/D: boş veritabanına demo verisi mi (Development/Testing varsayılanı) temiz kurulum mu (Production varsayılanı)
+var startup = StartupSettings.FromConfiguration(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(startup);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -162,7 +165,7 @@ var app = builder.Build();
 
 // Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir (StorageSettings.ShouldResetDatabase).
 // Production'da veya ayar kapalıyken hiçbir şey silinmez (veriler kalıcı saklanır); yedekler ve anahtarlar hiçbir ortamda silinmez.
-Console.WriteLine($"Ortam: {app.Environment.EnvironmentName} · {storage.Describe()}");
+Console.WriteLine($"Ortam: {app.Environment.EnvironmentName} · {storage.Describe()} · Açılış verisi: {startup.Describe()}");
 if (StorageSettings.ShouldResetDatabase(app.Environment, app.Configuration))
 {
     using var scope = app.Services.CreateScope();

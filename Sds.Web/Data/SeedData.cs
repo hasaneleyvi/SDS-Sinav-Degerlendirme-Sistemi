@@ -40,6 +40,15 @@ public static class SeedData
             return;
         }
 
+        // Görev 45-B: temiz kurulum (Production varsayılanı) — sadece temel yapı; ders, öğrenci, sınav, not YOK.
+        // Demo verisi Development/Testing'de veya Sds:DemoVerisiYukle=true ise (45-D), yine SADECE boş veritabanında.
+        if (!provider.GetRequiredService<StartupSettings>().LoadDemoData)
+        {
+            await InitialSetupSeeder.SeedAsync(provider, db);
+            await EnsureRectorateAsync(db, provider);
+            return;
+        }
+
         // Demo: aktif dönem 2026-2027 Güz + geçmiş (kapalı) dönem 2025-2026 Bahar
         var term = new AcademicTerm { Year = "2026-2027", Semester = Semester.Guz, IsActive = true };
         var pastTerm = new AcademicTerm { Year = "2025-2026", Semester = Semester.Bahar, IsActive = false };
