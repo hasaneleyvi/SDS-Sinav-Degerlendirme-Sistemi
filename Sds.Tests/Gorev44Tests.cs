@@ -66,4 +66,19 @@ public sealed class Gorev44Tests
         Assert.Contains("rule.ClientPattern", page);
         Assert.Contains("PasswordPolicy.MatchText", page);
     }
+
+    // ---------- 44-C ----------
+
+    [Fact]
+    public void Auth_pages_fit_one_screen_on_wide_displays()
+    {
+        var css = WebFile("Components", "Layout", "AuthLayout.razor.css");
+        // Geniş ekranda sayfa ekran yüksekliğinde sabit, sayfa kaymaz; gerekirse sadece form tarafı kendi içinde kayar
+        var wide = css[css.IndexOf("Görev 44-C", StringComparison.Ordinal)..];
+        Assert.Contains("height: 100vh", wide);
+        Assert.Contains("overflow: hidden", wide);
+        Assert.Contains("overflow-y: auto", wide);
+        // Kural listesi kompakt (iki sütun)
+        Assert.Contains("grid-template-columns: repeat(2", css);
+    }
 }
