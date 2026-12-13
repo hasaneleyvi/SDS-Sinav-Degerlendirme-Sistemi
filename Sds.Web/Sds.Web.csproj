@@ -19,4 +19,12 @@
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
   </ItemGroup>
 
+  <!-- Görev 45-D: Production'da isteğe bağlı demo verisi (Sds:DemoVerisiYukle) ve Bologna deneme dosyaları için örnek dosyalar
+       yayın çıktısına girer. Yerel yedekler ve App_Data (anahtarlar, e-posta dosyaları) yayına GİRMEZ: canlıda kalıcı veri klasöründedir. -->
+  <ItemGroup>
+    <None Update="SampleFiles\**\*" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="Backups\**;App_Data\**" />
+    <None Remove="Backups\**;App_Data\**" />
+  </ItemGroup>
+
 </Project>

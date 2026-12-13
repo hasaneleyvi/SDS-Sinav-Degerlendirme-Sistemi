@@ -15,6 +15,8 @@ namespace Sds.Tests;
 public sealed partial class Gorev45SetupTests : IDisposable
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"sds-test-{Guid.NewGuid():N}.db");
+    // Production testleri: kalıcı veri klasörü (veritabanı, yedekler, anahtarlar) geçici klasörde — proje klasörüne hiçbir şey yazılmaz
+    private readonly string _dataDir = Path.Combine(Path.GetTempPath(), $"sds-veri-{Guid.NewGuid():N}");
     private readonly List<WebApplicationFactory<Program>> _factories = [];
 
     public void Dispose()
@@ -22,6 +24,8 @@ public sealed partial class Gorev45SetupTests : IDisposable
         foreach (var factory in _factories)
             factory.Dispose();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (Directory.Exists(_dataDir))
+            Directory.Delete(_dataDir, recursive: true);
         if (File.Exists(_dbPath))
             File.Delete(_dbPath);
     }
@@ -32,7 +36,10 @@ public sealed partial class Gorev45SetupTests : IDisposable
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
-            builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
+            if (environment == "Testing")
+                builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
+            else
+                builder.UseSetting(StorageSettings.DataDirectoryKey, _dataDir);
             builder.UseSetting("Yedekleme:OtomatikYedek", "false");
             if (environment == "Testing" && settings.All(s => s.Key != StartupSettings.LoadDemoDataKey))
                 builder.UseSetting(StartupSettings.LoadDemoDataKey, "false");
