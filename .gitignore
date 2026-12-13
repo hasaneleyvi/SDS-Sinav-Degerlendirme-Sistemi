@@ -493,3 +493,19 @@ Sds.Web/App_Data/Anahtarlar/
 
 # SDS: veritabanı yedekleri (Görev 30-B; gerçek veri içerebilir)
 Sds.Web/Backups/
+
+# Görev 46-A: gizli bilgi ve kalıcı veri — HER konumda (Production veri klasörü Sds:VeriKlasoru proje içine konsa da)
+.env.*
+!.env.example
+*.db-journal
+*.sqlite
+*.sqlite3
+**/App_Data/
+**/Backups/
+**/Anahtarlar/
+**/GidenEpostalar/
+*.eml
+secrets.json
+appsettings.*.local.json
+*.pem
+*.key
