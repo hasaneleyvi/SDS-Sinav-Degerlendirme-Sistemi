@@ -408,7 +408,8 @@ else
             {
                 var picks = selection.Group(group);
                 <MudItem xs="12" md="4">
-                    <MudPaper Outlined="true" Class="pa-3" Style="height: 100%;">
+                    @* Görev 43-B: grup rengi raporla aynı (yeşil / altın / kırmızı; ReportTones) *@
+                    <MudPaper Outlined="true" Class="pa-3" Style="@($"height: 100%; border-top: 5px solid #{ReportTones.Strong(ReportTones.Of(group)).Fill};")">
                         <MudText Typo="Typo.subtitle2" Class="mb-1">
                             @SamplePapers.GroupHeading(group, picks.Count, selection.Center)
                             <span class="mud-text-secondary">· @SamplePapers.LevelName(group)</span>

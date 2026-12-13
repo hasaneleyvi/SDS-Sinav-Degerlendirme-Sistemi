@@ -89,6 +89,12 @@ public static class PdfReportWriter
                 case ReportParagraph paragraph:
                     column.Item().Text(paragraph.Text).FontSize(8.5f);
                     break;
+                case ReportBanner banner:
+                    // Görev 43-B: renkli grup şeridi
+                    var (bannerFill, bannerText) = ReportTones.Strong(banner.Tone);
+                    column.Item().PaddingTop(compact ? 2 : 4).Background("#" + bannerFill).PaddingVertical(4).PaddingHorizontal(6)
+                        .Text(banner.Text).Bold().FontSize(11).FontColor("#" + bannerText);
+                    break;
                 case ReportKeyValues pairs:
                     column.Item().Element(c => KeyValues(c, pairs.Items.Select(p => (p.Label, p.Value.Text)).ToList()));
                     break;
@@ -143,7 +149,14 @@ public static class PdfReportWriter
             });
             foreach (var values in source.Rows)
                 for (var c = 0; c < source.Columns.Count; c++)
-                    table.Cell().Element(CellBox).Text(c < values.Count ? values[c].Text : string.Empty);
+                {
+                    var value = c < values.Count ? values[c] : ReportCell.Empty with { Text = string.Empty };
+                    // Görev 43-B: renkli hücre (doğru yeşil, yanlış kırmızı, boş gri…); renksiz hücre eskisi gibi
+                    if (ReportTones.Fill(value.Tone) is { } fill)
+                        table.Cell().Background("#" + fill).Element(CellBox).Text(value.Text).FontColor("#" + ReportTones.Text(value.Tone)).SemiBold();
+                    else
+                        table.Cell().Element(CellBox).Text(value.Text);
+                }
         });
     }
 

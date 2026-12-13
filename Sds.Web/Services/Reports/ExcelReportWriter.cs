@@ -35,6 +35,17 @@ public static class ExcelReportWriter
                         sheet.Cell(row, 1).Value = paragraph.Text;
                         row += 2;
                         break;
+                    case ReportBanner banner:
+                        // Görev 43-B: renkli grup şeridi (6 sütun genişliğinde)
+                        var (bannerFill, bannerText) = ReportTones.Strong(banner.Tone);
+                        var range = sheet.Range(row, 1, row, 6);
+                        range.Merge();
+                        range.Style.Fill.BackgroundColor = XLColor.FromHtml("#" + bannerFill);
+                        range.Style.Font.FontColor = XLColor.FromHtml("#" + bannerText);
+                        range.Style.Font.Bold = true;
+                        sheet.Cell(row, 1).Value = banner.Text;
+                        row += 2;
+                        break;
                     case ReportKeyValues pairs:
                         foreach (var (label, value) in pairs.Items)
                         {
@@ -102,6 +113,13 @@ public static class ExcelReportWriter
     // Sayı varsa sayı hücresi (biçim ekrandaki gösterime yakın); yoksa ekrandaki metin
     private static void SetCell(IXLCell cell, ReportCell value)
     {
+        // Görev 43-B: renkli hücre
+        if (ReportTones.Fill(value.Tone) is { } fill)
+        {
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#" + fill);
+            cell.Style.Font.FontColor = XLColor.FromHtml("#" + ReportTones.Text(value.Tone));
+            cell.Style.Font.Bold = true;
+        }
         if (value.Number is not decimal number)
         {
             cell.Value = value.Text;

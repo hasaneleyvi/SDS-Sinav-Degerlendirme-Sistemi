@@ -563,4 +563,76 @@ public sealed class RepeatTrendReportTests : IDisposable
             Assert.DoesNotContain(s.FullName, pdf);
         }
     }
+
+    // ---------- Görev 43-B (madde 6, MÜDEK): renkli örnek kâğıtlar ----------
+
+    [Fact]
+    public async Task Sample_papers_are_colored_by_group_and_answer_status()
+    {
+        var (_, spring) = await SeedAsync();
+        var document = await BuildAsync(new ReportRequest(ReportKind.OrnekKagitlar, ExamId: spring, SampleCount: 1));
+
+        // Seçilen Kâğıtlar tablosunda Grup hücresi grup renginde; renk açıklaması var
+        var summary = document.Sections[0].Blocks.OfType<ReportTable>().Single();
+        Assert.Equal([ReportTone.High, ReportTone.Mid, ReportTone.Low], summary.Rows.Select(r => r[0].Tone));
+        Assert.Contains(document.Sections[0].Blocks.OfType<ReportParagraph>(), p => p.Text == ReportService.SampleColorLegend);
+
+        // Her öğrencinin başında renkli şerit: grup, öğrenci, puan, D/Y/B, kitapçık
+        var banners = document.Sections.Skip(1).Select(s => s.Blocks.OfType<ReportBanner>().Single()).ToList();
+        Assert.Equal([ReportTone.High, ReportTone.Mid, ReportTone.Low], banners.Select(b => b.Tone));
+        Assert.StartsWith("YÜKSEK BAŞARI · Öğrenci 1 · Puan ", banners[0].Text);
+        Assert.All(banners, b => Assert.Matches(@"· D/Y/B \d+ / \d+ / \d+ · Kitapçık [AB]$", b.Text));
+
+        // Soru tablosu: doğru yeşil, yanlış kırmızı, boş gri; soru no hücresi renksiz
+        var answers = document.Sections.Skip(1)
+            .SelectMany(s => s.Blocks.OfType<ReportTable>().Where(t => t.Columns.SequenceEqual(ReportService.AnswerListHeaders)))
+            .SelectMany(t => t.Rows).SelectMany(r => r).Where(c => c.Text.Length > 0).ToList();
+        Assert.All(answers.Where(c => c.Text.StartsWith('S')), c => Assert.Equal(ReportTone.None, c.Tone));
+        Assert.All(answers.Where(c => c.Text.EndsWith("(D)")), c => Assert.Equal(ReportTone.Success, c.Tone));
+        Assert.All(answers.Where(c => c.Text.EndsWith("(Y)")), c => Assert.Equal(ReportTone.Error, c.Tone));
+        Assert.All(answers.Where(c => c.Text.EndsWith("(B)")), c => Assert.Equal(ReportTone.Muted, c.Tone));
+        Assert.Contains(answers, c => c.Tone == ReportTone.Success);
+        Assert.Contains(answers, c => c.Tone == ReportTone.Error);
+    }
+
+    [Fact]
+    public async Task Sample_paper_colors_are_written_to_pdf_excel_and_word()
+    {
+        var (_, spring) = await SeedAsync();
+        var document = await BuildAsync(new ReportRequest(ReportKind.OrnekKagitlar, ExamId: spring, SampleCount: 1));
+
+        // Excel: şerit koyu yeşil zemin + beyaz yazı; doğru cevap hücresi açık yeşil
+        using (var workbook = new XLWorkbook(new MemoryStream(ReportWriter.Write(document, ReportFormat.Excel))))
+        {
+            var cells = workbook.Worksheets.SelectMany(w => w.CellsUsed()).ToList();
+            var banner = cells.First(c => c.GetString().StartsWith("YÜKSEK BAŞARI"));
+            Assert.Equal(XLColor.FromHtml("#2E7D32"), banner.Style.Fill.BackgroundColor);
+            Assert.Equal(XLColor.FromHtml("#FFFFFF"), banner.Style.Font.FontColor);
+            var correct = cells.First(c => c.GetString().EndsWith("(D)"));
+            Assert.Equal(XLColor.FromHtml("#DFF2E1"), correct.Style.Fill.BackgroundColor);
+            var wrong = cells.First(c => c.GetString().EndsWith("(Y)"));
+            Assert.Equal(XLColor.FromHtml("#FBE0E0"), wrong.Style.Fill.BackgroundColor);
+        }
+
+        // Word: şerit ve hücre zeminleri (shading)
+        using (var word = WordprocessingDocument.Open(new MemoryStream(ReportWriter.Write(document, ReportFormat.Word)), false))
+        {
+            var fills = word.MainDocumentPart!.Document.Descendants<Shading>().Select(s => s.Fill?.Value).ToHashSet();
+            Assert.Contains("2E7D32", fills);   // yüksek grup şeridi
+            Assert.Contains("EBB805", fills);   // orta grup şeridi (altın)
+            Assert.Contains("C62828", fills);   // düşük grup şeridi
+            Assert.Contains("DFF2E1", fills);   // doğru
+            Assert.Contains("FBE0E0", fills);   // yanlış
+        }
+
+        // PDF: şerit metni, her öğrenci yine tek sayfa (1 seçim + 3 öğrenci)
+        var pages = PdfPages(ReportWriter.Write(document, ReportFormat.Pdf));
+        Assert.Equal(4, pages.Count);
+        Assert.Contains("YÜKSEK BAŞARI", pages[1]);
+        Assert.Contains("ORTA BAŞARI", pages[2]);
+        Assert.Contains("DÜŞÜK BAŞARI", pages[3]);
+        // Kimlik gizli
+        var students = (await Get<IScoringService>().GetScoresAsync(spring, _ownerId, Role)).Rows;
+        Assert.All(students, s => Assert.DoesNotContain(s.FullName, string.Join(" ", pages)));
+    }
 }

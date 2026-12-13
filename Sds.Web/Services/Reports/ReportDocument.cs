@@ -109,6 +109,66 @@ public record ReportHeader
     }
 }
 
+/// <summary>
+/// Görev 43-B: hücre / şerit rengi (MÜDEK örnek kâğıtları). Üç yazıcı aynı tonu kendi biçimine çevirir (<see cref="ReportTones"/>).
+/// Success = doğru (yeşil), Error = yanlış (kırmızı), Muted = boş (gri), Warning = çift / geçersiz (turuncu);
+/// High / Mid / Low = yüksek / orta / düşük başarı grubu.
+/// </summary>
+public enum ReportTone { None, Success, Error, Muted, Warning, High, Mid, Low }
+
+/// <summary>Görev 43-B: tonların renkleri (hex, # olmadan). Fill: açık zemin; Text: yazı; Strong: şerit zemini (beyaz / lacivert yazı).</summary>
+public static class ReportTones
+{
+    public static string? Fill(ReportTone tone) => tone switch
+    {
+        ReportTone.Success => "DFF2E1",
+        ReportTone.Error => "FBE0E0",
+        ReportTone.Muted => "ECECEC",
+        ReportTone.Warning => "FFE9CC",
+        ReportTone.High => "DFF2E1",
+        ReportTone.Mid => "FFF4CC",
+        ReportTone.Low => "FBE0E0",
+        _ => null
+    };
+
+    public static string Text(ReportTone tone) => tone switch
+    {
+        ReportTone.Success or ReportTone.High => "1B5E20",
+        ReportTone.Error or ReportTone.Low => "B71C1C",
+        ReportTone.Muted => "616161",
+        ReportTone.Warning => "E65100",
+        ReportTone.Mid => "7A5B00",
+        _ => "000000"
+    };
+
+    /// <summary>Grup şeridinin koyu zemini ve yazı rengi.</summary>
+    public static (string Fill, string Text) Strong(ReportTone tone) => tone switch
+    {
+        ReportTone.High or ReportTone.Success => ("2E7D32", "FFFFFF"),
+        ReportTone.Mid or ReportTone.Warning => ("EBB805", "0F1D40"),
+        ReportTone.Low or ReportTone.Error => ("C62828", "FFFFFF"),
+        ReportTone.Muted => ("757575", "FFFFFF"),
+        _ => ("0F1D40", "FFFFFF")
+    };
+
+    /// <summary>Soru durumunun tonu: doğru yeşil, yanlış kırmızı, boş gri, çift / geçersiz turuncu, iptal gri.</summary>
+    public static ReportTone Of(AnswerStatus status) => status switch
+    {
+        AnswerStatus.Correct => ReportTone.Success,
+        AnswerStatus.Wrong => ReportTone.Error,
+        AnswerStatus.Double or AnswerStatus.Invalid => ReportTone.Warning,
+        _ => ReportTone.Muted
+    };
+
+    /// <summary>Örnek kâğıt grubunun tonu.</summary>
+    public static ReportTone Of(SampleGroup group) => group switch
+    {
+        SampleGroup.High => ReportTone.High,
+        SampleGroup.Middle => ReportTone.Mid,
+        _ => ReportTone.Low
+    };
+}
+
 /// <summary>Hücre değerinin türü: Excel'de sayı hücresi ve biçimi buna göre seçilir.</summary>
 public enum ReportValueKind { Text, Integer, Points, TwoDecimals, Percent }
 
@@ -118,6 +178,9 @@ public enum ReportValueKind { Text, Integer, Points, TwoDecimals, Percent }
 /// </summary>
 public record ReportCell(string Text, decimal? Number = null, ReportValueKind Kind = ReportValueKind.Text)
 {
+    /// <summary>Görev 43-B: hücre rengi (PDF, Excel, Word aynı). None = renksiz (önceki görünüm).</summary>
+    public ReportTone Tone { get; init; }
+
     public static readonly ReportCell Empty = new("—");
 
     public static implicit operator ReportCell(string text) => new(text);
@@ -143,6 +206,9 @@ public abstract record ReportBlock;
 
 /// <summary>Alt başlık.</summary>
 public record ReportHeading(string Text) : ReportBlock;
+
+/// <summary>Görev 43-B: renkli şerit (örnek kâğıtta grup başlığı: yüksek yeşil, orta altın, düşük kırmızı).</summary>
+public record ReportBanner(string Text, ReportTone Tone) : ReportBlock;
 
 /// <summary>Açıklama paragrafı.</summary>
 public record ReportParagraph(string Text) : ReportBlock;
@@ -244,6 +310,7 @@ public class SectionBuilder(string title)
 
     public SectionBuilder Heading(string text) { _blocks.Add(new ReportHeading(text)); return this; }
     public SectionBuilder Paragraph(string text) { _blocks.Add(new ReportParagraph(text)); return this; }
+    public SectionBuilder Banner(string text, ReportTone tone) { _blocks.Add(new ReportBanner(text, tone)); return this; }
     public SectionBuilder Block(ReportBlock block) { _blocks.Add(block); return this; }
     public SectionBuilder Pairs(params (string Label, ReportCell Value)[] items) { _blocks.Add(new ReportKeyValues(items)); return this; }
     public SectionBuilder Pairs(IEnumerable<(string Label, ReportCell Value)> items) { _blocks.Add(new ReportKeyValues(items.ToList())); return this; }

@@ -455,7 +455,7 @@ public class ReportService(
         {
             var student = await examReports.GetStudentReportAsync(examId, pick.Row.StudentNumber, userId, role, request.Threshold);
             if (student.Ok)
-                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title, answerList: true)
+                sections.Add(StudentSection($"{pick.Title} — {pick.Level}", report, student, pick.MaskedNumber, pick.Title, answerList: true, group: pick.Group)
                     with { StartsOnNewPage = true });
         }
         var document = new ReportDocument
@@ -485,9 +485,12 @@ public class ReportService(
             ["Grup", "Öğrenci", "Öğrenci No", "Puan", "D/Y/B"],
             selection.Picks.Select(p => (IReadOnlyList<ReportCell>)
             [
-                $"{p.Level} ({SamplePapers.GroupHeading(p.Group, selection.Group(p.Group).Count, selection.Center)})", p.Title, p.MaskedNumber,
+                new ReportCell($"{p.Level} ({SamplePapers.GroupHeading(p.Group, selection.Group(p.Group).Count, selection.Center)})")
+                    { Tone = ReportTones.Of(p.Group) },
+                p.Title, p.MaskedNumber,
                 ReportCell.Points(p.Row.DisplayScore ?? 0), $"{p.Row.CorrectCount} / {p.Row.WrongCount} / {p.Row.BlankCount}"
             ]), [2f, 1f, 1f, 0.7f, 0.9f]);
+        section.Paragraph(SampleColorLegend);
         return section.Build();
     }
 
@@ -496,10 +499,13 @@ public class ReportService(
     /// Kimlik: tek öğrenci raporunda gerçek numara + ad; örnek kâğıtlarda maskeli numara + "Öğrenci n".
     /// </summary>
     public static ReportSection StudentSection(string title, ExamReport r, StudentReport s, string shownNumber, string shownName,
-        bool answerList = false)
+        bool answerList = false, SampleGroup? group = null)
     {
         var score = s.Score!;
         var section = new SectionBuilder(title);
+        // Görev 43-B (madde 6, MÜDEK): örnek kâğıtta renkli grup şeridi — grup, öğrenci, puan, D/Y/B, kitapçık bir bakışta
+        if (group is SampleGroup g)
+            section.Banner(SampleBannerText(g, shownName, score, r.IsMultipleChoice), ReportTones.Of(g));
         var pairs = new List<(string, ReportCell)>
         {
             ("Öğrenci No", shownNumber),
@@ -541,7 +547,7 @@ public class ReportService(
                 s.Questions.Select(q => (IReadOnlyList<ReportCell>)
                 [
                     q.QuestionNo.ToString(), q.AQuestionNo?.ToString() ?? "-", q.Answer?.ToString().Trim() is { Length: > 0 } a ? a : "-",
-                    q.CorrectAnswers, AnswerStatusName(q.Status)
+                    q.CorrectAnswers, new ReportCell(AnswerStatusName(q.Status)) { Tone = ReportTones.Of(q.Status) }
                 ]));
         }
         else
@@ -570,6 +576,28 @@ public class ReportService(
                 ]), [0.6f, 3f, 1.4f, 0.8f, 1f]);
         }
         return section.Build();
+    }
+
+    /// <summary>Görev 43-B: örnek kâğıtların renk açıklaması (üç biçimde aynı metin).</summary>
+    public const string SampleColorLegend =
+        "Renkler: grup şeridi yeşil = yüksek başarı, altın = orta başarı, kırmızı = düşük başarı. Soru tablosunda yeşil = doğru, " +
+        "kırmızı = yanlış, gri = boş (veya iptal), turuncu = çift işaret / geçersiz. Öğrenci kimlikleri gizlidir.";
+
+    /// <summary>Görev 43-B: "YÜKSEK BAŞARI · Öğrenci 1 · Puan 88 · D/Y/B 22 / 2 / 1 · Kitapçık A".</summary>
+    public static string SampleBannerText(SampleGroup group, string shownName, ScoreRow score, bool multipleChoice)
+    {
+        var parts = new List<string>
+        {
+            SamplePapers.LevelName(group).ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR")),
+            shownName,
+            $"Puan {ExamLabels.Points(score.DisplayScore ?? 0)}"
+        };
+        if (multipleChoice)
+        {
+            parts.Add($"D/Y/B {score.CorrectCount} / {score.WrongCount} / {score.BlankCount}");
+            parts.Add($"Kitapçık {score.Booklet ?? "-"}");
+        }
+        return string.Join(" · ", parts);
     }
 
     /// <summary>Görev 41-A: cevap listesinde bir satırda kaç soru (yatay kaydırma olmadan sığsın diye).</summary>
@@ -605,7 +633,8 @@ public class ReportService(
             {
                 var has = i + k < questions.Count;
                 cells.Add(has ? $"S{questions[i + k].QuestionNo}" : "");
-                cells.Add(has ? AnswerPair(questions[i + k]) : "");
+                // Görev 43-B: doğru yeşil, yanlış kırmızı, boş gri, çift / geçersiz turuncu
+                cells.Add(has ? new ReportCell(AnswerPair(questions[i + k])) { Tone = ReportTones.Of(questions[i + k].Status) } : "");
             }
             rows.Add(cells);
         }

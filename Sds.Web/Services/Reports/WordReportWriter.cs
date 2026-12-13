@@ -41,6 +41,9 @@ public static class WordReportWriter
                         case ReportParagraph paragraph:
                             body.Append(TextParagraph(paragraph.Text, size: 18));
                             break;
+                        case ReportBanner banner:
+                            body.Append(BannerParagraph(banner));
+                            break;
                         case ReportKeyValues pairs:
                             body.Append(KeyValueTable(pairs.Items.Select(i => (i.Label, i.Value.Text)).ToList()));
                             body.Append(TextParagraph(string.Empty, size: 10));
@@ -99,7 +102,9 @@ public static class WordReportWriter
         {
             var row = new TableRow();
             for (var c = 0; c < source.Columns.Count; c++)
-                row.Append(Cell(c < values.Count ? values[c].Text : string.Empty, width: widths[c], size: size));
+                row.Append(c < values.Count
+                    ? Cell(values[c].Text, width: widths[c], size: size, tone: values[c].Tone)
+                    : Cell(string.Empty, width: widths[c], size: size));
             table.Append(row);
         }
         return table;
@@ -115,16 +120,31 @@ public static class WordReportWriter
                 Border<InsideHorizontalBorder>(), Border<InsideVerticalBorder>())));
     }
 
-    private static TableCell Cell(string text, bool bold = false, bool shade = false, int width = 0, int size = 18)
+    /// <summary>Görev 43-B: renkli grup şeridi (paragraf zemini koyu renk, yazı beyaz / lacivert).</summary>
+    private static Paragraph BannerParagraph(ReportBanner banner)
+    {
+        var (fill, text) = ReportTones.Strong(banner.Tone);
+        var properties = new RunProperties(new RunFonts { Ascii = Font, HighAnsi = Font, ComplexScript = Font }, new Bold(),
+            new Color { Val = text }, new FontSize { Val = "24" });
+        return new Paragraph(
+            new ParagraphProperties(new Shading { Val = ShadingPatternValues.Clear, Fill = fill, Color = "auto" },
+                new SpacingBetweenLines { Before = "160", After = "80" }),
+            new Run(properties, new Text(banner.Text) { Space = SpaceProcessingModeValues.Preserve }));
+    }
+
+    private static TableCell Cell(string text, bool bold = false, bool shade = false, int width = 0, int size = 18, ReportTone tone = ReportTone.None)
     {
         var properties = new TableCellProperties();
         if (width > 0)
             properties.Append(new TableCellWidth { Width = width.ToString(), Type = TableWidthUnitValues.Pct });
-        if (shade)
-            properties.Append(new Shading { Val = ShadingPatternValues.Clear, Fill = "E8EEF7", Color = "auto" });
+        var fill = shade ? "E8EEF7" : ReportTones.Fill(tone);
+        if (fill is not null)
+            properties.Append(new Shading { Val = ShadingPatternValues.Clear, Fill = fill, Color = "auto" });
         var run = new RunProperties(new RunFonts { Ascii = Font, HighAnsi = Font, ComplexScript = Font }, new FontSize { Val = size.ToString() });
-        if (bold)
+        if (bold || tone != ReportTone.None)
             run.Append(new Bold());
+        if (tone != ReportTone.None)
+            run.Append(new Color { Val = ReportTones.Text(tone) });
         return new TableCell(properties, new Paragraph(
             new ParagraphProperties(new SpacingBetweenLines { Before = "20", After = "20" }),
             new Run(run, new Text(text) { Space = SpaceProcessingModeValues.Preserve })));
