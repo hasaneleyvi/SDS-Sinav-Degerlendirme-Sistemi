@@ -69,7 +69,7 @@ else
         @if (_canManageAssistants && !Closed && !ViewOnly)
         {
             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd"
-                       OnClick="OpenAssistantDialogAsync">Yardımcı Ekle</MudButton>
+                       OnClick="OpenAssistantDialogAsync" data-tour="assistant">Yardımcı Ekle</MudButton>
         }
         @if (CourseService.CanManageInstructors(_role))
         {
@@ -80,11 +80,11 @@ else
         <MudSpacer />
         @* Görev 30-A: soru bankası (aynı ders kodunun tüm dönemleri; yetki serviste) *@
         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Quiz"
-                   Href="@($"/dersler/{Id}/soru-bankasi")">Soru Bankası</MudButton>
+                   Href="@($"/dersler/{Id}/soru-bankasi")" data-tour="question-bank">Soru Bankası</MudButton>
         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TrendingUp"
                    Href="@($"/dersler/{Id}/surekli-iyilestirme")">Sürekli İyileştirme</MudButton>
         @* Görev 29: ders öğrenme çıktısı raporu (dönemdeki tamamlanmış sınavlar; Dönem Analiz Raporu ile aynı ÖÇ hesabı) *@
-        <span><ReportDownloadMenu Items="CourseReports" /></span>
+        <span data-tour="reports"><ReportDownloadMenu Items="CourseReports" /></span>
     </div>
 
     @if (course.IsReadOnly)
@@ -108,7 +108,7 @@ else
     @* Değerlendirme planı: dersin özel planı veya dönemin varsayılan planı. Sadece sorumlu öğretim elemanı değiştirir. *@
     @if (_plan is { Ok: true } plan)
     {
-        <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudPaper Outlined="true" Class="pa-4 mb-4" data-tour="plan">
             <div class="d-flex align-center flex-wrap gap-2 mb-2">
                 <MudIcon Icon="@Icons.Material.Outlined.Balance" Size="Size.Small" Color="Color.Primary" />
                 <MudText Typo="Typo.h6">Değerlendirme Planı</MudText>
@@ -152,7 +152,8 @@ else
         </MudPaper>
     }
 
-    <div class="exam-grid">
+    @* Görev 33: data-tour = Hızlı Tur hedefleri (QuickTours) *@
+    <div class="exam-grid" data-tour="exam-cards">
         <MudGrid Spacing="3" Class="mb-4">
             @foreach (var card in Cards)
             {
@@ -178,7 +179,7 @@ else
                                 {
                                     var completed = exam.Status == ExamStatus.Tamamlandi;
                                     @* Kapalı dönemde giriş, düzenleme ve silme pasif; analiz ve Excel açık (sunucuda da kontrol edilir) *@
-                                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Sınav menüsü">
+                                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Sınav menüsü" data-tour="exam-menu">
                                         @* Giriş, düzenleme ve silme sadece dersin eğitmenine görünür (bölüm başkanı başkasının dersinde sadece izler) *@
                                         @if (!ViewOnly)
                                         {
@@ -242,7 +243,7 @@ else
                             {
                                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
                                            StartIcon="@Icons.Material.Filled.Add" Disabled="@(Closed || card.OutOfPlan)"
-                                           OnClick="@(() => StartNewExamAsync(card.Slot))">Yeni Sınav Girişi</MudButton>
+                                           OnClick="@(() => StartNewExamAsync(card.Slot))" data-tour="new-exam">Yeni Sınav Girişi</MudButton>
                             }
                             else if (exam.Status == ExamStatus.Taslak)
                             {

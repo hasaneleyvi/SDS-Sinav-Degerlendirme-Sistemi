@@ -1,0 +1,210 @@
+@using Sds.Web.Data
+@implements IDisposable
+@inject IJSRuntime JS
+@inject IServiceScopeFactory ScopeFactory
+@inject NavigationManager Navigation
+
+@* Görev 44-A — Hızlı Tur (hoca 10-12 sözlü: "ilk girişte, her rol farklı"). Rol/görünüm başına 6–8 adım (QuickTours).
+   İlk girişte (zorunlu şifre değişiminden sonra) KENDİLİĞİNDEN bir kez açılır; "Atla" veya "Bitir" görüldü kaydını yazar
+   (UserTourView). Üst çubuktaki [?] düğmesi her zaman yeniden açar. Adımın hedefi (menü öğesi / data-tour) sayfada yoksa
+   kart ekranın ortasında, "Nerede:" satırıyla gösterilir. Tur sadece tanıtımdır; tıklamalar tur açıkken engellenir. *@
+@if (_open && _steps.Count > 0)
+{
+    var step = _steps[_index];
+    var last = _index == _steps.Count - 1;
+    <div class="sds-tour-blocker" aria-hidden="true"></div>
+    @if (_spot is { } spot)
+    {
+        <div class="sds-tour-spot" aria-hidden="true"
+             style="@($"top:{Px(spot.Top - 6)};left:{Px(spot.Left - 6)};width:{Px(spot.Width + 12)};height:{Px(spot.Height + 12)};")"></div>
+    }
+    else
+    {
+        <div class="sds-tour-dim" aria-hidden="true"></div>
+    }
+    <div class="sds-tour-card" role="dialog" aria-modal="true" aria-labelledby="sds-tour-title" style="@_cardStyle">
+        <div class="sds-tour-head">
+            <span class="sds-tour-count">@(_index + 1)/@_steps.Count</span>
+            <span class="mud-text-secondary">Hızlı Tur · @QuickTours.Title(_key)</span>
+        </div>
+        <div id="sds-tour-title" class="sds-tour-title">@step.Title</div>
+        <div class="sds-tour-text">@step.Text</div>
+        @if (_spot is null)
+        {
+            <div class="sds-tour-where">
+                <MudIcon Icon="@Icons.Material.Outlined.Place" Size="Size.Small" />
+                <span>Nerede: @step.Where</span>
+            </div>
+        }
+        <div class="sds-tour-actions">
+            @if (!last)
+            {
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="FinishAsync">Atla</MudButton>
+            }
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="@(_index == 0)" OnClick="BackAsync"
+                       StartIcon="@Icons.Material.Filled.ChevronLeft">Geri</MudButton>
+            @if (last)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="FinishAsync"
+                           StartIcon="@Icons.Material.Filled.Check">Bitir</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="NextAsync"
+                           EndIcon="@Icons.Material.Filled.ChevronRight">İleri</MudButton>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    /// <summary>Tur başlarken çağrılır (MainLayout menüyü açar; menü öğeleri vurgulanabilsin).</summary>
+    [Parameter]
+    public EventCallback OnStart { get; set; }
+
+    private bool _open;
+    private int _index;
+    private string _key = QuickTours.Instructor;
+    private IReadOnlyList<TourStep> _steps = [];
+    private int _userId;
+    private SpotRect? _spot;
+    private string _cardStyle = string.Empty;
+
+    private sealed record SpotRect(double Top, double Left, double Width, double Height);
+    private sealed class LocateResult
+    {
+        public bool Found { get; set; }
+        public double Top { get; set; }
+        public double Left { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+        public double Vw { get; set; }
+        public double Vh { get; set; }
+    }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // İlk giriş: etkileşimli devrede bir kez bakılır (ön işlemede OnAfterRender çalışmaz)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || AuthState is null)
+            return;
+        var user = (await AuthState).User;
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var store = new QuickTourStore(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        if (await store.AutoStartKeyAsync(user) is not null)
+            await StartAsync();
+    }
+
+    /// <summary>Turu baştan başlatır (ilk giriş veya üst çubuktaki "Hızlı Tur" düğmesi).</summary>
+    public async Task StartAsync()
+    {
+        if (AuthState is not null)
+        {
+            var user = (await AuthState).User;
+            if (user.Identity?.IsAuthenticated != true)
+                return;
+            _userId = user.GetUserId();
+            await using var scope = ScopeFactory.CreateAsyncScope();
+            _key = await new QuickTourStore(scope.ServiceProvider.GetRequiredService<AppDbContext>())
+                .KeyForAsync(_userId, user.GetActiveRole());
+        }
+        _steps = QuickTours.Steps(_key);
+        _index = 0;
+        _open = true;
+        await OnStart.InvokeAsync();
+        StateHasChanged();
+        // Menü açılma animasyonu bitsin, sonra hedef ölçülsün
+        await Task.Delay(250);
+        await LocateAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        if (_index < _steps.Count - 1)
+            _index++;
+        await LocateAsync();
+    }
+
+    private async Task BackAsync()
+    {
+        if (_index > 0)
+            _index--;
+        await LocateAsync();
+    }
+
+    // Bitir ve Atla: ikisi de "görüldü" sayılır → tur bir daha kendiliğinden açılmaz
+    private async Task FinishAsync()
+    {
+        _open = false;
+        _spot = null;
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        await new QuickTourStore(scope.ServiceProvider.GetRequiredService<AppDbContext>()).MarkSeenAsync(_userId, _key);
+    }
+
+    private async Task LocateAsync()
+    {
+        if (!_open)
+            return;
+        LocateResult? result = null;
+        try
+        {
+            result = await JS.InvokeAsync<LocateResult>("sdsTour.locate", _steps[_index].Target);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            // Bağlantı yoksa veya betik yüklenmediyse kart ortada gösterilir
+        }
+        _spot = result is { Found: true } r ? new SpotRect(r.Top, r.Left, r.Width, r.Height) : null;
+        _cardStyle = CardStyle(_spot, result?.Vw ?? 1280, result?.Vh ?? 800);
+        StateHasChanged();
+    }
+
+    // Kart: hedefin sağında, sığmazsa altında / üstünde; dar ekranda altta tam genişlik; hedef yoksa ortada
+    private static string CardStyle(SpotRect? spot, double vw, double vh)
+    {
+        const double width = 360, height = 280, gap = 16, margin = 16;
+        if (vw < 640)
+            return $"left:{Px(margin)};right:{Px(margin)};bottom:{Px(margin)};";
+        if (spot is null)
+            return $"left:50%;top:50%;transform:translate(-50%,-50%);width:{Px(width)};";
+        double left, top;
+        if (spot.Left + spot.Width + gap + width <= vw - margin)
+        {
+            left = spot.Left + spot.Width + gap;
+            top = Math.Clamp(spot.Top, margin, Math.Max(margin, vh - height - margin));
+        }
+        else if (spot.Top + spot.Height + gap + height <= vh - margin)
+        {
+            top = spot.Top + spot.Height + gap;
+            left = Math.Clamp(spot.Left, margin, Math.Max(margin, vw - width - margin));
+        }
+        else
+        {
+            top = Math.Max(margin, spot.Top - gap - height);
+            left = Math.Clamp(spot.Left, margin, Math.Max(margin, vw - width - margin));
+        }
+        return $"left:{Px(left)};top:{Px(top)};width:{Px(width)};";
+    }
+
+    private static string Px(double value) =>
+        value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "px";
+
+    // Tur açıkken sayfa değişirse (ör. ders kartından ders sayfasına) hedef yeniden ölçülür
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!_open)
+            return;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(400);
+            await LocateAsync();
+        });
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

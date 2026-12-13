@@ -6,7 +6,7 @@
    Seçim sadece menüyü ve ana sayfayı değiştirir; yetki sunucuda aynı kalır. *@
 @if (_views.Count > 1)
 {
-    <div class="sds-role-switch mr-3" role="group" aria-label="Görünüm değiştir">
+    <div class="sds-role-switch mr-3" role="group" aria-label="Görünüm değiştir" data-tour="role-switch">
         @foreach (var view in _views)
         {
             var active = view == ActiveView;

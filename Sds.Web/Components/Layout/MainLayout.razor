@@ -24,6 +24,11 @@
         <AuthorizeView>
             <Authorized>
                 @* Dar ekranda chip gizlenir, sadece Çıkış kalır *@
+                @* Görev 44-A: Hızlı Tur ilk girişte kendiliğinden açılır; bu düğme yeniden açar (sadece "?" ikonu, ipucu "Hızlı Tur") *@
+                <MudTooltip Text="Hızlı Tur">
+                    <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline" Color="Color.Inherit" Class="mr-2"
+                                   aria-label="Hızlı Tur" data-tour="help" OnClick="StartTourAsync" />
+                </MudTooltip>
                 @{
                     var role = context.User.GetRole();
                 }
@@ -143,6 +148,8 @@
         </MudContainer>
     </MudMainContent>
 </MudLayout>
+@* Görev 44-A: Hızlı Tur (ilk girişte otomatik; ? ile tekrar) *@
+<QuickTour @ref="_tour" OnStart="OpenDrawer" />
     </ChildContent>
     <ErrorContent>
         <MudContainer MaxWidth="MaxWidth.Small" Class="py-10">
@@ -201,4 +208,12 @@
     public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+
+    // Görev 33: Hızlı Tur
+    private QuickTour? _tour;
+
+    private Task StartTourAsync() => _tour?.StartAsync() ?? Task.CompletedTask;
+
+    // Tur menü öğelerini vurgulayabilsin diye menü açılır
+    private void OpenDrawer() => _drawerOpen = true;
 }

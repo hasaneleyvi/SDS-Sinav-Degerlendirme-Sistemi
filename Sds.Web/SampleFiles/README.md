@@ -787,3 +787,27 @@ Yeni örnek: `Ozel-Durumlar/Uc-Kitapcik/` (`tools/GenerateSamples.cs` üretir). 
 3. **43-B:** `oinan@` → 2025-2026 Bahar Bulut Bilişim → Ara Sınav → Analiz → Örnek Kâğıtlar: grup kartlarında yeşil/altın/kırmızı üst kenar. Rapor İndir → Örnek Kâğıtlar → **PDF**: her öğrencinin sayfasının başında renkli şerit "YÜKSEK BAŞARI · Öğrenci 1 · Puan … · D/Y/B … · Kitapçık …", soru tablosunda doğru yeşil, yanlış kırmızı, boş gri; adı/numarası görünmez (`233******`). Excel ve Word aynı renkler.
 4. **43-C:** Adım 2'deki (43-A) tamamlanmış sınav → Analiz → en altta "Sınavın Genel Değerlendirmesi" → Değerlendirme Yaz → **Yapay zekâ ile taslak oluştur** → "Gönderilecek veriyi göster" (öğrenci adı yok) → Gönder ve Taslak Oluştur → metin kutusunda "1. Genel başarı durumu … Ortalama 62,74 …" … "6. Soru bazlı kısa değerlendirme" (S1…S25). Bir satır ekleyip Kaydet → altında "Kaynak: Yapay zekâ taslağı, öğretim elemanı tarafından düzenlendi (demo-degerlendirme 1.0)". Rapor İndir → Sınav Başarı Analiz Raporu PDF/Excel/Word → son bölüm "Sınavın Genel Değerlendirmesi" + Kaynak satırı + eklenen satır. Düzenle → tüm metni silip kendi metnini yaz → Kaydet → "Kaynak: Öğretim elemanı tarafından yazıldı". Kapalı dönemdeki sınavda (2025-2026 Bahar) düğme yok, salt okunur.
 5. **43-D:** `fbasciftci@` → Bologna Aktarımı → `bologna-2026-guz.json` → Getir: **0 / 3 / 10**; "Değişen Ders Bilgileri"nde her derste "Tür — → Seçmeli"; öğretim elemanı uyarısı yok (Bologna'daki `oinan@`, `zacar@`, `fbasciftci@` derslerin sorumlularıyla aynı). Tümünü Seç → Uygula → Bulut Bilişim ders sayfası "… AKTS 4 · Seçmeli". `bologna-2026-guz-guncel.json` → **1 / 2 / 2**; Yeni Dersler: Derin Öğrenme (3301785), Tür Seçmeli, Öğretim elemanı "Doç. Dr. İlkay ÇINAR (icinar@selcuk.edu.tr)" → Uygula → Dönemler (2026-2027 Güz) → Derin Öğrenme'nin eğitmeni İlkay ÇINAR; İşlem Kayıtları → "Sorumlu öğretim elemanı atandı: 3301785 → …". Bologna'da öğretim elemanı olmayan / eşleşmeyen derste sarı uyarı "… bölüm başkanı Dönemler → Eğitmenleri Düzenle ile atar" (testle doğrulandı).
+
+## Görev 44-A: Hızlı Tur ilk girişte (hocanın 10-12 sözlü notu)
+
+Sınıflandırma: ilk girişte, role göre farklı hızlı tur **ÖNERİ** (kaynak B = 10-12 sözlü notlar); "?" ile tekrar açma, görüldü kaydı, adım metinleri ve testler **BİZİM EKLEME**. Görev 40-A'da kaldırılan tur geri getirildi ve güncellendi.
+
+| Konu | Önce | Sonra |
+|---|---|---|
+| Tur | yok | Üst çubukta "?" + ilk girişte (zorunlu şifre değişiminden sonra) kendiliğinden bir kez; **Atla** / **Bitir** |
+| Görüldü kaydı | tablo yok | `UserTourViews` (migration RestoreUserTourViews); kullanıcı + tur başına bir satır |
+| Adım sayısı | — | Rektörlük 6 · Dekanlık 7 · Bölüm Başkanı 8 · Öğretim Elemanı 7 · Yardımcı 6 |
+
+Bölüm Başkanı'nın Yönetim ve Derslerim görünümleri ayrı turdur (Derslerim'e ilk geçişte Öğretim Elemanı turu bir kez açılır). Yardımcı turu, hiçbir dersin sorumlusu olmayan ama en az bir derste yardımcı olan kullanıcıya gösterilir. Hedef öğe o sayfada yoksa kart ortada "Nerede:" satırıyla çıkar.
+
+**Sunumda:** Development'ta veritabanı her başlatmada sıfırlandığı için her demo hesabının ilk girişinde tur açılır; **Atla** ile kapatın.
+
+**Yedekler:** yeni migration nedeniyle bu sürümden önce alınmış yedekler geri yüklenemez (Görev 30-B kuralı).
+
+### Tarayıcı kontrolü (ilk şifre `Sds12345*`, yeni şifre `Sds123456*`)
+
+1. `rektorluk@` → şifre değiştir → Rektörlük Paneli'nde tur kendiliğinden açılır (1/6), menü öğeleri altın çerçeveyle vurgulanır → İleri … → **Bitir** → F5: tur açılmaz → "?": yeniden açılır.
+2. `hornek@` → 1/7 "Dekanlık"; `fbasciftci@` → 1/8 "Bölüm Başkanlığı"; son adım [Yönetim | Derslerim] anahtarını gösterir.
+3. `fbasciftci@` → Derslerim'e geç → 1/7 "Öğretim Elemanı" (bir kez).
+4. `oinan@` → 1/7 → **Atla** → çıkış yapıp tekrar gir: açılmaz. "?" → ders sayfasında İleri: Değerlendirme Planı, sınav kartı, ⋮ menüsü, gönderim paneli vurgulanır.
+5. Yardımcı turu: `oinan@` → Bulut Bilişim → Yardımcı Ekle → Mert Yalın; `myalin@` ile gir → 1/6 "Yardımcı Öğretim Elemanı".

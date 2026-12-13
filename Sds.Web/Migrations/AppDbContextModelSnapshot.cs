@@ -1784,6 +1784,31 @@ namespace Sds.Web.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Sds.Web.Data.Entities.UserTourView", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TourKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "TourKey")
+                        .IsUnique();
+
+                    b.ToTable("UserTourViews");
+                });
+
             modelBuilder.Entity("Sds.Web.Data.Entities.AnswerKeyItem", b =>
                 {
                     b.HasOne("Sds.Web.Data.Entities.Exam", "Exam")
@@ -2235,6 +2260,17 @@ namespace Sds.Web.Migrations
                     b.Navigation("Department");
 
                     b.Navigation("DeputyFaculty");
+                });
+
+            modelBuilder.Entity("Sds.Web.Data.Entities.UserTourView", b =>
+                {
+                    b.HasOne("Sds.Web.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Sds.Web.Data.Entities.AcademicTerm", b =>
