@@ -76,6 +76,26 @@ Development'ta her açılışta veritabanı silinir ve demo verisi (40 sahte ö�
 
 Geliştirme notları ve kurallar: [CLAUDE.md](CLAUDE.md).
 
+## Canlı sürüm (Render.com, Görev 47 — teslim maddesi T2)
+
+Adres yukarıdaki **Canlı sürüm** satırına yazılır. Ücretsiz planda veri kalıcı değildir (aşağıda "Sağlık kontrolü ve ücretsiz barındırma").
+
+1. [render.com](https://render.com)'da GitHub hesabıyla oturum açın, depoya erişim izni verin.
+2. **New → Blueprint** → bu depo (`master`) → Render kökteki `render.yaml`'ı okur (Docker, ücretsiz plan, `/saglik`).
+3. İstenince `Sds__BaslangicSifresi` değerini girin (şifre kuralına uygun; bu değer git'te yoktur) → **Apply**.
+4. İlk derleme ~5–10 dakika sürer. Bitince `https://<servis-adı>.onrender.com/saglik` → `{"durum":"Sağlıklı"}`.
+5. `/giris` → demo hesaplarından biri + panelde girdiğiniz geçici şifre → ilk girişte şifre değiştirilir.
+
+İmaj: kökteki `Dockerfile` (.NET 10 SDK ile yayın, `aspnet:10.0` çalışma imajı; Türkçe kültür `tr-TR`, `TZ=Europe/Istanbul`,
+Türkçe karakterli yazı tipleri, `PORT` ortam değişkeni, ters vekil için `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`).
+Yerelde denemek için (Docker kuruluysa):
+
+```powershell
+docker build -t sds .
+docker run --rm -p 8080:8080 -e Sds__DemoVerisiYukle=true -e Sds__BaslangicSifresi="<kurala uygun geçici şifre>" sds
+# http://localhost:8080/saglik ve http://localhost:8080/giris
+```
+
 ## Production kurulumu (Görev 45, teslim maddeleri T6 ve T7)
 
 ### Ne olur?
