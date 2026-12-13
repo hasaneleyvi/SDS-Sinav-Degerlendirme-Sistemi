@@ -1,16 +1,80 @@
 # SDS — Sınav Değerlendirme Sistemi
 
-Selçuk Üniversitesi için sınav değerlendirme sistemi (ASP.NET Core / Blazor Web App, .NET 10, SQLite).
-Geliştirme notları ve kurallar: [CLAUDE.md](CLAUDE.md) · örnek dosyalar ve sunum senaryosu: [Sds.Web/SampleFiles/README.md](Sds.Web/SampleFiles/README.md).
+Sınav sonuçlarını (optik okuyucu, açık uçlu ve karma sınavlar) puanlayan, soru ve öğrenme çıktısı (ÖÇ) bazında analiz eden,
+MÜDEK sürekli iyileştirme sürecini destekleyen ve resmi raporları PDF / Excel / Word olarak üreten web uygulaması.
 
-## Geliştirme (Development)
+- **Kurum:** Selçuk Üniversitesi · Teknoloji Fakültesi · Bilgisayar Mühendisliği
+- **Danışman:** Doç. Dr. İlkay ÇINAR
+- **Canlı sürüm:** (eklenecek)
+
+## Teknolojiler
+
+- .NET 10 · ASP.NET Core · Blazor Web App (Interactive Server)
+- MudBlazor (arayüz) · EF Core + SQLite (Code First)
+- ClosedXML (Excel) · QuestPDF (PDF) · DocumentFormat.OpenXml (Word) · PdfPig (soru dosyası okuma)
+- Cookie Authentication + PasswordHasher · xUnit (testler)
+- Yapay zekâ: `IAiService` arayüzü (Demo sağlayıcı veya Claude; sadece öneri yapar, karar kullanıcıda)
+
+## Roller
+
+| Rol | Kapsam |
+|---|---|
+| Rektörlük (Üniversite Yönetimi) | Fakülteler, Dekanlık hesapları, yedekleme, yapay zekâ ayarları |
+| Dekanlık | Kendi fakültesi: bölümler, dönemler, optik şablonlar, notlandırma kuralları, kullanıcılar, raporlar |
+| Bölüm Başkanı | Kendi bölümü: Bologna aktarımı, eğitmen atama, değerlendirme durumu, bölüm raporu |
+| Öğretim Elemanı | Kendi dersleri: sınav girişi, puanlama, analiz, raporlar |
+| Yardımcı Öğretim Elemanı | Ders + dönem bazında atanır; o derste sınav işlemleri |
+
+Tüm yetki kontrolleri sunucuda yapılır.
+
+## Ana özellikler
+
+- Sınav girişi sihirbazı: dosya yükleme → cevap anahtarı (çoklu kitapçık, iptal soru) → veri eşleştirme (hatalı numara önerisi) → not düzenleme (bonus, proje) → öğrenme çıktıları
+- Optik şablonlar ve sürümleme; boş / çift / geçersiz işaret yönetimi; kitapçıklar arası soru ve şık eşlemesi
+- Değerlendirme planı (Ara Sınav, Final, Bütünleme, Proje, Ödev, Uygulama, Kısa Sınav), Dönem Değerlendirme ve harf notları
+- Sınav Başarı Analiz Raporu, Dönem Analiz Raporu, Bölüm ve Fakülte raporları — PDF, Excel, Word (TF-BM-SBA-01/02)
+- Bologna aktarımı ve sürümlenen öğrenme çıktıları; soru ↔ ÖÇ eşleştirme (birincil / ikincil, ağırlıklı)
+- Yapay zekâ: cevap anahtarı ayrıştırma, ÖÇ eşleştirme önerisi, iyileştirme önerileri (kimliksizleştirilmiş veri, model kaydı)
+- Not değişiklik geçmişi (zorunlu gerekçe, geri alma), işlem ve hata kayıtları
+- Soru bankası, örnek kâğıtlar, Sürekli İyileştirme (MÜDEK), yedekleme / geri yükleme
+- OBİS için notlu Excel
+
+## Yerelde çalıştırma
+
+Gereken: .NET 10 SDK.
 
 ```powershell
-dotnet run --project Sds.Web
+dotnet run --project Sds.Web        # uygulama (Development)
+dotnet test                         # tüm testler (xUnit)
 ```
 
-Development'ta her açılışta veritabanı silinir ve demo verisi yeniden kurulur (`DemoVerisiniSifirla`, sadece Development).
-Demo hesaplarının şifresi `appsettings.Development.json` → `Demo:Sifre`.
+Development'ta her açılışta veritabanı silinir ve demo verisi (40 sahte öğrenci, geçmiş dönem sınavları) yeniden kurulur
+(`DemoVerisiniSifirla`, sadece Development). Demo hesaplarının şifresi `appsettings.Development.json` → `Demo:Sifre`
+(sadece yerel geliştirme için; ilk girişte değiştirilmesi zorunludur).
+
+### Demo hesapları
+
+| Rol | E-posta |
+|---|---|
+| Rektörlük | rektorluk@selcuk.edu.tr |
+| Dekanlık | hornek@selcuk.edu.tr |
+| Bölüm Başkanı (BM) | fbasciftci@selcuk.edu.tr |
+| Öğretim Elemanı | oinan@selcuk.edu.tr |
+| Yardımcı Öğretim Elemanı | zacar@selcuk.edu.tr |
+
+Öğrenci verileri tamamen sentetiktir (KVKK).
+
+## Örnek dosyalar
+
+[Sds.Web/SampleFiles/](Sds.Web/SampleFiles/README.md) — her dosyanın hangi kabul kriterini gösterdiği ve beklenen değerler README'sinde:
+
+- `Hoca/` — gerçek biçimde optik çıktı ve sınıf listesi
+- `Demo-Veri/` — demo veritabanının kaynağı
+- `Ozel-Durumlar/` — çift işaret, karma, açık uçlu, proje, üç kitapçık
+- `Yapay-Zeka/` — soru kitapçığı (PDF / Word)
+- `Bologna/` — sentetik Bologna aktarım dosyaları
+
+Geliştirme notları ve kurallar: [CLAUDE.md](CLAUDE.md).
 
 ## Production kurulumu (Görev 45, teslim maddeleri T6 ve T7)
 
