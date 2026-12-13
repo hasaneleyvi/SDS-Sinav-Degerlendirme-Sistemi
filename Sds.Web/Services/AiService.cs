@@ -17,6 +17,8 @@ public static class AiPurposes
     public const string AnswerKeyParsing = "Cevap anahtarı ayrıştırma";
     public const string OutcomeMatching = "Soru–çıktı eşleştirme";
     public const string Improvement = "İyileştirme önerisi";
+    public const string BookletMatching = "Kitapçık eşleştirme";
+    public const string ExamEvaluation = "Sınav değerlendirmesi taslağı";
 }
 
 /// <summary>Eşleştirilecek soru (KİMLİKSİZLEŞTİRİLMİŞ metin). Options A–E; CorrectAnswer: onaylı (yoksa önerilen) cevap, örn. "C".</summary>
@@ -50,6 +52,20 @@ public record AiParsedQuestion(
 /// <summary>Ayrıştırma sonucu: her sonuç modeli ve sürümünü döndürür (Yönerge §4: model ve sürüm kaydedilir).</summary>
 public record AiAnswerKeyResult(string ModelName, string ModelVersion, IReadOnlyList<AiParsedQuestion> Questions);
 
+/// <summary>Görev 43-A: kitapçık sorusu (KİMLİKSİZLEŞTİRİLMİŞ metin + A–E seçenekleri).</summary>
+public record AiBookletQuestion(int QuestionNo, string Text, IReadOnlyList<string?> Options);
+
+/// <summary>Görev 43-A: ana (A) kitapçık ile bir diğer kitapçığın soru + şık eşleştirme isteği.</summary>
+public record AiBookletMapRequest(string Booklet, IReadOnlyList<AiBookletQuestion> MainQuestions, IReadOnlyList<AiBookletQuestion> Questions);
+
+/// <summary>
+/// Görev 43-A: bir kitapçık sorusunun önerilen karşılığı. AQuestionNo null = öneri yok (Note nedeni). OptionMap: 5 harf, i. karakter =
+/// bu kitapçıktaki "ABCDE"[i] şıkkının A kitapçığındaki karşılığı (null = şıklar aynı veya eşleştirilemedi; Note yazar).
+/// </summary>
+public record AiBookletMatch(int QuestionNo, int? AQuestionNo, string? OptionMap, string? Note);
+
+public record AiBookletMapResult(string ModelName, string ModelVersion, IReadOnlyList<AiBookletMatch> Matches);
+
 /// <summary>Sağlayıcı hatası (bağlantı, kota, biçim). Mesaj kullanıcıya gösterilebilir (Türkçe).</summary>
 public class AiException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -78,6 +94,16 @@ public interface IAiService
     /// döner; sunucu kanıtı analizle doğrular (Kabul Kriteri 8). Sadece ÖNERİ: hiçbir notu değiştirmez. Hata: <see cref="AiException"/>.
     /// </summary>
     Task<AiImprovementResult> SuggestImprovementsAsync(AiImprovementRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Görev 43-A: kitapçıklar arası soru + şık eşleştirmesi önerir (soru ve seçenek metinlerinden). Sadece ÖNERİ: ekrana gelir, öğretim
+    /// elemanı "Kaydet" ile onaylamadan yazılmaz. Varsayılan uygulama kurallı deneme eşleştiricidir (<see cref="DemoBookletMatcher"/>).
+    /// </summary>
+    Task<AiBookletMapResult> SuggestBookletMapAsync(AiBookletMapRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(DemoBookletMatcher.Suggest(request));
+    }
 }
 
 /// <summary>appsettings → "Ai" bölümü.</summary>

@@ -2,6 +2,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject AiBookletMapService AiBooklets
 
 @if (_map is null || _matrix is null)
 {
@@ -18,8 +19,70 @@ else
     {
         <MudText Typo="Typo.h6" Class="mb-1">Kitapçık Soru Eşleştirme</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
-            Her A sorusunun diğer kitapçıklardaki karşılığını seçin.
+            Her A sorusunun diğer kitapçıklardaki karşılığını seçin. Kitapçıklarda şık sırası da değiştiyse "Şık sırası da değişti"yi açıp
+            her soru için şık eşlemesini yazın (örn. <code>CABDE</code>: bu kitapçığın A şıkkı = A kitapçığının C şıkkı…). Puanlama her kitapçığın
+            kendi anahtarıyla yapılır; eşleştirme soru analizi, çeldirici analizi ve ÖÇ raporlarında aynı sorunun tek soru sayılması içindir.
+            Eşleştirme siz <b>Kaydet</b>'e basmadan (onaylamadan) kesinleşmez ve sınav tamamlanamaz.
         </MudText>
+        @* Görev 43-A: yapay zekâ önerisi (soru dosyaları ayrıştırılmışsa); öneri sadece tabloya gelir, Kaydet = onay *@
+        @if (!MapLocked && _aiState is not null)
+        {
+            <MudPaper Outlined="true" Class="pa-3 mb-2">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                    <MudIcon Icon="@Icons.Material.Outlined.SmartToy" Size="Size.Small" />
+                    <MudText Typo="Typo.subtitle2">Yapay zekâ ile kitapçık eşleştirme önerisi</MudText>
+                    <MudSpacer />
+                    @if (_aiPreview is null)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.SmartToy"
+                                   Disabled="@(_busy || !_aiState.Available)" OnClick="AiPreviewAsync">Yapay Zekâ ile Öner</MudButton>
+                    }
+                </MudStack>
+                @if (!_aiState.Available)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">@_aiState.UnavailableReason</MudText>
+                }
+                @if (_aiPreview is not null)
+                {
+                    <MudAlert Severity="Severity.Info" Class="mt-2" Icon="@Icons.Material.Outlined.Shield">
+                        <MudText Typo="Typo.body2" Class="mb-1">
+                            Soru ve seçenek metinleri <b>kimliksizleştirildi</b>: @_aiPreview.Masking!.Total öğe maskelendi (@_aiPreview.Masking.Summary).
+                            Metin yapay zekâ sağlayıcısına (<b>@_aiPreview.Provider</b>) gönderilecek. Öneri tabloya gelir; siz Kaydet'e basmadan kaydedilmez.
+                        </MudText>
+                        <MudExpansionPanels Elevation="0" Dense="true" Class="mb-2">
+                            <MudExpansionPanel Text="Gönderilecek metni göster">
+                                <pre style="white-space: pre-wrap; font-size: 0.75rem; max-height: 16rem; overflow: auto; margin: 0;">@_aiPreview.MaskedText</pre>
+                            </MudExpansionPanel>
+                        </MudExpansionPanels>
+                        <MudStack Row="true" Spacing="2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy" OnClick="AiSuggestAsync">
+                                @(_busy ? "Öneriliyor..." : "Gönder ve Öner")
+                            </MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="() => _aiPreview = null">Vazgeç</MudButton>
+                        </MudStack>
+                    </MudAlert>
+                }
+                @if (_aiSuggestion is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                        <div>
+                            <b>Yapay zekâ önerisi tabloya yerleştirildi (@_aiSuggestion.Model): @_aiSuggestion.Suggested/@_aiSuggestion.Total soru.</b>
+                            Kontrol edin, gerekirse düzeltin ve <b>Kaydet</b> ile onaylayın.
+                        </div>
+                        @foreach (var note in _aiSuggestion.Notes.Take(12))
+                        {
+                            <div>@note</div>
+                        }
+                        @if (_aiSuggestion.Notes.Count > 12)
+                        {
+                            <div>… (@(_aiSuggestion.Notes.Count - 12) not daha)</div>
+                        }
+                    </MudAlert>
+                }
+            </MudPaper>
+        }
+        <MudSwitch T="bool" Value="_showOptions" ValueChanged="@(v => _showOptions = v)" Color="Color.Primary" Class="mb-2"
+                   Disabled="@(MapLocked || HasOptionMaps)" Label="Şık sırası da değişti (şık eşlemesi)" />
         @if (!_map.Saved)
         {
             <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
@@ -74,7 +137,7 @@ else
                     @for (var i = 0; i < row.Length; i++)
                     {
                         var index = i;
-                        <div class="sds-booklet-cell @(row[index] is null ? "sds-booklet-cell--empty" : null)">
+                        <div class="sds-booklet-cell @(row[index] is null ? "sds-booklet-cell--empty" : null) @(_showOptions ? "sds-booklet-cell--options" : null)">
                             <span class="sds-booklet-cell__label">A@(index + 1) →</span>
                             @if (MapLocked)
                             {
@@ -90,6 +153,25 @@ else
                                         <MudSelectItem T="int?" Value="@option">@option</MudSelectItem>
                                     }
                                 </MudSelect>
+                            }
+                            @if (_showOptions)
+                            {
+                                @* Görev 43-A: şık eşlemesi (boş = şıklar aynı). Kural: BookletOptions *@
+                                var optionMap = OptionOf(booklet, index);
+                                <div class="sds-booklet-cell__options @(BookletOptions.Normalize(optionMap).Value is not null ? "sds-booklet-cell__options--changed" : null)">
+                                    <span>Şıklar:</span>
+                                    @if (MapLocked)
+                                    {
+                                        <span title="Bu kitapçıktaki şık → A kitapçığındaki şık">@BookletOptions.Describe(optionMap)</span>
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string" Value="optionMap" ValueChanged="@(v => SetOption(booklet, index, v))"
+                                                      Placeholder="ABCDE" MaxLength="5" Margin="Margin.Dense" Variant="Variant.Outlined"
+                                                      Error="@(BookletOptions.Normalize(optionMap).Error is not null)" Immediate="true"
+                                                      aria-label="@($"A{index + 1} sorusunun {booklet} kitapçığındaki şık eşlemesi")" />
+                                    }
+                                </div>
                             }
                         </div>
                     }
@@ -108,12 +190,16 @@ else
             }
             else
             {
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !MapComplete)"
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_busy || !MapComplete || OptionErrors)"
                            OnClick="SaveMapAsync">Kaydet</MudButton>
                 <MudButton Variant="Variant.Text" Disabled="_busy" OnClick="ResetMap">Sıfırla</MudButton>
                 @if (!MapComplete)
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">Tüm hücreleri doldurun</MudText>
+                }
+                else if (OptionErrors)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error">Şık eşlemesi A–E harflerinin her birini bir kez içermeli (örn. CABDE) veya boş olmalı.</MudText>
                 }
             }
         </MudStack>
@@ -420,6 +506,63 @@ else
 
     private bool MapLocked => _map!.Saved && !_editingMap;
     private bool MapComplete => _mapRows.Values.All(r => r.All(v => v is not null));
+
+    // Görev 43-A: şık eşlemesi (ekrandaki, kaydedilmemiş olabilir) + yapay zekâ önerisi
+    private Dictionary<string, string?[]> _optionRows = [];
+    private bool _showOptions;
+    private bool HasOptionMaps => _optionRows.Values.Any(r => r.Any(v => BookletOptions.Normalize(v).Value is not null));
+    private bool OptionErrors => _optionRows.Values.Any(r => r.Any(v => BookletOptions.Normalize(v).Error is not null));
+    private AiBookletMapState? _aiState;
+    private AiSendPreview? _aiPreview;
+    private AiBookletMapSuggestion? _aiSuggestion;
+
+    private string? OptionOf(string booklet, int index) =>
+        _optionRows.TryGetValue(booklet, out var row) && index < row.Length ? row[index] : null;
+
+    private void SetOption(string booklet, int index, string? value)
+    {
+        if (!_optionRows.TryGetValue(booklet, out var row))
+            _optionRows[booklet] = row = new string?[_mapRows[booklet].Length];
+        row[index] = string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
+    }
+
+    private async Task AiPreviewAsync()
+    {
+        _busy = true;
+        var preview = await AiBooklets.PreviewAsync(ExamId, _userId, _role);
+        _busy = false;
+        if (!preview.Ok)
+        {
+            foreach (var error in preview.Errors)
+                Snackbar.Add(error, Severity.Error);
+            return;
+        }
+        _aiPreview = preview;
+    }
+
+    private async Task AiSuggestAsync()
+    {
+        _busy = true;
+        var suggestion = await AiBooklets.SuggestAsync(ExamId, _userId, _role);
+        _busy = false;
+        _aiPreview = null;
+        if (!suggestion.Ok)
+        {
+            foreach (var error in suggestion.Errors)
+                Snackbar.Add(error, Severity.Error);
+            return;
+        }
+        // Öneri sadece ekrandaki tabloya gelir (Kaydet = onay)
+        _aiSuggestion = suggestion;
+        foreach (var (booklet, row) in suggestion.Rows)
+        {
+            _mapRows[booklet] = (int?[])row.Clone();
+            _optionRows[booklet] = (string?[])suggestion.Options[booklet].Clone();
+        }
+        if (HasOptionMaps)
+            _showOptions = true;
+        Snackbar.Add("Yapay zekâ önerisi tabloya yerleştirildi. Kontrol edip Kaydet ile onaylayın.", Severity.Info);
+    }
     // Kaydedilmiş eşleştirme yoksa (veya düzenleniyorsa) matris kullanılamaz
     private bool MatrixBlocked => _map!.Required && (!_map.Saved || _editingMap);
 
@@ -457,7 +600,12 @@ else
     {
         _map = await Outcomes.GetBookletMapAsync(ExamId, _userId, _role);
         _mapRows = _map.Rows.ToDictionary(r => r.Key, r => (int?[])r.Value.Clone());
+        _optionRows = _map.OptionRows.ToDictionary(r => r.Key, r => (string?[])r.Value.Clone());
+        _showOptions = HasOptionMaps;
         _editingMap = false;
+        _aiSuggestion = null;
+        if (_map.Ok && _map.Required)
+            _aiState = await AiBooklets.GetStateAsync(ExamId, _userId, _role);
     }
 
     // keepLocalLinks: çıktı eklenince/silinince kaydedilmemiş işaretler kaybolmasın
@@ -507,12 +655,18 @@ else
     {
         foreach (var row in _mapRows.Values)
             Array.Fill(row, null);
+        foreach (var row in _optionRows.Values)
+            Array.Fill(row, null);
+        _aiSuggestion = null;
     }
 
     private async Task SaveMapAsync()
     {
         _busy = true;
-        var result = await Outcomes.SaveBookletMapAsync(ExamId, _mapRows, _userId, _role);
+        // Şık eşlemesi kapalıysa şıklar aynı kabul edilir; yapay zekâ önerisinden geldiyse işlem kaydına not
+        var options = _showOptions ? _optionRows : null;
+        var aiNote = _aiSuggestion is null ? null : AiBookletMapService.ApprovalNote(_aiSuggestion, _mapRows, options ?? []);
+        var result = await Outcomes.SaveBookletMapAsync(ExamId, _mapRows, options, _userId, _role, aiNote);
         _busy = false;
         if (!ShowErrors(result))
             return;

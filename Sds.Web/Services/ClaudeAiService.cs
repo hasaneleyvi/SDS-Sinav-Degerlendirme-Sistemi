@@ -141,6 +141,28 @@ public sealed class ClaudeAiService(HttpClient http, Func<AiRuntimeConfig> confi
         return new AiImprovementResult(model, ApiVersion, items);
     }
 
+    // ---------- 4) Kitapçık soru + şık eşleştirmesi (Görev 43-A) ----------
+
+    public async Task<AiBookletMapResult> SuggestBookletMapAsync(AiBookletMapRequest request, CancellationToken cancellationToken = default)
+    {
+        var system = CommonRules + $"\nGörev: {request.Booklet} kitapçığındaki her sorunun ana (A) kitapçıktaki karşılığını ve şık eşlemesini bul. Biçim: " +
+            "{\"matches\":[{\"questionNo\":1,\"aQuestionNo\":4,\"optionMap\":\"CABDE\",\"note\":null}]}. " +
+            "optionMap 5 harftir: i. karakter, bu kitapçıktaki A,B,C,D,E şıkkının A kitapçığındaki karşılığıdır (şıklar aynıysa \"ABCDE\"). " +
+            "Her A sorusu en fazla bir kez kullanılır. Emin değilsen aQuestionNo null ve note'ta nedeni yaz; şıkları eşleştiremezsen optionMap null.";
+        var user = "Sorular (JSON):\n" + JsonSerializer.Serialize(request, JsonOptions);
+        var (json, model) = await SendJsonAsync(system, user, cancellationToken);
+        var matches = new List<AiBookletMatch>();
+        foreach (var m in Array(json, "matches"))
+        {
+            if (Int(m, "questionNo") is not int no)
+                continue;
+            var (optionMap, error) = BookletOptions.Normalize(Str(m, "optionMap"));
+            matches.Add(new AiBookletMatch(no, Int(m, "aQuestionNo"), error is null ? optionMap : null,
+                error is null ? Str(m, "note") : DemoBookletMatcher.OptionsUnmatched));
+        }
+        return new AiBookletMapResult(model, ApiVersion, matches);
+    }
+
     // ---------- HTTP ----------
 
     private static readonly JsonSerializerOptions JsonOptions = new()

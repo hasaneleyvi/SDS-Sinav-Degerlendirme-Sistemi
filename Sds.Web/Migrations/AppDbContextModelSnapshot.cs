@@ -350,6 +350,9 @@ namespace Sds.Web.Migrations
                     b.Property<int>("ExamId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("OptionMap")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("QuestionNo")
                         .HasColumnType("INTEGER");
 

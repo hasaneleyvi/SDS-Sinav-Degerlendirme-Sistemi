@@ -117,11 +117,13 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
     /// <summary>
     /// Kayıtlı kitapçık eşleştirmesi cevap anahtarıyla uyuşuyor mu? A sorusu ile karşılığının doğru
     /// cevabı farklıysa eşleştirme büyük ihtimalle yanlış girilmiştir (örn. "A1 (A) ↔ B8 (E)").
-    /// Şıklar da karıştırılmış olabileceği için kayıt engellenmez, sadece uyarı verilir.
+    /// Şıklar da karıştırılmış olabileceği için kayıt engellenmez, sadece uyarı verilir. Görev 43-A: şık eşlemesi verilirse
+    /// diğer kitapçığın doğru cevabı önce ana kitapçığın şıklarına çevrilir (şık eşlemesi doğruysa uyarı kalkar).
     /// </summary>
     public static List<string> FindKeyConflicts(
         IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
-        IReadOnlyDictionary<string, Dictionary<int, int>> map)
+        IReadOnlyDictionary<string, Dictionary<int, int>> map,
+        IReadOnlyDictionary<string, Dictionary<int, string>>? options = null)
     {
         var conflicts = new List<string>();
         if (!keys.TryGetValue("A", out var keyA))
@@ -136,8 +138,11 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             {
                 if (!aByNo.TryGetValue(a, out var qa) || !byNo.TryGetValue(questionNo, out var qb))
                     continue;
-                if (!string.Concat(qa.CorrectAnswers.Order()).Equals(string.Concat(qb.CorrectAnswers.Order()), StringComparison.Ordinal))
-                    conflicts.Add($"A{a} ({qa.CorrectAnswers}) ↔ {booklet}{questionNo} ({qb.CorrectAnswers})");
+                var optionMap = BookletOptions.MapFor(options, booklet, questionNo);
+                if (!string.Concat(qa.CorrectAnswers.Order()).Equals(BookletOptions.AnswersToA(qb.CorrectAnswers, optionMap), StringComparison.Ordinal))
+                    conflicts.Add(optionMap is null
+                        ? $"A{a} ({qa.CorrectAnswers}) ↔ {booklet}{questionNo} ({qb.CorrectAnswers})"
+                        : $"A{a} ({qa.CorrectAnswers}) ↔ {booklet}{questionNo} ({qb.CorrectAnswers} → A'da {BookletOptions.AnswersToA(qb.CorrectAnswers, optionMap)})");
             }
         }
         return conflicts;
@@ -212,12 +217,18 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         var items = await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync();
 
         var rows = new Dictionary<string, int?[]>();
+        var optionRows = new Dictionary<string, string?[]>();
         foreach (var booklet in OtherBooklets(exam.BookletCount))
         {
             var row = new int?[n];
+            var optionRow = new string?[n];
             foreach (var item in items.Where(i => i.Booklet == booklet && i.AQuestionNo >= 1 && i.AQuestionNo <= n))
+            {
                 row[item.AQuestionNo - 1] = item.QuestionNo;
+                optionRow[item.AQuestionNo - 1] = item.OptionMap;
+            }
             rows[booklet] = row;
+            optionRows[booklet] = optionRow;
         }
 
         // Soru sayısı değişmişse eski kayıt eksik/geçersiz kalır ve "kaydedilmemiş" sayılır
@@ -229,7 +240,8 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             ? CancelledQuestionService.FindMapConflicts(await CancelledQuestionService.LoadCancelledAsync(db, examId), savedMap)
             : [];
         var keyConflicts = saved
-            ? FindKeyConflicts(AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync()), savedMap)
+            ? FindKeyConflicts(AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync()), savedMap,
+                await LoadOptionMapAsync(db, examId))
             : [];
         return new BookletMapState
         {
@@ -238,12 +250,22 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             QuestionCount = n,
             Saved = saved,
             Rows = rows,
+            OptionRows = optionRows,
             CancelConflicts = conflicts,
             KeyConflicts = keyConflicts
         };
     }
 
-    public async Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role)
+    public Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role) =>
+        SaveBookletMapAsync(examId, rows, null, userId, role);
+
+    /// <summary>
+    /// Görev 43-A: soru + şık eşleştirmesini kaydeder (= öğretim elemanının ONAYI; yapay zekâ önerisi bundan önce sadece ekrandadır).
+    /// options: kitapçık → A soru sırasıyla şık eşlemesi (boş/null = şıklar aynı); null → tüm şıklar aynı (eski çağrılar).
+    /// aiNote: eşleştirme yapay zekâ önerisinden geldiyse işlem kaydına eklenen not (örn. "yapay zekâ önerisi: 2 hücre düzeltildi").
+    /// </summary>
+    public async Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows,
+        Dictionary<string, string?[]>? options, int userId, UserRole role, string? aiNote = null)
     {
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
@@ -254,13 +276,30 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
             return Fail(ExamFileStatus.Invalid, "Tek kitapçıklı sınavda eşleştirme gerekmez.");
 
         var errors = ValidateBookletMap(exam.BookletCount, exam.QuestionCount, rows);
+        // Şık eşlemeleri (tek kural: BookletOptions.Normalize)
+        var normalized = new Dictionary<string, string?[]>();
+        foreach (var booklet in OtherBooklets(exam.BookletCount))
+        {
+            var row = new string?[exam.QuestionCount];
+            if (options is not null && options.TryGetValue(booklet, out var given))
+            {
+                for (var i = 0; i < Math.Min(given.Length, row.Length); i++)
+                {
+                    var (value, error) = BookletOptions.Normalize(given[i]);
+                    if (error is not null)
+                        errors.Add($"{booklet} kitapçığı (A{i + 1}): {error}");
+                    row[i] = value;
+                }
+            }
+            normalized[booklet] = row;
+        }
         if (errors.Count > 0)
             return Fail(ExamFileStatus.Invalid, [.. errors]);
 
         var items = OtherBooklets(exam.BookletCount)
             .SelectMany(b => rows[b].Select((q, i) => new BookletQuestionMap
             {
-                ExamId = examId, Booklet = b, QuestionNo = q!.Value, AQuestionNo = i + 1
+                ExamId = examId, Booklet = b, QuestionNo = q!.Value, AQuestionNo = i + 1, OptionMap = normalized[b][i]
             }))
             .ToList();
 
@@ -269,7 +308,10 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         db.BookletQuestionMaps.AddRange(items);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        await LogEditAsync(examId, exam.Status, userId, "kitapçık soru eşleştirmesi kaydedildi");
+        var shuffled = items.Count(i => i.OptionMap is not null);
+        var what = "kitapçık soru eşleştirmesi kaydedildi" + (shuffled > 0 ? $" (şık sırası değişen {shuffled} soru)" : string.Empty)
+                   + (string.IsNullOrWhiteSpace(aiNote) ? string.Empty : $"; {aiNote}");
+        await LogEditAsync(examId, exam.Status, userId, what);
         return Success();
     }
 
@@ -278,6 +320,12 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         (await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId).ToListAsync())
             .GroupBy(m => m.Booklet)
             .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.QuestionNo, m => m.AQuestionNo));
+
+    /// <summary>Görev 43-A: kayıtlı şık eşlemeleri: kitapçık → (bu kitapçıktaki soru no → şık eşlemesi). Sadece şıkları değişen sorular.</summary>
+    internal static async Task<Dictionary<string, Dictionary<int, string>>> LoadOptionMapAsync(AppDbContext db, int examId) =>
+        (await db.BookletQuestionMaps.AsNoTracking().Where(m => m.ExamId == examId && m.OptionMap != null).ToListAsync())
+            .GroupBy(m => m.Booklet)
+            .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.QuestionNo, m => m.OptionMap!));
 
     // ---------- Bölüm B ----------
 

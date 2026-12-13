@@ -28,6 +28,8 @@ public class BookletMapState
     /// <summary>Tüm kitapçıklar için eksiksiz eşleştirme kaydedilmiş mi.</summary>
     public bool Saved { get; init; }
     public Dictionary<string, int?[]> Rows { get; init; } = [];
+    /// <summary>Görev 43-A: kitapçık → A sorusu sırasıyla şık eşlemesi ("CABDE"; null = şıklar aynı). Kural: BookletOptions.</summary>
+    public Dictionary<string, string?[]> OptionRows { get; init; } = [];
     /// <summary>Kayıtlı eşleştirme ile iptal edilen sorular çelişiyorsa uyarı metinleri.</summary>
     public List<string> CancelConflicts { get; init; } = [];
     /// <summary>Kayıtlı eşleştirmede doğru cevapları farklı olan soru çiftleri (yanlış eşleştirme uyarısı).</summary>
@@ -109,6 +111,10 @@ public interface ILearningOutcomeService
     /// her satırda tekrar yok olmalı. Eski eşleştirme silinip yenisi yazılır.
     /// </summary>
     Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, int userId, UserRole role);
+
+    /// <summary>Görev 43-A: soru + şık eşleştirmesi (options: kitapçık → A sırasıyla şık eşlemesi, boş = aynı). Kaydetmek = onay.</summary>
+    Task<OutcomeOperationResult> SaveBookletMapAsync(int examId, Dictionary<string, int?[]> rows, Dictionary<string, string?[]>? options,
+        int userId, UserRole role, string? aiNote = null);
 
     // --- Bölüm B: öğrenme çıktıları (ders seviyesi) ---
     Task<OutcomeListResult> GetOutcomesAsync(int courseId, int userId, UserRole role);

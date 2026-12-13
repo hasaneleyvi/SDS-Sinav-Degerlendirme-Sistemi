@@ -471,4 +471,114 @@ var diagram = DiagramPng();
     }
     File.WriteAllBytes(Path.Combine(aiDir, "soru-kitapcigi-A.docx"), memory.ToArray());
 }
+// ---------------------------------------------------------------------------------------------------------------------
+// Görev 43-A (madde 9): üç kitapçık (A, B, C) — hem soru sırası hem ŞIK sırası karışık (SampleFiles/Ozel-Durumlar/Uc-Kitapcik).
+// Kaynak: optik-ornek.txt'nin AYNI öğrencileri ve AYNI cevapları (A sırasına çevrilip yeniden kodlanır) → her öğrencinin doğru/yanlış/boş
+// durumu aynı → puanlar aynı (Ahmet 72, Ayşe 52, ortalama 62,74). Öğrencinin kitapçığı: satır sırasıyla A, B, C, A, B, C…
+//   B: A'daki i. soru B'de ((i+3) mod 25)+1. sırada; şık kaydırması rB = (2i+1) mod 5
+//   C: A'daki i. soru C'de ((7i+4) mod 25)+1. sırada; şık kaydırması rC = (3i+2) mod 5
+//   Kaydırma r: kitapçıktaki o. şık = A'daki ((o+r) mod 5). şık → şık eşlemesi "ABCDE"[(o+r) mod 5] (o = 0..4); r = 0 → aynı.
+// Soru dosyaları (uc-kitapcik-soru-A/B/C.docx): aynı 25 soru metni, kitapçığın soru ve şık sırasıyla, "Cevap: X" (öğretim elemanı nüshası).
+// Yapay zekâ (Demo) bu dosyalardan soru + şık eşleştirmesini önerir; doğru eşleştirmeyle şık analizi optik-ornek.txt ile AYNI.
+// ---------------------------------------------------------------------------------------------------------------------
+{
+    var threeDir = Directory.CreateDirectory(Path.Combine(specialDir, "Uc-Kitapcik")).FullName;
+    int PositionB(int i) => (i + 3) % QuestionCount;
+    int PositionC(int i) => (7 * i + 4) % QuestionCount;
+    int ShiftB(int i) => (2 * i + 1) % 5;
+    int ShiftC(int i) => (3 * i + 2) % 5;
+    // A harfi → kitapçık harfi (kaydırma r): o = (a − r) mod 5; şık harfi değilse (boş, *, ?) aynı
+    char FromA(char mark, int shift) => "ABCDE".IndexOf(mark) is var a and >= 0 ? "ABCDE"[(a - shift + 5) % 5] : mark;
+
+    (Func<int, int> Position, Func<int, int> Shift) Layout(char booklet) => booklet switch
+    {
+        'B' => (PositionB, ShiftB),
+        'C' => (PositionC, ShiftC),
+        _ => (i => i, _ => 0)
+    };
+
+    // A sırasındaki 25 karakteri kitapçığa göre yeniden kodlar
+    char?[] Encode(char booklet, IReadOnlyList<char> aOrder)
+    {
+        var (position, shift) = Layout(booklet);
+        var result = new char?[QuestionCount];
+        for (var i = 0; i < QuestionCount; i++)
+            result[position(i)] = aOrder[i] == ' ' ? null : FromA(aOrder[i], shift(i));
+        return result;
+    }
+
+    var threeLines = new List<string>
+    {
+        Line("", "", 'A', keyA.Select(c => (char?)c)),
+        Line("", "", 'B', Encode('B', keyA)),
+        Line("", "", 'C', Encode('C', keyA))
+    };
+    var studentLines = lines.Skip(2).ToList();
+    for (var k = 0; k < studentLines.Count; k++)
+    {
+        var source = studentLines[k];
+        var no = source[..9].Trim();
+        var name = source.Substring(21, 21).TrimEnd();
+        var sourceBooklet = source[20];
+        var answers = source[AnswersIndex..].PadRight(QuestionCount);
+        // optik-ornek.txt'deki cevapları A sırasına çevir (B'de A'daki i. soru (i+3). sırada, şıklar aynı)
+        var aOrder = Enumerable.Range(0, QuestionCount).Select(i => sourceBooklet == 'B' ? answers[PositionB(i)] : answers[i]).ToArray();
+        var booklet = "ABC"[k % 3];
+        threeLines.Add(Line(no, name, booklet, Encode(booklet, aOrder)));
+    }
+    File.WriteAllText(Path.Combine(threeDir, "optik-uc-kitapcik-sik-karisik.txt"), string.Join("\r\n", threeLines) + "\r\n", Encoding.GetEncoding(1254));
+
+    // S7 kaynak listede sadece görsel (seçenekler "-"); burada metinli soru (doğru cevap yine keyA[6])
+    (string Text, string[] Options) QuestionFor(int i)
+    {
+        if (i + 1 != ImageOnlyQuestion)
+            return (cloudQuestions[i].Text, OptionsFor(i));
+        var options = new string[5];
+        var position = "ABCDE".IndexOf(keyA[i]);
+        string[] wrong = ["Nesne depolama", "Mesaj kuyruğu", "İçerik dağıtım ağı", "Kimlik doğrulama"];
+        for (int o = 0, w = 0; o < 5; o++)
+            options[o] = o == position ? "Yük dengeleyici" : wrong[w++];
+        return ("İstemci isteklerini birden çok sunucuya dağıtan bulut bileşeni hangisidir?", options);
+    }
+
+    // Soru dosyaları (.docx): kitapçık sırasıyla sorular, şıklar kaydırılmış, doğru cevap kitapçığın harfiyle
+    foreach (var booklet in "ABC")
+    {
+        var (position, shift) = Layout(booklet);
+        var order = new int[QuestionCount];                       // kitapçık sırası → A soru indeksi
+        for (var i = 0; i < QuestionCount; i++)
+            order[position(i)] = i;
+        using var memory = new MemoryStream();
+        using (var document = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Create(memory, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
+        {
+            var main = document.AddMainDocumentPart();
+            var body = new DocumentFormat.OpenXml.Wordprocessing.Body();
+            main.Document = new DocumentFormat.OpenXml.Wordprocessing.Document(body);
+            void Paragraph(string text, bool bold = false)
+            {
+                var run = new DocumentFormat.OpenXml.Wordprocessing.Run(new DocumentFormat.OpenXml.Wordprocessing.Text(text) { Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve });
+                if (bold) run.PrependChild(new DocumentFormat.OpenXml.Wordprocessing.RunProperties(new DocumentFormat.OpenXml.Wordprocessing.Bold()));
+                body.AppendChild(new DocumentFormat.OpenXml.Wordprocessing.Paragraph(run));
+            }
+            Paragraph("T.C. SELÇUK ÜNİVERSİTESİ TEKNOLOJİ FAKÜLTESİ", bold: true);
+            Paragraph("Bilgisayar Mühendisliği - 3301767 Bulut Bilişim - Ara Sınav", bold: true);
+            Paragraph($"Kitapçık: {booklet} - 25 soru, her soru 4 puan (soru ve şık sırası kitapçığa göre değişir)");
+            Paragraph("Öğretim elemanı nüshası: doğru cevaplar her sorunun altında yazılıdır.");
+            Paragraph(string.Empty);
+            for (var p = 0; p < QuestionCount; p++)
+            {
+                var i = order[p];
+                var (questionText, aOptions) = QuestionFor(i);
+                Paragraph($"{p + 1}. {questionText} (4 puan)", bold: true);
+                for (var o = 0; o < 5; o++)
+                    Paragraph($"{"ABCDE"[o]}) {aOptions[(o + shift(i)) % 5]}");
+                Paragraph($"Cevap: {FromA(keyA[i], shift(i))}");
+                Paragraph(string.Empty);
+            }
+            main.Document.Save();
+        }
+        File.WriteAllBytes(Path.Combine(threeDir, $"uc-kitapcik-soru-{booklet}.docx"), memory.ToArray());
+    }
+}
+
 Console.WriteLine($"Üretildi: {outDir}");

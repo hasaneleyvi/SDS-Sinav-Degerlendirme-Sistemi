@@ -679,3 +679,10 @@ h1:focus {
     background-color: #EBB805;
     color: #0F1D40;
 }
+
+/* ---------- Görev 43-A: kitapçık hücresinde şık eşlemesi (hücre iki satır: soru no + şıklar) ---------- */
+.sds-booklet-cell--options { flex-wrap: wrap; row-gap: 4px; }
+.sds-booklet-cell__options { display: flex; align-items: center; gap: 4px; width: 100%; font-size: 0.75rem; }
+.sds-booklet-cell__options .mud-input-control { margin: 0 !important; }
+.sds-booklet-cell__options input { font-family: monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.sds-booklet-cell__options--changed { color: var(--mud-palette-secondary-darken); font-weight: 600; }

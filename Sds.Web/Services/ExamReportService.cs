@@ -27,7 +27,8 @@ public class ExamReportService(
     /// A'daki a. sorunun kendi kitapçığındaki karşılığına verdiği cevaptır (boş = ' ').
     /// A kitapçığı aynen döner; eşleştirmesi olmayan kitapçık için null (öğrenci sayılmaz).
     /// </summary>
-    public static string? ToAOrder(string booklet, string answers, IReadOnlyDictionary<string, Dictionary<int, int>> map, int questionCount)
+    public static string? ToAOrder(string booklet, string answers, IReadOnlyDictionary<string, Dictionary<int, int>> map, int questionCount,
+        IReadOnlyDictionary<string, Dictionary<int, string>>? options = null)
     {
         var letter = (booklet ?? string.Empty).Trim().ToUpperInvariant();
         if (letter == "A")
@@ -35,12 +36,13 @@ public class ExamReportService(
         if (!map.ContainsKey(letter))
             return null;
 
-        // Kayıtlı karakter aynen taşınır: boş / çift / geçersiz ayrımı A sırasında da korunur
+        // Kayıtlı karakter aynen taşınır: boş / çift / geçersiz ayrımı A sırasında da korunur.
+        // Görev 43-A: şık harfi ana kitapçığın şıkkına çevrilir (şık eşlemesi yoksa aynen).
         var result = new char[questionCount];
         for (var a = 1; a <= questionCount; a++)
         {
             result[a - 1] = LearningOutcomeService.FromAQuestionNo(map, letter, a) is int questionNo
-                ? OptikMarks.StoredAt(answers, questionNo)
+                ? BookletOptions.ToA(OptikMarks.StoredAt(answers, questionNo), BookletOptions.MapFor(options, letter, questionNo))
                 : OptikMarks.StoredBlank;
         }
         return new string(result);
@@ -48,17 +50,18 @@ public class ExamReportService(
 
     /// <summary>
     /// Tüm kitapçıkları A'ya göre birleştirip mevcut soru analizini (QuestionAnalysisService.Analyze)
-    /// A anahtarıyla çalıştırır. İptal bilgisi A anahtarından gelir.
+    /// A anahtarıyla çalıştırır. İptal bilgisi A anahtarından gelir. Görev 43-A: options verilirse şıklar da A'ya çevrilir.
     /// </summary>
     public static BookletAnalysis AnalyzeMerged(
         IReadOnlyDictionary<string, List<AnswerKeyQuestion>> keys,
         IReadOnlyDictionary<string, Dictionary<int, int>> map,
-        IEnumerable<StudentAnswers> students)
+        IEnumerable<StudentAnswers> students,
+        IReadOnlyDictionary<string, Dictionary<int, string>>? options = null)
     {
         var keyA = keys.TryGetValue("A", out var k) ? k : [];
         var questionCount = keyA.Count == 0 ? 0 : keyA.Max(q => q.QuestionNo);
         var answers = students
-            .Select(s => ToAOrder(s.Booklet, s.Answers, map, questionCount))
+            .Select(s => ToAOrder(s.Booklet, s.Answers, map, questionCount, options))
             .OfType<string>()
             .ToList();
         return QuestionAnalysisService.Analyze("A", keyA, answers);
@@ -186,11 +189,13 @@ public class ExamReportService(
             var keys = AnswerKeyService.ToKeys(await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).ToListAsync());
             var map = await LearningOutcomeService.LoadMapAsync(db, examId);
             var students = await LearningOutcomeService.LoadStudentAnswersAsync(db, examId);
-            var merged = AnalyzeMerged(keys, map, students);
+            // Görev 43-A: şık eşlemesi (yoksa boş → eski sonuçlar aynı)
+            var optionMap = await LearningOutcomeService.LoadOptionMapAsync(db, examId);
+            var merged = AnalyzeMerged(keys, map, students, optionMap);
             questions = CalculateQuestionSuccess(keys, map, students, merged);
             options = ToOptionRows(merged);
             mergedStats = merged.Questions;
-            mapWarnings = LearningOutcomeService.FindKeyConflicts(keys, map);
+            mapWarnings = LearningOutcomeService.FindKeyConflicts(keys, map, optionMap);
             cancelled = questions.Where(q => q.IsCancelled).Select(q => q.QuestionNo).ToList();
             questionCount = exam.QuestionCount;
         }
