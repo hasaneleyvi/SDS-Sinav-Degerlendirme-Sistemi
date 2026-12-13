@@ -88,6 +88,10 @@ Adres yukarıdaki **Canlı sürüm** satırına yazılır. Ücretsiz planda veri
 
 İmaj: kökteki `Dockerfile` (.NET 10 SDK ile yayın, `aspnet:10.0` çalışma imajı; Türkçe kültür `tr-TR`, `TZ=Europe/Istanbul`,
 Türkçe karakterli yazı tipleri, `PORT` ortam değişkeni, ters vekil için `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`).
+**Görev 48:** imaj canlı demo içindir; varsayılanı `Sds__DemoVerisiYukle=true` (Dockerfile). Böylece servis Blueprint'siz
+("New → Web Service") açılsa da demo verisi Development'takiyle aynıdır (2024-2025 Güz, 2025-2026 Bahar kapalı dönemleri, Bulut Bilişim
+Ara Sınav + Final, Dönem Değerlendirme 63,20 …; sadece Development'a özel ek fakülteler yok). Temiz kurulum isteniyorsa panelde
+`Sds__DemoVerisiYukle=false`. Hangi kipin çalıştığı açılış günlüğünde yazar: `Açılış verisi: demo verisi (veritabanı boşsa)`.
 Yerelde denemek için (Docker kuruluysa):
 
 ```powershell
