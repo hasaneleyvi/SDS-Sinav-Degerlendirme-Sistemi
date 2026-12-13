@@ -9,17 +9,29 @@ public static class PasswordPolicy
 {
     public const int MinimumLength = 8;
 
-    public sealed record Rule(string Text, Func<string, bool> IsMet);
+    /// <summary>
+    /// Bir kural: ekran metni, sunucu denetimi (<see cref="IsMet"/>) ve Görev 44-B anlık kontrolü için
+    /// aynı kuralın tarayıcıdaki karşılığı (<see cref="ClientPattern"/>: JavaScript düzenli ifadesi, "u" bayrağıyla).
+    /// İkisinin aynı sonucu verdiği testle doğrulanır; sunucu denetimi her zaman <see cref="IsMet"/>'tir.
+    /// </summary>
+    public sealed record Rule(string Text, Func<string, bool> IsMet, string ClientPattern);
 
     /// <summary>Ekranda gösterilen ve sunucuda denetlenen kurallar (sıra aynı).</summary>
     public static readonly IReadOnlyList<Rule> Rules =
     [
-        new($"En az {MinimumLength} karakter", p => p.Length >= MinimumLength),
-        new("En az bir büyük harf (A–Z)", p => p.Any(char.IsUpper)),
-        new("En az bir küçük harf (a–z)", p => p.Any(char.IsLower)),
-        new("En az bir rakam (0–9)", p => p.Any(char.IsDigit)),
-        new("En az bir özel karakter (ör. * ! @ # ? -)", p => p.Any(IsSpecial)),
+        new($"En az {MinimumLength} karakter", p => p.Length >= MinimumLength, "^[\\s\\S]{" + MinimumLength + ",}$"),
+        new("En az bir büyük harf (A–Z)", p => p.Any(char.IsUpper), "\\p{Lu}"),
+        new("En az bir küçük harf (a–z)", p => p.Any(char.IsLower), "\\p{Ll}"),
+        new("En az bir rakam (0–9)", p => p.Any(char.IsDigit), "\\p{Nd}"),
+        new("En az bir özel karakter (ör. * ! @ # ? -)", p => p.Any(IsSpecial), "[^\\p{L}\\p{Nd}\\s]"),
     ];
+
+    /// <summary>Görev 44-B: "Yeni şifre (tekrar)" altındaki satırın metni.</summary>
+    public const string MatchText = "Şifreler eşleşiyor";
+
+    /// <summary>Tekrar alanı boş değilse ve yeni şifreyle aynıysa eşleşir (ekrandaki satır; sunucudaki [Compare] aynen kalır).</summary>
+    public static bool Matches(string? password, string? confirm) =>
+        !string.IsNullOrEmpty(confirm) && string.Equals(password, confirm, StringComparison.Ordinal);
 
     /// <summary>Harf, rakam ve boşluk dışındaki her karakter özel karakterdir.</summary>
     public static bool IsSpecial(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c);

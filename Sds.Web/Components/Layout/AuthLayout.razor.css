@@ -196,6 +196,45 @@
     color: #d32f2f;
 }
 
+/* Görev 44-B: şifre kuralları anlık kontrol listesi (Şifre Değiştir). Kompakt: iki sütun, son (uzun) kural tam satır.
+   Sağlanan kural yeşil ✓ (is-met), sağlanmayan kırmızı ✗ (is-unmet); renkler tema değişkenlerinden. */
+.auth-page ::deep .sds-password-rules {
+    list-style: none;
+    margin: 5px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    row-gap: 1px;
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+    .auth-page ::deep .sds-password-rules .sds-rule:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+.auth-page ::deep .sds-rule {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+}
+
+    .auth-page ::deep .sds-rule.is-met {
+        color: var(--mud-palette-success-darken, var(--mud-palette-success));
+    }
+
+    .auth-page ::deep .sds-rule.is-unmet {
+        color: var(--mud-palette-error);
+    }
+
+.auth-page ::deep .sds-rule-mark {
+    flex-shrink: 0;
+    width: 0.9em;
+    font-weight: 700;
+    text-align: center;
+}
+
 /* Alanların altında tek satır: solda "Şifremi Unuttum", sağda "Giriş Yap" (Login.razor) */
 .auth-page ::deep .auth-actions {
     display: flex;
