@@ -92,6 +92,9 @@ Türkçe karakterli yazı tipleri, `PORT` ortam değişkeni, ters vekil için `A
 ("New → Web Service") açılsa da demo verisi Development'takiyle aynıdır (2024-2025 Güz, 2025-2026 Bahar kapalı dönemleri, Bulut Bilişim
 Ara Sınav + Final, Dönem Değerlendirme 63,20 …; sadece Development'a özel ek fakülteler yok). Temiz kurulum isteniyorsa panelde
 `Sds__DemoVerisiYukle=false`. Hangi kipin çalıştığı açılış günlüğünde yazar: `Açılış verisi: demo verisi (veritabanı boşsa)`.
+**Görev 48-B:** imajda Blazor betiği (`/_framework/blazor.web.js`) olmalı; yoksa açılır listeler ve düğmeler çalışmaz. `Sds.Web.csproj`'daki
+`RequiresAspNetWebAssets=true` bunu garanti eder, Dockerfile betik yoksa derlemeyi durdurur. Kontrol: `https://<servis>/_framework/blazor.web.js` → 200.
+Oturum sadece sunucu yeniden başlayınca (uyku / yeni sürüm) düşer; giriş sayfası bunu yazar.
 Yerelde denemek için (Docker kuruluysa):
 
 ```powershell

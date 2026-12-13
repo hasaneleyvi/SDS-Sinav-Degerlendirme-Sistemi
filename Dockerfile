@@ -13,6 +13,10 @@ RUN dotnet restore Sds.Web/Sds.Web.csproj -r linux-x64
 # Kaynak kod (bin/obj, testler, yerel veritabanı ve yedekler .dockerignore ile dışarıda)
 COPY Sds.Web/ Sds.Web/
 RUN dotnet publish Sds.Web/Sds.Web.csproj -c Release -r linux-x64 --self-contained false --no-restore -o /app/publish
+# Görev 48-B: Blazor betiği yayın çıktısında yoksa imaj DERLENMEZ (önceden sessizce eksik kalıyordu → canlıda blazor.web.js 404,
+# açılır listeler / düğmeler çalışmıyordu). Neden ve çözüm: Sds.Web.csproj → RequiresAspNetWebAssets.
+RUN test -f /app/publish/wwwroot/_framework/blazor.web.js \
+    || (echo "HATA: _framework/blazor.web.js yayın çıktısında yok (RequiresAspNetWebAssets)" && exit 1)
 
 # ---------- 2) Çalışma ----------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final

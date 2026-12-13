@@ -5,6 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!-- Görev 48-B: Blazor'ın kendi betikleri (_framework/blazor.web.js) Microsoft.AspNetCore.App.Internal.Assets paketinden gelir;
+         SDK bu paketi restore sırasında projede .razor içerik dosyası GÖRÜRSE indirir. Dockerfile restore'u sadece .csproj
+         kopyalanmışken yaptığı için paket inmiyor, canlıda blazor.web.js 404 oluyordu (etkileşimli hiçbir bileşen çalışmıyordu).
+         Açıkça true: restore hangi sırayla yapılırsa yapılsın paket iner. -->
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
 
   <ItemGroup>

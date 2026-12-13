@@ -8,12 +8,26 @@
 @inject IAuthService AuthService
 @inject NavigationManager Navigation
 @inject AppBootId BootId
+@inject StartupSettings Startup
+@inject IHostEnvironment HostEnvironment
 
 @* Statik SSR sayfa: form normal HTTP POST ile gönderilir, böylece cookie yazılabilir *@
 
 <PageTitle>Giriş - SDS</PageTitle>
 
 @* Görev 38-G: "Giriş Yap" başlığı ve "Sisteme erişim…" alt yazısı kaldırıldı (üstte SDS başlığı var); Giriş Yap düğmesi kaldı *@
+
+@if (_sessionEnded && _errorMessage is null)
+{
+    @* Görev 48-C: oturum sessizce düşmesin; nedeni yazılır (sunucu yeniden başladı / yedekten geri yüklendi) *@
+    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" data-test="session-ended">
+        Sunucu yeniden başlatıldığı için oturumunuz sona erdi. Lütfen tekrar giriş yapın.
+        @if (Startup.LoadDemoData && !HostEnvironment.IsDevelopment())
+        {
+            <div class="mt-1">Canlı demo sürümünde sunucu yeniden başlayınca (uyku veya yeni sürüm) demo verisi ve başlangıç şifreleri ilk hâline döner.</div>
+        }
+    </MudAlert>
+}
 
 @if (_errorMessage is not null)
 {
@@ -59,10 +73,13 @@
     private LoginInput Input { get; set; } = default!;
 
     private string? _errorMessage;
+    private bool _sessionEnded;
 
     protected override void OnInitialized()
     {
         Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+            _sessionEnded = AppBootId.ConsumeSessionEnded(HttpContext);
 
         // Zaten giriş yapmış kullanıcı bu sayfayı açarsa doğru sayfasına gönderilir
         if (HttpMethods.IsGet(HttpContext.Request.Method) && HttpContext.User.Identity?.IsAuthenticated == true)
