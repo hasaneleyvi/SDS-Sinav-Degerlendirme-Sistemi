@@ -66,6 +66,19 @@ public record AiBookletMatch(int QuestionNo, int? AQuestionNo, string? OptionMap
 
 public record AiBookletMapResult(string ModelName, string ModelVersion, IReadOnlyList<AiBookletMatch> Matches);
 
+/// <summary>
+/// Görev 43-C (madde 10): sınavın genel değerlendirmesi taslağı isteği. Data: Sınav Başarı Analiz Raporu'nun TOPLU sayıları (iyileştirme önerisiyle
+/// aynı istek, öğrenci kimliği yok); AcceptedImprovements: öğretim elemanının kabul ettiği iyileştirme önerileri (geçerli metin).
+/// </summary>
+public record AiEvaluationRequest(AiImprovementRequest Data, IReadOnlyList<string> AcceptedImprovements);
+
+/// <summary>Değerlendirme taslağının bir bölümü (başlık → metin) veya bir sorunun kısa değerlendirmesi (Heading = "S7").</summary>
+public record AiEvaluationSection(string Heading, string Text);
+
+/// <summary>Taslak: başlıklara göre bölümler + soru bazlı kısa değerlendirmeler. Sadece ÖNERİ: öğretim elemanı düzenler / siler / yeniden yazar.</summary>
+public record AiEvaluationResult(string ModelName, string ModelVersion, IReadOnlyList<AiEvaluationSection> Sections,
+    IReadOnlyList<AiEvaluationSection> QuestionNotes);
+
 /// <summary>Sağlayıcı hatası (bağlantı, kota, biçim). Mesaj kullanıcıya gösterilebilir (Türkçe).</summary>
 public class AiException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -103,6 +116,16 @@ public interface IAiService
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(DemoBookletMatcher.Suggest(request));
+    }
+
+    /// <summary>
+    /// Görev 43-C: sınavın genel değerlendirmesi taslağı (genel başarı, zorlanılan sorular, başarılı ÖÇ'ler, eksik kazanımlar, iyileştirme
+    /// önerileri + soru bazlı kısa değerlendirme). Sadece toplu sayılar gider. Varsayılan: kurallı deneme yazıcı (<see cref="DemoEvaluationWriter"/>).
+    /// </summary>
+    Task<AiEvaluationResult> DraftExamEvaluationAsync(AiEvaluationRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(DemoEvaluationWriter.Write(request));
     }
 }
 

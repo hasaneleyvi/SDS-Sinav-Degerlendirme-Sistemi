@@ -21,7 +21,7 @@ namespace Sds.Tests;
 /// Görev 29 (Yönerge §5, Kabul Kriteri 9): raporlar PDF + Excel + Word. Demo ile aynı veri: 2024-2025 Güz (ters dosyalar, eski ÖÇ3) ve
 /// 2025-2026 Bahar Bulut Bilişim (Ara Sınav ortalama 62,74; Dönem 63,20 / %82,5). Değerler: ekran servisi = PDF (PdfPig metni) = Excel (hücre) = Word (metin).
 /// </summary>
-public sealed class ReportTests : IDisposable
+public sealed partial class ReportTests : IDisposable
 {
     private const UserRole Role = UserRole.OgretimUyesi;
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");

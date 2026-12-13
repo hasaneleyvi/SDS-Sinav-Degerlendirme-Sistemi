@@ -163,6 +163,28 @@ public sealed class ClaudeAiService(HttpClient http, Func<AiRuntimeConfig> confi
         return new AiBookletMapResult(model, ApiVersion, matches);
     }
 
+    // ---------- 5) Sınavın genel değerlendirmesi taslağı (Görev 43-C) ----------
+
+    public async Task<AiEvaluationResult> DraftExamEvaluationAsync(AiEvaluationRequest request, CancellationToken cancellationToken = default)
+    {
+        var system = CommonRules + "\nGörev: sınavın TOPLU istatistiklerinden Türkçe, kısa bir genel değerlendirme taslağı yaz. Bölüm başlıkları SIRAYLA: " +
+            string.Join(" | ", EvaluationHeadings.Main) + ". Ayrıca her soru için tek cümlelik kısa değerlendirme (güçlük, ayırt edicilik, çeldirici). " +
+            "Sadece verilen sayıları kullan, sayı uydurma; veri yoksa 'ölçülmedi' yaz. Biçim: " +
+            "{\"sections\":[{\"heading\":\"Genel başarı durumu\",\"text\":\"…\"}],\"questionNotes\":[{\"heading\":\"S1\",\"text\":\"…\"}]}. " +
+            $"Eşikler: ÖÇ hedefi %{ImprovementRules.OutcomeTargetRate}, soru başarısı < %{ImprovementRules.QuestionWeakRate} zor; ayırt edicilik < {ImprovementRules.DiscriminationLow} zayıf.";
+        var user = "Sınav istatistikleri ve kabul edilen iyileştirme önerileri (JSON):\n" + JsonSerializer.Serialize(request, JsonOptions);
+        var (json, model) = await SendJsonAsync(system, user, cancellationToken);
+        static List<AiEvaluationSection> Read(JsonNode? node, string name) =>
+            Array(node, name)
+                .Select(s => new AiEvaluationSection(Str(s, "heading") ?? string.Empty, Str(s, "text") ?? string.Empty))
+                .Where(s => s.Heading.Length > 0 && s.Text.Length > 0)
+                .ToList();
+        var sections = Read(json, "sections");
+        if (sections.Count == 0)
+            throw new AiException("Yapay zekâ değerlendirme taslağı boş döndü.");
+        return new AiEvaluationResult(model, ApiVersion, sections, Read(json, "questionNotes"));
+    }
+
     // ---------- HTTP ----------
 
     private static readonly JsonSerializerOptions JsonOptions = new()

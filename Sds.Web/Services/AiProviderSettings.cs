@@ -227,4 +227,7 @@ public sealed class AiServiceRouter(AiProviderState state, IHttpClientFactory ht
 
     public Task<AiBookletMapResult> SuggestBookletMapAsync(AiBookletMapRequest request, CancellationToken cancellationToken = default) =>
         Active.SuggestBookletMapAsync(request, cancellationToken);
+
+    public Task<AiEvaluationResult> DraftExamEvaluationAsync(AiEvaluationRequest request, CancellationToken cancellationToken = default) =>
+        Active.DraftExamEvaluationAsync(request, cancellationToken);
 }

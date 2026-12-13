@@ -369,8 +369,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<ExamEvaluation>(e =>
         {
             e.HasIndex(x => x.ExamId).IsUnique();
-            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.Text).HasMaxLength(8000);
             e.Property(x => x.UpdatedByName).HasMaxLength(200);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.AiDraftText).HasMaxLength(8000);
+            e.Property(x => x.AiModel).HasMaxLength(200);
             e.HasOne(x => x.Exam).WithMany().HasForeignKey(x => x.ExamId).OnDelete(DeleteBehavior.Cascade);
         });
 

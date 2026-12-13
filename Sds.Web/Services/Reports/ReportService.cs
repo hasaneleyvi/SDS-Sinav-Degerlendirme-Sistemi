@@ -227,7 +227,7 @@ public class ReportService(
             Header = await CourseHeaderAsync(report.CourseId, ReportKind.Sinav, ExamText(report)),
             Code = ReportKinds.FileCode(ReportKind.Sinav),
             Subject = report.CourseCode,
-            Sections = ExamSections(report, await Bank.GetExamTrendsAsync(examId, userId, role))
+            Sections = ExamSections(report, await Bank.GetExamTrendsAsync(examId, userId, role), await evaluations.GetAsync(examId, userId, role))
         };
         return new ReportResult { Status = ReportStatus.Ok, Document = document, AuditTarget = AuditTargets.Exam, AuditTargetId = examId };
     }
@@ -236,7 +236,7 @@ public class ReportService(
     /// Sınav raporunun bölümleri (veritabanı yok; ekrandaki <see cref="ExamReport"/> nesnesinden). trends (Görev 32): analiz sayfasının
     /// "Soru Bankası" sütunuyla aynı önceki başarı; yoksa "Önceki başarı" sütunu "-".
     /// </summary>
-    public static List<ReportSection> ExamSections(ExamReport r, ExamRepeatTrends? trends = null)
+    public static List<ReportSection> ExamSections(ExamReport r, ExamRepeatTrends? trends = null, ExamEvaluationInfo? evaluation = null)
     {
         trends ??= ExamRepeatTrends.Empty;
         string Q(int no) => ExamLabels.QuestionLabel(no, r.OpenFrom);
@@ -414,7 +414,38 @@ public class ReportService(
                     ReportCell.Points(d.MaxPoints), ReportCell.Points(d.WeightedMax), ReportCell.Points(d.AverageEarned), ReportCell.Points(d.WeightedAverage)
                 ])));
         }
-        return [general.Build(), questions.Build(), outcomes.Build()];
+        var sections = new List<ReportSection> { general.Build(), questions.Build(), outcomes.Build() };
+        if (evaluation is not null)
+            sections.Add(EvaluationSection(evaluation));
+        return sections;
+    }
+
+    /// <summary>
+    /// Görev 43-C (madde 10): kaydedilmiş "Sınavın Genel Değerlendirmesi" + kaynak satırı (ekrandaki <see cref="ExamEvaluationInfo"/> ile aynı).
+    /// Metin satır satır paragraf; numaralı başlık satırları ("1. Genel başarı durumu") alt başlık olur. Kaydedilmemiş taslak rapora girmez.
+    /// </summary>
+    public static ReportSection EvaluationSection(ExamEvaluationInfo evaluation)
+    {
+        var section = new SectionBuilder("Sınavın Genel Değerlendirmesi");
+        if (!evaluation.HasText)
+            return section.Paragraph("Henüz değerlendirme yazılmadı.").Build();
+        var pairs = new List<(string, ReportCell)> { ("Kaynak", evaluation.SourceLabel) };
+        if (evaluation.AiModel is not null)
+            pairs.Add(("Yapay zekâ modeli", evaluation.AiModel));
+        pairs.Add(("Kaydeden", evaluation.UpdatedByName ?? "—"));
+        pairs.Add(("Kayıt tarihi", evaluation.UpdatedAt is DateTime at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", Tr) : "—"));
+        section.Pairs(pairs);
+        foreach (var raw in evaluation.Text!.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+                continue;
+            if (EvaluationHeadings.IsHeadingLine(line))
+                section.Heading(line);
+            else
+                section.Paragraph(line);
+        }
+        return section.Build();
     }
 
     // ---------- b) Öğrenci performansı (tek öğrenci, kimlik görünür) ve örnek kâğıtlar (toplu, kimlik gizli) ----------
@@ -842,7 +873,7 @@ public class ReportService(
         {
             foreach (var line in evaluation.Text.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0))
                 exam.Paragraph(line);
-            exam.Pairs(("Kaydeden", evaluation.UpdatedByName ?? "—"),
+            exam.Pairs(("Kaynak", evaluation.SourceLabel), ("Kaydeden", evaluation.UpdatedByName ?? "—"),
                 ("Tarih", evaluation.UpdatedAt is DateTime u ? u.ToLocalTime().ToString("dd.MM.yyyy HH:mm", Tr) : "—"));
         }
 

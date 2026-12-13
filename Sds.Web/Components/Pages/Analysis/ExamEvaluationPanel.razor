@@ -1,10 +1,12 @@
 @inject ExamEvaluationService Evaluations
 @inject ISnackbar Snackbar
 
-@* Görev 28-B: Sınavın Değerlendirmesi. Taslak kabul edilen önerilerden (ExamEvaluationService.BuildDraft); kaydetmek öğretim elemanının
-   kararıdır. Kapalı dönemde ve dersin eğitmeni olmayan kullanıcıda salt okunur. Yazdırmada kayıtlı metin görünür. *@
+@* Görev 28-B: Sınavın Değerlendirmesi. Görev 43-C (madde 10): genel değerlendirme — yapay zekâ taslağı (başlıklar: genel başarı, zorlanılan
+   sorular, başarılı ÖÇ'ler, eksik kazanımlar, iyileştirme önerileri + soru bazlı kısa değerlendirme), boş başlık şablonu veya kabul edilen
+   önerilerden taslak. Taslak KAYDEDİLMEZ; öğretim elemanı düzenler / ekler / siler / tamamen kendisi yazar ve "Kaydet" ile onaylar. Kaynak satırı
+   sunucuda belirlenir (ExamEvaluationService.DetermineSource) ve Sınav Başarı Analiz Raporu'na (PDF/Excel/Word) yazılır. *@
 
-<MudText Typo="Typo.h6" Class="mb-2">Sınavın Değerlendirmesi</MudText>
+<MudText Typo="Typo.h6" Class="mb-2">Sınavın Genel Değerlendirmesi</MudText>
 @if (_info is null)
 {
     <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-6" />
@@ -15,24 +17,68 @@ else if (_info.Ok)
         @if (_editing)
         {
             <div class="no-print">
-                <MudTextField T="string" @bind-Value="_text" Lines="8" Variant="Variant.Outlined" MaxLength="ExamEvaluationService.MaxLength"
+                <MudStack Row="true" Spacing="2" Class="mb-2" Wrap="Wrap.Wrap">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.AutoAwesome"
+                               Disabled="_busy" OnClick="PreviewAiAsync">Yapay zekâ ile taslak oluştur</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Checklist"
+                               Disabled="_busy" OnClick="DraftAsync">Kabul edilen önerilerden taslak</MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Article"
+                               Disabled="_busy" OnClick="UseTemplate">Boş başlık şablonu</MudButton>
+                    @if (_undoText is not null)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Undo" Disabled="_busy"
+                                   OnClick="Undo">Önceki metne dön</MudButton>
+                    }
+                </MudStack>
+
+                @if (_preview is not null)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                        Yapay zekâya (@_preview.Provider) sadece sınavın toplu sayıları gider; öğrenci adı / numarası gönderilmez.
+                        @if (_preview.Masking is { Total: > 0 } m)
+                        {
+                            <span> Maskelenen: @m.Summary.</span>
+                        }
+                        Taslak kaydedilmez; düzenleyip "Kaydet" ile onaylarsınız.
+                    </MudAlert>
+                    <MudExpansionPanels Dense="true" Class="mb-2">
+                        <MudExpansionPanel Text="Gönderilecek veriyi göster">
+                            <pre style="white-space: pre-wrap; font-size: .8rem; max-height: 260px; overflow: auto;">@_preview.MaskedText</pre>
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                    <MudStack Row="true" Spacing="2" Class="mb-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="_busy" OnClick="SendAiAsync">Gönder ve Taslak Oluştur</MudButton>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="() => _preview = null">Vazgeç</MudButton>
+                    </MudStack>
+                }
+                @if (_busy)
+                {
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mb-2" />
+                }
+                @if (_draftModel is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-1">
+                        Yapay zekâ taslağı (@_draftModel) aşağıda — sadece öneri: düzenleyin, ekleyin, silin veya tamamen kendiniz yazın.
+                    </MudText>
+                }
+
+                <MudTextField T="string" @bind-Value="_text" Lines="14" Variant="Variant.Outlined" MaxLength="ExamEvaluationService.MaxLength"
                               Counter="ExamEvaluationService.MaxLength" Placeholder="Sınavın genel değerlendirmesini ve kararlaştırılan önlemleri yazın." />
                 <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.AutoAwesome"
-                               Disabled="_busy" OnClick="DraftAsync">Kabul edilen önerilerden taslak oluştur</MudButton>
                     <MudSpacer />
                     <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="_busy" OnClick="Cancel">Vazgeç</MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="@(_busy || string.IsNullOrWhiteSpace(_text))"
                                OnClick="SaveAsync">Kaydet</MudButton>
                 </MudStack>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1">
-                    Taslak kaydedilmez; metni düzenleyip "Kaydet" ile kaydedin. Kim ve ne zaman kaydettiği saklanır.
+                    Taslaklar kaydedilmez; metni düzenleyip "Kaydet" ile kaydedin. Kaydedilen metin Sınav Başarı Analiz Raporu'na (PDF / Excel / Word)
+                    kaynak satırıyla eklenir. Kim ve ne zaman kaydettiği saklanır.
                 </MudText>
             </div>
         }
         else
         {
-            @if (string.IsNullOrWhiteSpace(_info.Text))
+            @if (!_info.HasText)
             {
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">Henüz değerlendirme yazılmadı.</MudText>
             }
@@ -40,13 +86,14 @@ else if (_info.Ok)
             {
                 <div style="white-space: pre-wrap;">@_info.Text</div>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
-                    Kaydeden: @_info.UpdatedByName · @_info.UpdatedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    Kaynak: @_info.SourceLabel@(_info.AiModel is null ? "" : $" ({_info.AiModel})")
+                    · Kaydeden: @_info.UpdatedByName · @_info.UpdatedAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
                 </MudText>
             }
             @if (_info.CanEdit)
             {
                 <MudButton Class="no-print mt-2" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Edit"
-                           OnClick="StartEdit">@(string.IsNullOrWhiteSpace(_info.Text) ? "Değerlendirme Yaz" : "Düzenle")</MudButton>
+                           OnClick="StartEdit">@(_info.HasText ? "Düzenle" : "Değerlendirme Yaz")</MudButton>
             }
             else if (_info.ReadOnlyReason is not null)
             {
@@ -67,6 +114,9 @@ else if (_info.Ok)
     private bool _editing;
     private bool _busy;
     private string? _text;
+    private string? _undoText;
+    private string? _draftModel;
+    private AiSendPreview? _preview;
     private int _userId;
     private UserRole _role;
 
@@ -81,10 +131,66 @@ else if (_info.Ok)
     private void StartEdit()
     {
         _text = _info?.Text;
+        _undoText = null;
+        _draftModel = null;
+        _preview = null;
         _editing = true;
     }
 
-    private void Cancel() => _editing = false;
+    private void Cancel()
+    {
+        _editing = false;
+        _preview = null;
+    }
+
+    // Taslak metni kutuya koyar; önceki metin "Önceki metne dön" ile geri alınabilir (hiçbir şey kaydedilmez)
+    private void Replace(string text)
+    {
+        if (!string.IsNullOrWhiteSpace(_text) && _text != text)
+            _undoText = _text;
+        _text = text;
+    }
+
+    private void Undo()
+    {
+        _text = _undoText;
+        _undoText = null;
+        _draftModel = null;
+    }
+
+    private void UseTemplate()
+    {
+        Replace(EvaluationHeadings.EmptyTemplate());
+        _draftModel = null;
+    }
+
+    private async Task PreviewAiAsync()
+    {
+        _busy = true;
+        var preview = await Evaluations.PreviewAiAsync(ExamId, _userId, _role);
+        _busy = false;
+        if (preview.Status != ExamFileStatus.Ok)
+        {
+            Snackbar.Add(string.Join(" ", preview.Errors.DefaultIfEmpty("Taslak oluşturulamaz.")), Severity.Warning);
+            return;
+        }
+        _preview = preview;
+    }
+
+    private async Task SendAiAsync()
+    {
+        _busy = true;
+        var result = await Evaluations.DraftWithAiAsync(ExamId, _userId, _role);
+        _busy = false;
+        _preview = null;
+        if (!result.Ok)
+        {
+            Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("Taslak oluşturulamadı.")), Severity.Warning);
+            return;
+        }
+        Replace(result.Text!);
+        _draftModel = result.Model;
+    }
 
     private async Task DraftAsync()
     {
@@ -96,7 +202,8 @@ else if (_info.Ok)
             Snackbar.Add(string.Join(" ", result.Errors.DefaultIfEmpty("Taslak oluşturulamadı.")), Severity.Warning);
             return;
         }
-        _text = result.Text;
+        Replace(result.Text!);
+        _draftModel = null;
     }
 
     private async Task SaveAsync()
