@@ -26,9 +26,13 @@ public sealed class BackupSettings
     public string Directory { get; init; } = string.Empty;
     public bool AutomaticBackup { get; init; } = true;
 
-    public static BackupSettings FromConfiguration(IConfiguration configuration, string contentRoot) => new()
+    public static BackupSettings FromConfiguration(IConfiguration configuration, string contentRoot) =>
+        FromConfiguration(configuration, StorageSettings.FromConfiguration(configuration, contentRoot));
+
+    /// <summary>Görev 45-A: klasör <see cref="StorageSettings.BackupDirectory"/> (Yedekleme:Klasor; göreli ise Sds:VeriKlasoru'na göre).</summary>
+    public static BackupSettings FromConfiguration(IConfiguration configuration, StorageSettings storage) => new()
     {
-        Directory = Path.GetFullPath(Path.Combine(contentRoot, configuration["Yedekleme:Klasor"] is { Length: > 0 } folder ? folder : "Backups")),
+        Directory = storage.BackupDirectory,
         AutomaticBackup = configuration.GetValue("Yedekleme:OtomatikYedek", true)
     };
 }

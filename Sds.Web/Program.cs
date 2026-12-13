@@ -13,6 +13,12 @@ using Sds.Web.Services.Reports;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Görev 45-A (T6): kalıcı dosyalar (veritabanı, yedekler, anahtarlar) ayardan / ortam değişkeninden (Sds__VeriKlasoru vb.).
+// Çözülmüş bağlantı dizesi yapılandırmaya yazılır; veritabanını kullanan her yer aynı dosyayı görür.
+var storage = StorageSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+storage.Apply(builder.Configuration);
+builder.Services.AddSingleton(storage);
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -23,7 +29,7 @@ builder.Services.AddTransient<MudBlazor.MudLocalizer, Sds.Web.Components.Layout.
 
 // optionsLifetime Singleton: hata kaydı servisi (singleton) kendi bağlantısını aynı ayarlarla açabilsin
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")),
+    options.UseSqlite(storage.ConnectionString),
     contextLifetime: ServiceLifetime.Scoped, optionsLifetime: ServiceLifetime.Singleton);
 
 // İşlem (denetim) kaydı ve hata kaydı (Görev 22-A)
@@ -101,8 +107,7 @@ builder.Services.AddSingleton(emailSettings);
 if (emailSettings.ShouldUseSmtp(builder.Environment.IsProduction()))
     builder.Services.AddSingleton<IEmailService, SmtpEmailService>();
 else
-    builder.Services.AddSingleton<IEmailService>(_ => new FileEmailService(
-        Path.Combine(builder.Environment.ContentRootPath, "App_Data", "GidenEpostalar"), emailSettings));
+    builder.Services.AddSingleton<IEmailService>(_ => new FileEmailService(storage.EmailDirectory, emailSettings));
 builder.Services.AddScoped<TemporaryPasswordMailer>();
 builder.Services.AddScoped<GradingRuleService>();
 builder.Services.AddScoped<TermEvaluationService>();
@@ -126,7 +131,8 @@ var aiSettings = AiSettings.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(aiSettings);
 builder.Services.AddDataProtection()
     .SetApplicationName("SDS")
-    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "Anahtarlar")));
+    // Görev 45-A: anahtar halkası kalıcı klasörde (Sds:VeriKlasoru/Anahtarlar veya Sds:AnahtarKlasoru); hiçbir açılışta silinmez
+    .PersistKeysToFileSystem(new DirectoryInfo(storage.KeyDirectory));
 builder.Services.AddHttpClient(ClaudeAiService.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(3));
 builder.Services.AddSingleton<AiProviderState>();
 builder.Services.AddSingleton<IAiService, AiServiceRouter>();
@@ -149,14 +155,15 @@ builder.Services.AddScoped<QuestionBankService>();
 // Görev 32: örnek kâğıtlar (analiz sayfası ve rapor aynı seçim)
 builder.Services.AddScoped<SamplePaperService>();
 // Yedekleme / geri yükleme (Görev 30-B, Yönerge §6): klasör appsettings "Yedekleme:Klasor" (varsayılan Sds.Web/Backups)
-builder.Services.AddSingleton(BackupSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath));
+builder.Services.AddSingleton(BackupSettings.FromConfiguration(builder.Configuration, storage));
 builder.Services.AddScoped<BackupService>();
 
 var app = builder.Build();
 
-// Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir.
-// Production'da veya ayar kapalıyken hiçbir şey silinmez (veriler kalıcı saklanır).
-if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DemoVerisiniSifirla"))
+// Demo verisi sıfırlama: SADECE geliştirme ortamında ve ayar açıksa veritabanı silinir (StorageSettings.ShouldResetDatabase).
+// Production'da veya ayar kapalıyken hiçbir şey silinmez (veriler kalıcı saklanır); yedekler ve anahtarlar hiçbir ortamda silinmez.
+Console.WriteLine($"Ortam: {app.Environment.EnvironmentName} · {storage.Describe()}");
+if (StorageSettings.ShouldResetDatabase(app.Environment, app.Configuration))
 {
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureDeletedAsync();
