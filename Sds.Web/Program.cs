@@ -252,6 +252,14 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
+// Görev 47-B: sağlık kontrolü (Render "Health Check Path"). Giriş gerektirmez; sadece veritabanına bağlanılabiliyor mu bakar,
+// hiçbir kişisel veri / sayı döndürmez. Bağlanamazsa 503 → barındırıcı uygulamayı yeniden başlatır.
+app.MapGet("/saglik", async (AppDbContext db) =>
+    await db.Database.CanConnectAsync()
+        ? Results.Ok(new { durum = "Sağlıklı" })
+        : Results.Json(new { durum = "Veritabanına bağlanılamıyor" }, statusCode: StatusCodes.Status503ServiceUnavailable))
+    .AllowAnonymous();
+
 // Çıkış: interaktif bileşen cookie silemediği için normal form post ile bu endpoint çağrılır
 // Antiforgery token'ı başka sitelerin kullanıcıyı habersizce çıkış yaptırmasını engeller
 app.MapPost("/cikis", async (HttpContext context, IAntiforgery antiforgery, IAuditService audit, AppDbContext db) =>

@@ -1,0 +1,25 @@
+# SDS — Render.com Blueprint (Görev 47-B). Ücretsiz web servisi, Dockerfile ile, GitHub deposunun master dalından.
+# DİKKAT (ücretsiz plan): kalıcı disk yok. Servis 15 dk istek gelmezse uyur; uyanınca / yeniden başlatılınca / yeni sürümde
+# /app/veri sıfırdan başlar → veritabanı boş açılır, demo verisi ve başlangıç hesapları YENİDEN kurulur (yapılan değişiklikler kaybolur).
+services:
+  - type: web
+    name: sds-sinav-degerlendirme
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /saglik
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Sds__VeriKlasoru
+        value: /app/veri
+      - key: Sds__DemoVerisiYukle
+        value: "true"
+      # Başlangıç hesaplarının ortak geçici şifresi: değeri Render panelinde girilir (kodda / git'te YOK).
+      # Şifre kuralına uymalı: en az 8 karakter, büyük + küçük harf, rakam, özel karakter.
+      - key: Sds__BaslangicSifresi
+        sync: false

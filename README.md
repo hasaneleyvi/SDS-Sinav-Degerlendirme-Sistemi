@@ -146,3 +146,13 @@ dotnet Sds.Web.dll
 
 `dotnet run` yerine yayınlanmış çıktı kullanılır (`launchSettings.json` ortamı Development'a çeker; MudBlazor dosyaları yayın çıktısında).
 `appsettings.Development.json` yayına girer ama Production'da okunmaz. Yerel `Backups/` ve `App_Data/` yayına girmez.
+
+### Sağlık kontrolü ve ücretsiz barındırma (Görev 47-B)
+
+- `GET /saglik` giriş gerektirmez; veritabanına bağlanılabiliyorsa `200 {"durum":"Sağlıklı"}`, değilse `503`. Kişisel veri veya sayı döndürmez.
+- `render.yaml` (Render.com Blueprint): ücretsiz plan, Docker, `healthCheckPath: /saglik`, `ASPNETCORE_ENVIRONMENT=Production`,
+  `Sds__VeriKlasoru=/app/veri`, `Sds__DemoVerisiYukle=true`; `Sds__BaslangicSifresi` değeri **panelden** girilir (`sync: false`, dosyada yok).
+- **Ücretsiz planda kalıcı disk yoktur.** Servis ~15 dakika istek gelmezse uyur; uyanınca, yeniden başlatılınca veya yeni sürüm
+  yayınlanınca `/app/veri` boş başlar: veritabanı, yedekler ve yapay zekâ ayarı **sıfırlanır**, demo verisi ve başlangıç hesapları
+  **yeniden kurulur** (ilk girişte şifre değişimi yine zorunlu). Canlı sürüm bu yüzden **deneme / sunum** içindir; kalıcı kullanım için
+  kalıcı diskli plan ve `Sds__DemoVerisiYukle=false` gerekir. Uyuyan servisin ilk açılışı 30–60 saniye sürebilir.
