@@ -573,6 +573,10 @@ public class LearningOutcomeService(AppDbContext db, IExamService examService, C
         if (access.Status != CourseAccessStatus.Allowed)
             return Fail(ExamFileService.MapStatus(access.Status));
 
+        // Görev 43-E: anahtarı onaylanmamış kitapçık varken sınav tamamlanmaz (sunucuda)
+        if (await AnswerKeyService.MissingBookletsAsync(db, examId) is { Count: > 0 } missingKeys)
+            return Fail(ExamFileStatus.Invalid, AnswerKeyService.NotApprovedMessage(missingKeys));
+
         var map = await GetBookletMapAsync(examId, userId, role);
         if (map.Required && !map.Saved)
             return Fail(ExamFileStatus.Invalid, "Önce kitapçık soru eşleştirmesini kaydedin.");

@@ -124,7 +124,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
 
     public async Task<SaveBookletResult> SaveBookletAsync(
         int examId, AnswerKeySettings settings, string booklet,
-        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null)
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null, string? method = null)
     {
         var access = await examService.GetExamForEditAsync(examId, userId, role);
         if (access.Status != CourseAccessStatus.Allowed)
@@ -210,7 +210,7 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
         var multiple = answers.Count(a => NormalizeAnswer(a).Length > 1);
         await _audit.LogExamAsync(AuditAction.AnswerKeySaved, userId, examId, ExamAudit.WithReason(
             $"cevap anahtarı {(isChange ? "değiştirildi" : "oluşturuldu")} — Kitapçık {booklet} ({questionCount} soru" +
-            (settings.AllowMultipleCorrect ? $"; birden fazla doğru şık açık, {multiple} soruda birden çok doğru" : "") + ").", reason));
+            (settings.AllowMultipleCorrect ? $"; birden fazla doğru şık açık, {multiple} soruda birden çok doğru" : "") + (method is null ? "" : $"; yöntem: {method}") + ").", reason));
 
         // Düzenleme modu: yeni anahtarla yeniden puanla. ScoreAdjustment ayrı tabloda olduğu için
         // bonus, manuel puan ve proje notu korunur (iptal edilen soruyla aynı mantık).
@@ -341,6 +341,44 @@ public class AnswerKeyService(AppDbContext db, IExamService examService, IScorin
 
     private static List<string> SplitSaved(string saved) =>
         saved.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+    // ---------- Görev 43-E (madde 3): anahtar onaylanmadan değerlendirme yok ----------
+
+    /// <summary>
+    /// Kaydedilmemiş (onaylanmamış) kitapçıklar. Anahtar hangi yolla gelirse gelsin (optik dosyasındaki anahtar satırı, elle giriş, yapay zekâ
+    /// önerisi) ekranda gösterilir ve sadece "Kitapçığı Kaydet" / "Anahtarı Onayla" ile kaydedilir; kayıtsız kitapçık varken puanlama ve
+    /// tamamlama SUNUCUDA reddedilir (tek kural; <see cref="ScoringService.ScoreExamAsync"/>, <see cref="LearningOutcomeService.CompleteExamAsync"/>).
+    /// </summary>
+    public static List<string> MissingBooklets(int bookletCount, string? keyBookletsSaved)
+    {
+        var saved = SplitSaved(keyBookletsSaved ?? string.Empty);
+        return "ABCD".Take(Math.Clamp(bookletCount, 1, 4)).Select(c => c.ToString()).Where(b => !saved.Contains(b)).ToList();
+    }
+
+    /// <summary>Sınavın onaylanmamış kitapçıkları (açık uçlu sınavda anahtar yok → boş).</summary>
+    public static async Task<List<string>> MissingBookletsAsync(AppDbContext db, int examId)
+    {
+        var exam = await db.Exams.AsNoTracking().Where(e => e.Id == examId)
+            .Select(e => new { e.Format, e.BookletCount, e.KeyBookletsSaved }).FirstAsync();
+        if (!MixedExam.HasMultipleChoice(exam.Format))
+            return [];
+        // Anahtar satırları sadece kaydet/onayla yolundan yazılır; eski veride KeyBookletsSaved boş olabilir → kayıtlı anahtar da onay sayılır
+        var stored = await db.AnswerKeyItems.AsNoTracking().Where(k => k.ExamId == examId).Select(k => k.Booklet).Distinct().ToListAsync();
+        return MissingBooklets(exam.BookletCount, string.Join(",", SplitSaved(exam.KeyBookletsSaved).Concat(stored)));
+    }
+
+    public static string NotApprovedMessage(IReadOnlyCollection<string> missing) =>
+        $"Cevap anahtarı onaylanmadı: {string.Join(", ", missing.Select(b => $"Kitapçık {b}"))} kaydedilmedi. Anahtarı kontrol edip " +
+        "\"Kitapçığı Kaydet\" (yapay zekâda \"Anahtarı Onayla\") ile onaylayın; onaylanmadan değerlendirme başlamaz.";
+
+    /// <summary>İşlem kaydındaki yöntem metni (ekrandaki seçimle aynı adlar).</summary>
+    public static class Methods
+    {
+        public static string Optik(int lineNumber, bool edited) =>
+            $"optik dosyasındaki anahtar satırı (satır {lineNumber}){(edited ? ", öğretim elemanınca düzeltildi" : "")}";
+        public const string Manual = "elle giriş";
+        public const string Ai = "soru dosyasından yapay zekâ önerisi, öğretim elemanınca onaylandı";
+    }
 
     private static OptikLineOption ToOption(OptikRecord r)
     {

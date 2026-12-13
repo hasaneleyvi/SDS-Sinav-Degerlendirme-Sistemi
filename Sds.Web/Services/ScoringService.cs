@@ -137,6 +137,9 @@ public class ScoringService(AppDbContext db, IExamService examService) : IScorin
 
         if (!await db.AnswerKeyItems.AnyAsync(k => k.ExamId == examId))
             return new ScoringResult { Status = ExamFileStatus.Invalid, Errors = ["Cevap anahtarı kaydedilmemiş."] };
+        // Görev 43-E: her kitapçığın anahtarı onaylanmış (kaydedilmiş) olmalı
+        if (await AnswerKeyService.MissingBookletsAsync(db, examId) is { Count: > 0 } missing)
+            return new ScoringResult { Status = ExamFileStatus.Invalid, Errors = [AnswerKeyService.NotApprovedMessage(missing)] };
 
         var scores = await RescoreAsync(db, examId);
         return new ScoringResult

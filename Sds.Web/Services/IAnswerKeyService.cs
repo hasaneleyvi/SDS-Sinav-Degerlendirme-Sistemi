@@ -55,7 +55,7 @@ public interface IAnswerKeyService
     /// </summary>
     Task<SaveBookletResult> SaveBookletAsync(
         int examId, AnswerKeySettings settings, string booklet,
-        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null);
+        IReadOnlyList<string> answers, IReadOnlyList<decimal>? points, int userId, UserRole role, string? reason = null, string? method = null);
 
     /// <summary>
     /// Henüz kitapçık kaydedilmemişken ayarları (maks. puan, kitapçık sayısı, dinamik puan, çoklu doğru)

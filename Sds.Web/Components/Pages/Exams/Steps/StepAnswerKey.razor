@@ -82,6 +82,15 @@ else
         </MudText>
     }
 
+    @* Görev 43-E (madde 3): üç yöntem (optik anahtar satırı / manuel / yapay zekâ) — anahtar her zaman gösterilir, onaylanmadan değerlendirme yok *@
+    @if (Letters.Where(l => !_booklets[l].Locked).ToList() is { Count: > 0 } pending)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+            Onay bekleyen kitapçık: @string.Join(", ", pending). Anahtar hangi yöntemle gelirse gelsin (optik dosyasındaki anahtar satırı,
+            manuel giriş veya soru dosyasından yapay zekâ) kontrol edip kaydetmeden değerlendirme (puanlama) başlamaz.
+        </MudAlert>
+    }
+
     @foreach (var letter in Letters)
     {
         var booklet = _booklets[letter];
@@ -161,6 +170,10 @@ else
                             <MudSelectItem T="int" Value="option.LineNumber">@option.Label</MudSelectItem>
                         }
                     </MudSelect>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">
+                        Cevaplar optik dosyasındaki anahtar satırından dolduruldu (henüz kaydedilmedi). Kontrol edin, gerekirse düzeltin ve
+                        "Kitapçığı Kaydet" ile onaylayın; onaylanmadan değerlendirme başlamaz.
+                    </MudText>
                 }
 
                 <div style="overflow-x: auto;">
@@ -407,6 +420,22 @@ else
         }
     }
 
+    // Görev 43-E: işlem kaydı için yöntem (optik satırı seçildiyse ve cevaplar elle değiştirildiyse "düzeltildi")
+    private string MethodOf(BookletEdit edit)
+    {
+        if (edit.Mode != "optik")
+            return AnswerKeyService.Methods.Manual;
+        var line = _state!.OptikLines.FirstOrDefault(l => l.LineNumber == edit.SelectedLine);
+        if (line is null)
+            return AnswerKeyService.Methods.Manual;
+        var edited = edit.Answers.Select((a, q) => (a, q)).Any(x =>
+        {
+            var c = x.q < line.Answers.Length ? line.Answers[x.q] : ' ';
+            return x.a != (c == ' ' ? string.Empty : c.ToString());
+        });
+        return AnswerKeyService.Methods.Optik(line.LineNumber, edited);
+    }
+
     private void ApplyOptikLine(BookletEdit edit, int lineNumber)
     {
         edit.SelectedLine = lineNumber;
@@ -510,7 +539,7 @@ else
         var user = (await AuthState).User;
         var settings = new AnswerKeySettings(_maxScore, _bookletCount, _dynamic, _multiple);
         var result = await AnswerKeys.SaveBookletAsync(
-            ExamId, settings, letter, edit.Answers, _dynamic ? null : edit.Points, user.GetUserId(), user.GetRole(), reason);
+            ExamId, settings, letter, edit.Answers, _dynamic ? null : edit.Points, user.GetUserId(), user.GetRole(), reason, MethodOf(edit));
         _busy = false;
 
         if (!result.Ok)

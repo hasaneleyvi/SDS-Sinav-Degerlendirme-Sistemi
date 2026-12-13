@@ -315,7 +315,7 @@ public class AiAnswerKeyService(
             : drafts.Select(d => byNo.TryGetValue(d.QuestionNo, out var r) ? r.Points ?? 0 : 0).ToList();
 
         // Mevcut "Kitapçığı Kaydet" mantığı: doğrulama, yeniden puanlama (tamamlanmış sınavda gerekçeyle), not geçmişi
-        var saved = await answerKeys.SaveBookletAsync(examId, settings, booklet, answers, points, userId, role, reason);
+        var saved = await answerKeys.SaveBookletAsync(examId, settings, booklet, answers, points, userId, role, reason, AnswerKeyService.Methods.Ai);
         if (!saved.Ok)
             return new AiApproveResult { Status = saved.Status, Errors = saved.Errors };
 
