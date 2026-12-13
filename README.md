@@ -5,7 +5,7 @@ MÜDEK sürekli iyileştirme sürecini destekleyen ve resmi raporları PDF / Exc
 
 - **Kurum:** Selçuk Üniversitesi · Teknoloji Fakültesi · Bilgisayar Mühendisliği
 - **Danışman:** Doç. Dr. İlkay ÇINAR
-- **Canlı sürüm:** (eklenecek)
+- **Canlı sürüm:** https://sds-sinav-degerlendirme.onrender.com
 
 ## Teknolojiler
 
