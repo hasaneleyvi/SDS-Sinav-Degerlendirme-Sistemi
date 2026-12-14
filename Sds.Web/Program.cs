@@ -17,11 +17,15 @@ HostingSettings.ApplyTurkishCulture();
 var builder = WebApplication.CreateBuilder(args);
 
 // Görev 47-A: Render dinlenecek portu PORT ortam değişkeniyle verir (yoksa ASP.NET varsayılanı / ASPNETCORE_URLS kalır).
-// Ters vekil (Render HTTPS'i kendisi sonlandırır): ASPNETCORE_FORWARDEDHEADERS_ENABLED=true (Dockerfile) ile ASP.NET'in
-// yerleşik ForwardedHeaders ara katmanı X-Forwarded-Proto / X-Forwarded-For'u okur → istek "https" sayılır; çerezler
-// (Secure) ve Blazor Server bağlantısı doğru çalışır, işlem kaydındaki IP kullanıcının adresidir.
 if (HostingSettings.UrlFromPort(Environment.GetEnvironmentVariable("PORT")) is { } portUrl)
     builder.WebHost.UseUrls(portUrl);
+
+// Görev 51-C: ters vekil (Render HTTPS'i kendisi sonlandırır, isteği iç ağdan 10.x.x.x adresiyle iletir). X-Forwarded-Proto → istek
+// "https" sayılır (Secure çerez, Blazor bağlantısı); X-Forwarded-For → işlem kaydındaki IP kullanıcının adresi. Önceden yerleşik
+// ASPNETCORE_FORWARDEDHEADERS_ENABLED kullanılıyordu: o sadece zincirin SON adresini alır (ForwardLimit 1) → canlıda Render'ın iç
+// vekili (10.x.x.x) görünüyordu. Şimdi bilinen vekil/ağ listesi boş (Render'ın adresleri sabit değil) ve sınır yok → zincirdeki ilk
+// (istemci) adresi. Başlık yoksa (yerel çalışma) hiçbir şey değişmez. Ayar tek yer: HostingSettings.ConfigureForwardedHeaders.
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(HostingSettings.ConfigureForwardedHeaders);
 
 // Görev 45-A (T6): kalıcı dosyalar (veritabanı, yedekler, anahtarlar) ayardan / ortam değişkeninden (Sds__VeriKlasoru vb.).
 // Çözülmüş bağlantı dizesi yapılandırmaya yazılır; veritabanını kullanan her yer aynı dosyayı görür.
@@ -206,6 +210,8 @@ if (!app.Environment.IsEnvironment("Testing") && app.Services.GetRequiredService
 }
 
 // Configure the HTTP request pipeline.
+// Görev 51-C: vekil başlıkları EN BAŞTA (hata sayfası, HTTPS yönlendirmesi, kimlik ve işlem kaydı gerçek şema/IP'yi görsün)
+app.UseForwardedHeaders();
 // Yakalanmayan hata (her ortamda): ErrorLogExceptionHandler ayrıntıyı ErrorLog'a yazar, kullanıcı sadece
 // genel Türkçe mesajı (/Error) görür. Ayrıntılar Yönetim > Hata Kayıtları'nda (sadece Dekanlık).
 app.UseExceptionHandler("/Error", createScopeForErrors: true);

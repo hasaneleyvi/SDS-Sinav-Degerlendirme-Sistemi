@@ -11,8 +11,8 @@ namespace Sds.Tests;
 
 /// <summary>
 /// Görev 47-B: /saglik (giriş gerektirmez) ve ters vekil arkasında HTTPS (Render). Gerçek HTTP isteği (test sunucusu),
-/// ortam "Testing", geçici veritabanı. Ters vekil ayarı canlıdaki gibi: FORWARDEDHEADERS_ENABLED=true (Dockerfile'da
-/// ASPNETCORE_FORWARDEDHEADERS_ENABLED).
+/// ortam "Testing", geçici veritabanı. Ters vekil ayarı Görev 51-C'den beri kodda (HostingSettings.ConfigureForwardedHeaders),
+/// ortam değişkeni gerekmez.
 /// </summary>
 public sealed class Gorev47HttpTests : IDisposable
 {
@@ -25,7 +25,6 @@ public sealed class Gorev47HttpTests : IDisposable
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={_dbPath}");
-            builder.UseSetting("FORWARDEDHEADERS_ENABLED", "true");
         });
     }
 
