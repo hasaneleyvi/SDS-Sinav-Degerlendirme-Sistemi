@@ -155,12 +155,14 @@ public sealed partial class ReportTests
         var text = string.Join("\n", result.Sections.Select(s => s.Text));
         Assert.Contains("Ortalama 55,5", text);
         Assert.Contains("S2 %30 (ÖÇ2), en çok D şıkkı seçildi (%45)", text);        // zorlanılan soru + çeldirici
-        Assert.Contains("ÖÇ1 %85 (17/20 öğrenci)", result.Sections[2].Text);          // başarılı ÖÇ (≥ %70)
+        Assert.Contains("ÖÇ1 %85 (17/20 öğrenci)", result.Sections[2].Text);          // başarılı ÖÇ (≥ eşik %50, Görev 51-A)
+        Assert.Contains("öğrenme çıktısı başarı eşiği %50", result.Sections[2].Text);
         Assert.Contains("ÖÇ2 %30", result.Sections[3].Text);                          // eksik kazanım
         Assert.Contains("ölçülmeyen: ÖÇ3", result.Sections[3].Text);
         Assert.Contains("ayırt ediciliği düşük (D = 0,10)", result.Sections[4].Text); // kabul edilen öneri yok → kurallardan
         Assert.Equal(["S1", "S2", "S3"], result.QuestionNotes.Select(q => q.Heading));
-        Assert.Equal("%90 — kolay; ayırt edicilik 0,35 (iyi).", result.QuestionNotes[0].Text);
+        // Görev 51-B: etiketler Madde Güçlük ve Ayırt Edicilik tablosuyla aynı (ItemQuality)
+        Assert.Equal("%90 — Çok Kolay; ayırt edicilik 0,35 (İyi).", result.QuestionNotes[0].Text);
         Assert.Equal("İptal edildi (puanlanmadı).", result.QuestionNotes[2].Text);
 
         // Kabul edilen öneriler varsa onlar kullanılır

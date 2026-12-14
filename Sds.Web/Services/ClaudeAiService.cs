@@ -104,7 +104,7 @@ public sealed class ClaudeAiService(HttpClient http, Func<AiRuntimeConfig> confi
             "\"outcomeCode\":\"ÖÇ3\",\"outcomeRate\":61.8,\"outcomeSuccessful\":47,\"outcomeTotal\":76,\"threshold\":40,\"previousRate\":null,\"drop\":null," +
             "\"relatedQuestions\":[7],\"relatedOutcomes\":[\"ÖÇ3\"]}}]}. " +
             $"kind: {string.Join(" | ", Enum.GetNames<ImprovementKind>())}. priority: {string.Join(" | ", Enum.GetNames<ImprovementPriority>())}. " +
-            $"Eşikler: ÖÇ hedefi %{ImprovementRules.OutcomeTargetRate}, soru başarısı < %{ImprovementRules.QuestionLowRate} Yuksek / < %{ImprovementRules.QuestionWeakRate} Orta; " +
+            $"Eşikler: ÖÇ başarı eşiği %{ImprovementRules.OutcomeTarget(request)} (Notlandırma Kuralları; çıktı önerisinde threshold bu değer), soru başarısı < %{ImprovementRules.QuestionLowRate} Yuksek / < %{ImprovementRules.QuestionWeakRate} Orta; " +
             "kullanılmayan kanıt alanları null. Veri yoksa items boş dizi.";
         var user = "Sınav istatistikleri (JSON):\n" + JsonSerializer.Serialize(request, JsonOptions);
         var (json, model) = await SendJsonAsync(system, user, cancellationToken);
@@ -171,7 +171,10 @@ public sealed class ClaudeAiService(HttpClient http, Func<AiRuntimeConfig> confi
             string.Join(" | ", EvaluationHeadings.Main) + ". Ayrıca her soru için tek cümlelik kısa değerlendirme (güçlük, ayırt edicilik, çeldirici). " +
             "Sadece verilen sayıları kullan, sayı uydurma; veri yoksa 'ölçülmedi' yaz. Biçim: " +
             "{\"sections\":[{\"heading\":\"Genel başarı durumu\",\"text\":\"…\"}],\"questionNotes\":[{\"heading\":\"S1\",\"text\":\"…\"}]}. " +
-            $"Eşikler: ÖÇ hedefi %{ImprovementRules.OutcomeTargetRate}, soru başarısı < %{ImprovementRules.QuestionWeakRate} zor; ayırt edicilik < {ImprovementRules.DiscriminationLow} zayıf.";
+            $"Eşikler: ÖÇ başarı eşiği %{ImprovementRules.OutcomeTarget(request.Data)} (Notlandırma Kuralları), soru başarısı < %{ImprovementRules.QuestionWeakRate} zorlanılan soru. " +
+            "Güçlük ve ayırt edicilik için SADECE şu etiketleri aynen kullan (Madde Güçlük ve Ayırt Edicilik tablosuyla aynı): güçlük " +
+            "Çok Kolay | Kolay | Orta | Zor | Çok Zor (verideki difficulty); ayırt edicilik Ters ayırt ediyor (D < 0) | Zayıf (< 0,20) | " +
+            "Düzeltilebilir (< 0,30) | İyi (< 0,40) | Çok iyi.";
         var user = "Sınav istatistikleri ve kabul edilen iyileştirme önerileri (JSON):\n" + JsonSerializer.Serialize(request, JsonOptions);
         var (json, model) = await SendJsonAsync(system, user, cancellationToken);
         static List<AiEvaluationSection> Read(JsonNode? node, string name) =>

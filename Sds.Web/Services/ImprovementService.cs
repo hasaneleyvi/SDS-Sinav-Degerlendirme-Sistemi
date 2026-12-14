@@ -95,7 +95,7 @@ public class ImprovementService(
             var mc = !q.IsOpen && row is not null;
             return new AiImprovementQuestion(
                 q.QuestionNo, $"S{q.QuestionNo}", q.IsOpen, q.IsCancelled, q.Rate,
-                q.Difficulty is int d ? QuestionAnalysisService.DifficultyLabel(d) : null,
+                q.Difficulty is int d ? ItemQuality.DifficultyName(d) : null,
                 q.Discrimination,
                 mc ? row!.CorrectAnswers : null,
                 mc && !q.IsCancelled ? row!.Options.Select(o => new AiOptionShare(o.Option, o.Percent, o.IsCorrect)).ToList() : [],

@@ -328,9 +328,9 @@ public class ReportService(
             cells.Add(ReportCell.Percent(q.Rate));
             cells.Add(Previous(q.QuestionNo));
             cells.Add(q.MostChosenWrong?.ToString() ?? "—");
-            cells.Add(q.Difficulty is int d ? QuestionAnalysisService.DifficultyLabel(d) : "—");
+            cells.Add(q.Difficulty is int d ? ItemQuality.DifficultyName(d) : "—");
             cells.Add(q.Discrimination is decimal disc ? ReportCell.Two(disc) : ReportCell.Empty);
-            cells.Add(q.Discrimination is decimal di ? ItemDiscrimination.Interpretation(di) : "—");
+            cells.Add(q.Discrimination is decimal di ? ItemQuality.Discrimination(di) : "—");
             return cells;
         }), [0.7f, 0.7f, 0.7f, 0.6f, 0.6f, .. hasInvalid ? new[] { 0.7f } : [], 0.8f, 0.8f, 1f, 1f, 1f, 1.4f]);
         // Görev 32: tekrarlanan sorularda belirgin düşüş (ekrandaki uyarıyla aynı liste)

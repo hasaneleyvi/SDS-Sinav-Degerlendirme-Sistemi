@@ -40,7 +40,9 @@ public static class EvaluationHeadings
 /// <summary>
 /// Görev 43-C: deneme (kurallı, gerçek yapay zekâ DEĞİL) değerlendirme yazıcısı. Belirlenimcidir; SADECE istekteki toplu sayıları kullanır
 /// (Sınav Başarı Analiz Raporu ile aynı sayılar, <see cref="ImprovementService.BuildRequest"/>). Eşikler <see cref="ImprovementRules"/> ile aynı:
-/// soru başarısı &lt; %50 zorlanılan soru, ÖÇ hedefi %70, ayırt edicilik D &lt; 0,20 zayıf. Uydurmaz: veri yoksa "ölçülmedi" yazar.
+/// soru başarısı &lt; %50 zorlanılan soru; ÖÇ eşiği = Notlandırma Kuralları'ndaki "Öğrenme Çıktısı Başarı Eşiği" (istekteki
+/// <see cref="AiImprovementRequest.OutcomeThresholdPercent"/>, Görev 51-A); güçlük ve ayırt edicilik sınıfı <see cref="ItemQuality"/> (Görev 51-B,
+/// Madde Güçlük ve Ayırt Edicilik tablosuyla aynı kelimeler). Uydurmaz: veri yoksa "ölçülmedi" yazar.
 /// </summary>
 public static class DemoEvaluationWriter
 {
@@ -70,19 +72,20 @@ public static class DemoEvaluationWriter
             : "Başarı oranı " + Pct(ImprovementRules.QuestionWeakRate) + "'in altındaki sorular: " +
               string.Join("; ", difficult.Select(q => $"{q.Label} {Pct(q.SuccessRate!.Value)}" + Related(q) + WrongOption(q))) + "."));
 
-        // 3) Başarılı ÖÇ'ler (hedef %70 ve üstü) ve 4) eksik kazanımlar
+        // 3) Başarılı ÖÇ'ler (eşik ve üstü) ve 4) eksik kazanımlar — eşik Notlandırma Kuralları'ndan (Görev 51-A)
+        var target = ImprovementRules.OutcomeTarget(d);
         var outcomes = d.Outcomes.Where(o => o.SuccessRate is not null).ToList();
-        var achieved = outcomes.Where(o => o.SuccessRate >= ImprovementRules.OutcomeTargetRate).ToList();
-        var missing = outcomes.Where(o => o.SuccessRate < ImprovementRules.OutcomeTargetRate).OrderBy(o => o.SuccessRate).ToList();
+        var achieved = outcomes.Where(o => o.SuccessRate >= target).ToList();
+        var missing = outcomes.Where(o => o.SuccessRate < target).OrderBy(o => o.SuccessRate).ToList();
         var unmeasured = d.Outcomes.Where(o => o.SuccessRate is null).Select(o => o.Code).ToList();
         sections.Add(new(EvaluationHeadings.Achieved, achieved.Count == 0
-            ? $"Hedefe ({Pct(ImprovementRules.OutcomeTargetRate)}) ulaşan öğrenme çıktısı yok."
+            ? $"Başarı eşiğine ({Pct(target)}) ulaşan öğrenme çıktısı yok."
             : string.Join("; ", achieved.Select(o => $"{o.Code} {Pct(o.SuccessRate!.Value)} ({o.Successful}/{o.Total} öğrenci)")) +
-              $" — hedef {Pct(ImprovementRules.OutcomeTargetRate)}, öğrenci eşiği %{d.OutcomeThresholdPercent}."));
+              $" — öğrenme çıktısı başarı eşiği {Pct(target)}."));
         var missingText = missing.Count == 0
-            ? $"Hedefin ({Pct(ImprovementRules.OutcomeTargetRate)}) altında kalan öğrenme çıktısı yok."
+            ? $"Başarı eşiğinin ({Pct(target)}) altında kalan öğrenme çıktısı yok."
             : string.Join("; ", missing.Select(o => $"{o.Code} {Pct(o.SuccessRate!.Value)} ({o.Successful}/{o.Total} öğrenci; sorular: " +
-                string.Join(", ", o.QuestionNos.Select(q => $"S{q}")) + ")")) + $" — hedef {Pct(ImprovementRules.OutcomeTargetRate)}.";
+                string.Join(", ", o.QuestionNos.Select(q => $"S{q}")) + ")")) + $" — öğrenme çıktısı başarı eşiği {Pct(target)}.";
         if (unmeasured.Count > 0)
             missingText += $" Bu sınavda ölçülmeyen: {string.Join(", ", unmeasured)}.";
         sections.Add(new(EvaluationHeadings.Missing, missingText));
@@ -116,20 +119,17 @@ public static class DemoEvaluationWriter
         return wrong is null || wrong.Percent < ImprovementRules.DistractorPercent ? string.Empty : $", en çok {wrong.Option} şıkkı seçildi ({Pct(wrong.Percent)})";
     }
 
-    /// <summary>"%81,6 — kolay; ayırt edicilik 0,35 (iyi)". İptal: "İptal edildi (puanlanmadı)."</summary>
+    /// <summary>"%81,6 — Çok Kolay; ayırt edicilik 0,35 (İyi)" — etiketler Madde Güçlük ve Ayırt Edicilik tablosuyla aynı (<see cref="ItemQuality"/>).
+    /// İptal: "İptal edildi (puanlanmadı)."</summary>
     public static string QuestionNote(AiImprovementQuestion q)
     {
         if (q.IsCancelled)
             return "İptal edildi (puanlanmadı).";
         if (q.SuccessRate is not decimal rate)
             return "Ölçülmedi.";
-        var difficulty = rate >= 80 ? "kolay" : rate >= ImprovementRules.QuestionWeakRate ? "orta güçlükte" : "zor";
-        var text = $"{Pct(rate)} — {difficulty}";
+        var text = $"{Pct(rate)} — {ItemQuality.Difficulty(rate)}";
         if (q.Discrimination is decimal disc)
-        {
-            var quality = disc >= 0.30m ? "iyi" : disc >= ImprovementRules.DiscriminationLow ? "kabul edilebilir" : "zayıf";
-            text += $"; ayırt edicilik {ImprovementRules.Discrimination(disc)} ({quality})";
-        }
+            text += $"; ayırt edicilik {ImprovementRules.Discrimination(disc)} ({ItemQuality.Discrimination(disc)})";
         return text + WrongOption(q) + ".";
     }
 }

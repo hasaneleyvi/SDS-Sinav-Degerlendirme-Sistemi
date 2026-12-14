@@ -10,23 +10,10 @@ public class QuestionAnalysisService(AppDbContext db, IExamService examService) 
     private const int SummarySize = 3;
 
     /// <summary>Doğru oranına göre zorluk: ≥80 → 1, ≥60 → 2, ≥40 → 3, ≥20 → 4, altı → 5.</summary>
-    public static int Difficulty(decimal correctRate) => correctRate switch
-    {
-        >= 80 => 1,
-        >= 60 => 2,
-        >= 40 => 3,
-        >= 20 => 4,
-        _ => 5
-    };
+    /// <remarks>Görev 51-B: kural tek yerde <see cref="ItemQuality"/>.</remarks>
+    public static int Difficulty(decimal correctRate) => ItemQuality.DifficultyLevel(correctRate);
 
-    public static string DifficultyLabel(int difficulty) => difficulty switch
-    {
-        1 => "Çok Kolay",
-        2 => "Kolay",
-        3 => "Orta",
-        4 => "Zor",
-        _ => "Çok Zor"
-    };
+    public static string DifficultyLabel(int difficulty) => ItemQuality.DifficultyName(difficulty);
 
     /// <summary>Renk bandı: &lt; 40 kırmızı, 40–69,9 turuncu, ≥ 70 yeşil (sihirbaz ve analiz raporu aynı).</summary>
     public static RateBand Band(decimal correctRate) =>

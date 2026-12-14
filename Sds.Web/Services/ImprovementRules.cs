@@ -73,8 +73,12 @@ public record AiImprovementResult(string ModelName, string ModelVersion, IReadOn
 /// </summary>
 public static class ImprovementRules
 {
-    /// <summary>Çıktı başarı oranı (başarılı öğrenci / ölçülen) bu yüzdenin altındaysa "çıktıya daha fazla süre" önerilir.</summary>
-    public const decimal OutcomeTargetRate = 70m;
+    /// <summary>
+    /// Görev 51-A: çıktı başarı oranı (başarılı öğrenci / ölçülen) bu yüzdenin altındaysa "çıktıya daha fazla süre" önerilir. Sabit DEĞİL:
+    /// Notlandırma Kuralları'ndaki "Öğrenme Çıktısı Başarı Eşiği" (ÖÇ tablosuyla aynı ayar; istekte <see cref="AiImprovementRequest.OutcomeThresholdPercent"/>).
+    /// Önceden ayrı bir sabit %70 vardı (ÖÇ tablosu %50 derken öneri "hedef %70" diyordu).
+    /// </summary>
+    public static decimal OutcomeTarget(AiImprovementRequest request) => request.OutcomeThresholdPercent;
     /// <summary>Soru başarısı bunun altındaysa "konu tekrarı / örnek çözüm" (öncelik Yüksek).</summary>
     public const decimal QuestionLowRate = 40m;
     /// <summary>Soru başarısı bunun altındaysa (yarıdan azı) "konu tekrarı" (öncelik Orta).</summary>
@@ -198,7 +202,9 @@ public static class ImprovementRules
         text.Append("SINAV ÖZETİ\n");
         text.Append($"{r.ExamName} · {r.Format} · giren {r.Participants} · ortalama {r.Mean.ToString("0.##", Tr)} · medyan {r.Median.ToString("0.##", Tr)}")
             .Append($" · std. sapma {r.StdDev.ToString("0.##", Tr)} · başarı oranı (≥ 50) {Percent(r.PassRate)}\n");
-        text.Append($"Öğrenme çıktısı başarı eşiği: {Percent(r.OutcomeThresholdPercent)}\n\nÖĞRENME ÇIKTILARI\n");
+        // Görev 51-A: tek eşik (Notlandırma Kuralları): öğrencinin ÖÇ puanı ≥ eşik → başarılı; çıktının başarı oranı < eşik → zayıf çıktı
+        text.Append($"Öğrenme çıktısı başarı eşiği (Notlandırma Kuralları): {Percent(r.OutcomeThresholdPercent)} — öğrencinin ÖÇ puanı bu eşiğe ")
+            .Append("ulaşırsa başarılı; çıktının başarı oranı bu eşiğin altındaysa çıktı zayıf sayılır\n\nÖĞRENME ÇIKTILARI\n");
         foreach (var o in r.Outcomes)
         {
             text.Append($"{o.Code}: {o.Text} — {o.Status}");
@@ -218,7 +224,7 @@ public static class ImprovementRules
                 continue;
             }
             text.Append($"başarı {Percent(q.SuccessRate ?? 0)} ({q.Difficulty})");
-            text.Append(q.Discrimination is decimal d ? $", ayırt edicilik {Discrimination(d)}" : ", ayırt edicilik -");
+            text.Append(q.Discrimination is decimal d ? $", ayırt edicilik {Discrimination(d)} ({ItemQuality.Discrimination(d)})" : ", ayırt edicilik -");
             if (!q.IsOpen)
             {
                 text.Append($", doğru {q.CorrectAnswers}; şıklar: ")
@@ -256,20 +262,21 @@ public static class DemoImprovementAdvisor
         var items = new List<AiImprovementItem>();
         string P(decimal v) => ImprovementRules.Percent(v);
 
-        // 1) Çıktı başarısı hedefin altında
+        // 1) Çıktı başarısı eşiğin altında (eşik: Notlandırma Kuralları, Görev 51-A)
+        var target = ImprovementRules.OutcomeTarget(request);
         foreach (var o in request.Outcomes.Where(o => o.Status == OutcomeAnalysis.StatusName(OutcomeMeasureStatus.Olculdu)
-                                                      && o.SuccessRate < ImprovementRules.OutcomeTargetRate))
+                                                      && o.SuccessRate < target))
         {
             var rate = o.SuccessRate!.Value;
             var questions = string.Join(", ", o.QuestionNos.Select(n => $"S{n}"));
             items.Add(new AiImprovementItem(ImprovementKind.CiktiDusuk,
                 rate < 50 ? ImprovementPriority.Yuksek : ImprovementPriority.Orta,
                 $"{o.Code} çıktısına daha fazla ders süresi ayırın ve bu çıktıya yönelik örnek soru çözümünü artırın.",
-                $"{o.Code} başarı oranı {P(rate)} ({o.Successful}/{o.Total} öğrenci), hedef {P(ImprovementRules.OutcomeTargetRate)} altında. İlgili sorular: {questions}.",
+                $"{o.Code} başarı oranı {P(rate)} ({o.Successful}/{o.Total} öğrenci), başarı eşiği {P(target)} altında. İlgili sorular: {questions}.",
                 new ImprovementEvidence
                 {
                     OutcomeCode = o.Code, OutcomeRate = rate, OutcomeSuccessful = o.Successful, OutcomeTotal = o.Total,
-                    Threshold = ImprovementRules.OutcomeTargetRate, RelatedQuestions = o.QuestionNos
+                    Threshold = target, RelatedQuestions = o.QuestionNos
                 }));
         }
 
@@ -322,7 +329,7 @@ public static class DemoImprovementAdvisor
                     d < 0
                         ? $"{q.Label} sorusunu gözden geçirin: başarılı öğrenciler bu soruda daha çok yanlış yapmış (cevap anahtarı, ifade veya şıklar)."
                         : $"{q.Label} sorusunu gözden geçirin: soru, başarılı ve başarısız öğrencileri yeterince ayırt etmiyor.",
-                    $"{q.Label} ayırt edicilik indeksi {ImprovementRules.Discrimination(d)}, eşik {ImprovementRules.Discrimination(ImprovementRules.DiscriminationLow)} (üst ve alt grup farkı); başarı {P(rate)}.",
+                    $"{q.Label} ayırt edicilik indeksi {ImprovementRules.Discrimination(d)} ({ItemQuality.Discrimination(d)}), eşik {ImprovementRules.Discrimination(ImprovementRules.DiscriminationLow)} (üst ve alt grup farkı); başarı {P(rate)}.",
                     new ImprovementEvidence
                     {
                         QuestionNo = q.QuestionNo, QuestionLabel = q.Label, QuestionRate = rate, Discrimination = d,
@@ -438,6 +445,10 @@ public static partial class ImprovementVerifier
         {
             case ImprovementKind.CiktiDusuk when outcome is null || e.OutcomeRate is null || e.Threshold is null || e.OutcomeRate >= e.Threshold:
                 errors.Add("Çıktı önerisi: başarı oranı eşiğin altında değil (veya kanıt eksik).");
+                break;
+            // Görev 51-A: çıktı eşiği Notlandırma Kuralları'ndaki "Öğrenme Çıktısı Başarı Eşiği" ile aynı olmalı
+            case ImprovementKind.CiktiDusuk when e.Threshold != ImprovementRules.OutcomeTarget(request):
+                errors.Add($"Çıktı önerisi: eşik {Show(e.Threshold)}, Notlandırma Kuralları'ndaki öğrenme çıktısı başarı eşiği ({Show(ImprovementRules.OutcomeTarget(request))}) ile aynı değil.");
                 break;
             case ImprovementKind.SoruDusuk when question is null || e.QuestionRate is null || e.Threshold is null || e.QuestionRate >= e.Threshold:
                 errors.Add("Soru önerisi: soru başarısı eşiğin altında değil (veya kanıt eksik).");

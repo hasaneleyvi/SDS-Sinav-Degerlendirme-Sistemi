@@ -44,7 +44,7 @@ public class ImprovementRulesTests
             options.Select(o => new AiOptionShare(o.O, o.P, correct.Contains(o.O))).ToList(), 0, ["ÖÇ1"]);
 
     private static AiImprovementRequest Request(params AiImprovementQuestion[] questions) =>
-        new("Test", "Çoktan Seçmeli", 40, 60, 60, 10, 80, 50, questions,
+        new("Test", "Çoktan Seçmeli", 40, 60, 60, 10, 80, 65, questions,
         [
             new AiImprovementOutcome("ÖÇ1", "Kavramları açıklar.", "Ölçüldü", 62.5m, 25, 40, questions.Select(q => q.QuestionNo).ToList()),
             new AiImprovementOutcome("ÖÇ2", "Karşılaştırır.", "Ölçüldü", 90m, 36, 40, [])
@@ -66,7 +66,8 @@ public class ImprovementRulesTests
             (ImprovementKind.AyirtEdicilikDusuk, ImprovementPriority.Yuksek, 2, null)
         ], items.OrderBy(i => i.Kind).Select(i => (i.Kind, i.Priority, i.Evidence.QuestionNo, i.Evidence.OutcomeCode)));
         var outcome = items.Single(i => i.Kind == ImprovementKind.CiktiDusuk);
-        Assert.Equal("ÖÇ1 başarı oranı %62,5 (25/40 öğrenci), hedef %70 altında. İlgili sorular: S1, S2.", outcome.Rationale);
+        // Görev 51-A: eşik sabit %70 değil, istekteki Notlandırma Kuralları eşiği (bu testte %65)
+        Assert.Equal("ÖÇ1 başarı oranı %62,5 (25/40 öğrenci), başarı eşiği %65 altında. İlgili sorular: S1, S2.", outcome.Rationale);
         var distractor = items.Single(i => i.Kind == ImprovementKind.Celdirici);
         Assert.Equal(('B', 35m, 30m), (distractor.Evidence.Option!.Value, distractor.Evidence.OptionPercent!.Value, distractor.Evidence.CorrectPercent!.Value));
         Assert.Contains("-0,10", items.Single(i => i.Kind == ImprovementKind.AyirtEdicilikDusuk).Rationale);
@@ -92,6 +93,11 @@ public class ImprovementRulesTests
         var high = new AiImprovementItem(ImprovementKind.CiktiDusuk, ImprovementPriority.Orta, "ÖÇ2 için süre ayırın.", "ÖÇ2 başarı %90.",
             new ImprovementEvidence { OutcomeCode = "ÖÇ2", OutcomeRate = 90m, Threshold = 70m });
         Assert.NotEmpty(ImprovementVerifier.Verify(high, request));
+        // Görev 51-A: eşik Notlandırma Kuralları'ndakinden (%65) farklıysa (eski sabit %70) öneri reddedilir
+        var oldTarget = DemoImprovementAdvisor.Suggest(request).Single(i => i.Kind == ImprovementKind.CiktiDusuk);
+        Assert.Empty(ImprovementVerifier.Verify(oldTarget, request));
+        Assert.Contains(ImprovementVerifier.Verify(oldTarget with { Evidence = oldTarget.Evidence with { Threshold = 70m } }, request),
+            e => e.Contains("Notlandırma Kuralları"));
     }
 
     [Fact]

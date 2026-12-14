@@ -364,13 +364,13 @@ else
                             else
                             {
                                 <td>%@Percent(q.Rate!.Value)</td>
-                                <td>@QuestionAnalysisService.DifficultyLabel(q.Difficulty!.Value)</td>
+                                <td>@ItemQuality.DifficultyName(q.Difficulty!.Value)</td>
                                 <td>@(q.Discrimination?.ToString("0.00", Tr) ?? "-")</td>
                                 <td>
                                     @if (q.Discrimination is decimal d)
                                     {
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                                 Color="@(d < ItemDiscrimination.WeakBelow ? Color.Warning : Color.Default)">@ItemDiscrimination.Interpretation(d)</MudChip>
+                                                 Color="@(d < ItemDiscrimination.WeakBelow ? Color.Warning : Color.Default)">@ItemQuality.Discrimination(d)</MudChip>
                                     }
                                 </td>
                             }

@@ -56,12 +56,6 @@ public static class ItemDiscrimination
         return possible <= 0 ? null : earned / possible;
     }
 
-    public static string Interpretation(decimal d) => d switch
-    {
-        < 0 => "Ters ayırt ediyor",
-        < WeakBelow => "Zayıf",
-        < 0.30m => "Düzeltilebilir",
-        < 0.40m => "İyi",
-        _ => "Çok iyi"
-    };
+    /// <summary>Görev 51-B: etiket tek yerde <see cref="ItemQuality.Discrimination"/>.</summary>
+    public static string Interpretation(decimal d) => ItemQuality.Discrimination(d);
 }
