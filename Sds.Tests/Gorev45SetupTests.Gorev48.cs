@@ -41,21 +41,35 @@ public sealed partial class Gorev45SetupTests
         return result;
     }
 
+    /// <summary>
+    /// Görev 51-D (A-T6; Görev 48'deki Dockerfile varsayılanı geri alındı): imajın kendi ortam değişkenleri TEMİZ kurulum açar
+    /// (Dockerfile'da Sds__DemoVerisiYukle yok → Production varsayılanı false). Demo sadece ayrı servis (render.yaml: sds-demo).
+    /// </summary>
     [Fact]
-    public void Gorev48_docker_image_loads_demo_data_without_render_blueprint()
+    public void Gorev51_docker_image_defaults_to_clean_setup_and_blueprint_has_clean_and_demo_services()
     {
         var env = DockerfileEnvironment();
         Assert.Equal("Production", env["ASPNETCORE_ENVIRONMENT"]);
-        Assert.Equal("true", env[StartupSettings.LoadDemoDataKey]);
-        // Sadece imajın kendi ortam değişkenleriyle (render.yaml / panel olmadan) demo verisi açılır
+        Assert.False(env.ContainsKey(StartupSettings.LoadDemoDataKey));
         var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(env).Build();
-        Assert.True(StartupSettings.FromConfiguration(config, new Env(Production)).LoadDemoData);
-        // Blueprint ile açılan serviste de aynı değer
-        Assert.Contains("key: Sds__DemoVerisiYukle", RepoFile("render.yaml"));
-        // Panelde açıkça false verilirse temiz kurulum (gerçek kurulum için)
-        config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
-            .AddInMemoryCollection(env).AddInMemoryCollection([new(StartupSettings.LoadDemoDataKey, "false")]).Build();
         Assert.False(StartupSettings.FromConfiguration(config, new Env(Production)).LoadDemoData);
+
+        // render.yaml: ana servis false, sds-demo true (servis bloklarına göre)
+        var yaml = RepoFile("render.yaml").Replace("\r\n", "\n");
+        var blocks = Regex.Split(yaml, @"\n  - type: web\n").Skip(1).ToList();
+        Assert.Equal(2, blocks.Count);
+        string Block(string name) => blocks.Single(b => b.Contains($"name: {name}\n"));
+        static string? DemoValue(string block) =>
+            Regex.Match(block, "key: Sds__DemoVerisiYukle\\n\\s*value: \"(\\w+)\"") is { Success: true } m ? m.Groups[1].Value : null;
+        Assert.Equal("false", DemoValue(Block("sds-sinav-degerlendirme")));
+        Assert.Equal("true", DemoValue(Block("sds-demo")));
+        foreach (var block in blocks)
+        {
+            Assert.Contains("plan: free", block);
+            Assert.Contains("region: frankfurt", block);
+            Assert.Contains("dockerfilePath: ./Dockerfile", block);
+            Assert.Matches("key: Sds__BaslangicSifresi\\n\\s*sync: false", block);
+        }
     }
 
     private static Task<(int Terms, int Courses, int Exams, int Completed, int Scores, int Students, int Outcomes, int Submissions, int Actions)>

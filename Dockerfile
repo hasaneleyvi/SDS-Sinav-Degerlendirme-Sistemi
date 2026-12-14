@@ -32,16 +32,15 @@ RUN apt-get update \
     && fc-cache -f
 
 # Kültür (tr-TR) ortam değişkeniyle değil kodda verilir (HostingSettings.ApplyTurkishCulture)
-# Görev 48: bu imaj canlı DEMO sürümü içindir → boş veritabanına Development demosuyla aynı veri (3 dönem, geçmiş dönem sınavları,
-# 63,20 …) kurulur. Önceden bu ayar sadece render.yaml'daydı; Render servisi Blueprint'siz açılınca okunmuyor, Production varsayılanı
-# "temiz kurulum" çalışıyordu (sadece 2026-2027 Güz). Gerçek kurulumda panelden / ortam değişkeniyle Sds__DemoVerisiYukle=false verilir.
+# Görev 51-D (A, T6): imajın varsayılanı TEMİZ kurulum (Production varsayılanı; Sds__DemoVerisiYukle burada YOK). Demo verisi sadece
+# ayrı demo/test servisinde ortam değişkeniyle açılır (render.yaml: sds-demo → Sds__DemoVerisiYukle=true).
+# Görev 51-C: vekil başlıkları kodda (HostingSettings.ConfigureForwardedHeaders + UseForwardedHeaders); yerleşik
+# ASPNETCORE_FORWARDEDHEADERS_ENABLED kaldırıldı (sadece son adresi alıyordu → işlem kaydında Render'ın 10.x.x.x adresi).
 ENV TZ=Europe/Istanbul \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS=8080 \
-    ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
-    Sds__VeriKlasoru=/app/veri \
-    Sds__DemoVerisiYukle=true
+    Sds__VeriKlasoru=/app/veri
 
 WORKDIR /app
 COPY --from=build /app/publish .

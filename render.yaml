@@ -1,6 +1,9 @@
-# SDS — Render.com Blueprint (Görev 47-B). Ücretsiz web servisi, Dockerfile ile, GitHub deposunun master dalından.
+# SDS — Render.com Blueprint "sds" (Görev 47-B; Görev 51-D: iki servis). Ücretsiz web servisleri, aynı Dockerfile, GitHub deposunun master dalı.
+#  - sds-sinav-degerlendirme: ANA sistem — TEMİZ kurulum (Sds__DemoVerisiYukle=false): fakülte/bölüm, aktif dönem, notlandırma kuralı,
+#    optik şablon ve 5 başlangıç hesabı; demo ders / sınav / öğrenci YOK (teslim maddesi A-T6).
+#  - sds-demo: DEMO / TEST ortamı (Sds__DemoVerisiYukle=true): sunum verisi (geçmiş dönemler, 40 sahte öğrenci, örnek sınavlar).
 # DİKKAT (ücretsiz plan): kalıcı disk yok. Servis 15 dk istek gelmezse uyur; uyanınca / yeniden başlatılınca / yeni sürümde
-# /app/veri sıfırdan başlar → veritabanı boş açılır, demo verisi ve başlangıç hesapları YENİDEN kurulur (yapılan değişiklikler kaybolur).
+# /app/veri sıfırdan başlar → veritabanı boş açılır, (kipine göre) temiz kurulum veya demo verisi ve başlangıç hesapları YENİDEN kurulur.
 services:
   - type: web
     name: sds-sinav-degerlendirme
@@ -18,8 +21,28 @@ services:
       - key: Sds__VeriKlasoru
         value: /app/veri
       - key: Sds__DemoVerisiYukle
-        value: "true"
+        value: "false"
       # Başlangıç hesaplarının ortak geçici şifresi: değeri Render panelinde girilir (kodda / git'te YOK).
       # Şifre kuralına uymalı: en az 8 karakter, büyük + küçük harf, rakam, özel karakter.
+      - key: Sds__BaslangicSifresi
+        sync: false
+
+  - type: web
+    name: sds-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /saglik
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Sds__VeriKlasoru
+        value: /app/veri
+      - key: Sds__DemoVerisiYukle
+        value: "true"
       - key: Sds__BaslangicSifresi
         sync: false

@@ -5,7 +5,8 @@ MÜDEK sürekli iyileştirme sürecini destekleyen ve resmi raporları PDF / Exc
 
 - **Kurum:** Selçuk Üniversitesi · Teknoloji Fakültesi · Bilgisayar Mühendisliği
 - **Danışman:** Doç. Dr. İlkay ÇINAR
-- **Canlı sürüm:** https://sds-sinav-degerlendirme.onrender.com
+- **Canlı sürüm — ana sistem (temiz kurulum):** https://sds-sinav-degerlendirme.onrender.com — sadece fakülte/bölüm, aktif dönem ve 5 başlangıç hesabı; demo ders / sınav / öğrenci yok.
+- **Canlı sürüm — demo / test ortamı:** https://sds-demo.onrender.com — sunum verisi (geçmiş dönemler, 40 sahte öğrenci, örnek sınavlar). Adres Render'ın verdiği ada göre değişebilir (servis adı alınmışsa sonuna ek gelir); panelden kontrol edin.
 
 ## Teknolojiler
 
@@ -78,20 +79,29 @@ Geliştirme notları ve kurallar: [CLAUDE.md](CLAUDE.md).
 
 ## Canlı sürüm (Render.com, Görev 47 — teslim maddesi T2)
 
-Adres yukarıdaki **Canlı sürüm** satırına yazılır. Ücretsiz planda veri kalıcı değildir (aşağıda "Sağlık kontrolü ve ücretsiz barındırma").
+Adresler yukarıdaki **Canlı sürüm** satırlarına yazılır. Ücretsiz planda veri kalıcı değildir (aşağıda "Sağlık kontrolü ve ücretsiz barındırma").
+
+**Görev 51-D (teslim maddesi A-T6: canlı sistemde gereksiz demo kullanıcı / deneme dersi olmamalı, test verisi ayrı ortamda):**
+`render.yaml` (Blueprint "sds") iki servis tanımlar; ikisi de aynı depo, aynı `Dockerfile`, ücretsiz plan, Frankfurt:
+
+| Servis | `Sds__DemoVerisiYukle` | Ne kurulur (boş veritabanında) |
+|---|---|---|
+| `sds-sinav-degerlendirme` (ana sistem) | `false` | Teknoloji Fakültesi · Bilgisayar Mühendisliği · aktif dönem 2026-2027 Güz · notlandırma kuralı · optik şablon Fakülte Formu (2026) · 5 başlangıç hesabı. Ders, sınav, öğrenci **yok**. |
+| `sds-demo` (demo / test) | `true` | Development demosuyla aynı veri (3 dönem, Bulut Bilişim geçmiş sınavları, 40 sahte öğrenci, 63,20 …). |
+
+İmajın (`Dockerfile`) varsayılanı **temiz kurulumdur** (Production varsayılanı; Görev 48'de eklenen `Sds__DemoVerisiYukle=true` satırı kaldırıldı).
+Servis Blueprint'siz açılırsa demo için panelde `Sds__DemoVerisiYukle=true` elle verilmelidir.
 
 1. [render.com](https://render.com)'da GitHub hesabıyla oturum açın, depoya erişim izni verin.
-2. **New → Blueprint** → bu depo (`master`) → Render kökteki `render.yaml`'ı okur (Docker, ücretsiz plan, `/saglik`).
-3. İstenince `Sds__BaslangicSifresi` değerini girin (şifre kuralına uygun; bu değer git'te yoktur) → **Apply**.
+2. **New → Blueprint** → bu depo (`master`) → Render kökteki `render.yaml`'ı okur (iki servis, Docker, ücretsiz plan, `/saglik`).
+3. İstenince her servis için `Sds__BaslangicSifresi` değerini girin (şifre kuralına uygun; bu değer git'te yoktur) → **Apply**.
 4. İlk derleme ~5–10 dakika sürer. Bitince `https://<servis-adı>.onrender.com/saglik` → `{"durum":"Sağlıklı"}`.
-5. `/giris` → demo hesaplarından biri + panelde girdiğiniz geçici şifre → ilk girişte şifre değiştirilir.
+5. `/giris` → başlangıç hesaplarından biri + panelde girdiğiniz geçici şifre → ilk girişte şifre değiştirilir.
 
 İmaj: kökteki `Dockerfile` (.NET 10 SDK ile yayın, `aspnet:10.0` çalışma imajı; Türkçe kültür `tr-TR`, `TZ=Europe/Istanbul`,
-Türkçe karakterli yazı tipleri, `PORT` ortam değişkeni, ters vekil için `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`).
-**Görev 48:** imaj canlı demo içindir; varsayılanı `Sds__DemoVerisiYukle=true` (Dockerfile). Böylece servis Blueprint'siz
-("New → Web Service") açılsa da demo verisi Development'takiyle aynıdır (2024-2025 Güz, 2025-2026 Bahar kapalı dönemleri, Bulut Bilişim
-Ara Sınav + Final, Dönem Değerlendirme 63,20 …; sadece Development'a özel ek fakülteler yok). Temiz kurulum isteniyorsa panelde
-`Sds__DemoVerisiYukle=false`. Hangi kipin çalıştığı açılış günlüğünde yazar: `Açılış verisi: demo verisi (veritabanı boşsa)`.
+Türkçe karakterli yazı tipleri, `PORT` ortam değişkeni). Ters vekil başlıkları (Görev 51-C) kodda: `X-Forwarded-For` +
+`X-Forwarded-Proto`, bilinen vekil listesi boş, zincirdeki ilk (istemci) adres → İşlem Kayıtları'nda Render'ın iç adresi (10.x.x.x)
+yerine kullanıcının IP'si. Hangi kipin çalıştığı açılış günlüğünde yazar: `Açılış verisi: …`.
 **Görev 48-B:** imajda Blazor betiği (`/_framework/blazor.web.js`) olmalı; yoksa açılır listeler ve düğmeler çalışmaz. `Sds.Web.csproj`'daki
 `RequiresAspNetWebAssets=true` bunu garanti eder, Dockerfile betik yoksa derlemeyi durdurur. Kontrol: `https://<servis>/_framework/blazor.web.js` → 200.
 Oturum sadece sunucu yeniden başlayınca (uyku / yeni sürüm) düşer; giriş sayfası bunu yazar.
@@ -99,7 +109,8 @@ Yerelde denemek için (Docker kuruluysa):
 
 ```powershell
 docker build -t sds .
-docker run --rm -p 8080:8080 -e Sds__DemoVerisiYukle=true -e Sds__BaslangicSifresi="<kurala uygun geçici şifre>" sds
+docker run --rm -p 8080:8080 -e Sds__BaslangicSifresi="<kurala uygun geçici şifre>" sds                               # ana sistem (temiz)
+docker run --rm -p 8081:8080 -e Sds__DemoVerisiYukle=true -e Sds__BaslangicSifresi="<kurala uygun geçici şifre>" sds   # demo / test
 # http://localhost:8080/saglik ve http://localhost:8080/giris
 ```
 
@@ -177,9 +188,9 @@ dotnet Sds.Web.dll
 ### Sağlık kontrolü ve ücretsiz barındırma (Görev 47-B)
 
 - `GET /saglik` giriş gerektirmez; veritabanına bağlanılabiliyorsa `200 {"durum":"Sağlıklı"}`, değilse `503`. Kişisel veri veya sayı döndürmez.
-- `render.yaml` (Render.com Blueprint): ücretsiz plan, Docker, `healthCheckPath: /saglik`, `ASPNETCORE_ENVIRONMENT=Production`,
-  `Sds__VeriKlasoru=/app/veri`, `Sds__DemoVerisiYukle=true`; `Sds__BaslangicSifresi` değeri **panelden** girilir (`sync: false`, dosyada yok).
+- `render.yaml` (Render.com Blueprint "sds", Görev 51-D): iki ücretsiz servis, Docker, `healthCheckPath: /saglik`, `ASPNETCORE_ENVIRONMENT=Production`,
+  `Sds__VeriKlasoru=/app/veri`; ana sistem `Sds__DemoVerisiYukle=false`, `sds-demo` `true`; `Sds__BaslangicSifresi` değeri **panelden** girilir (`sync: false`, dosyada yok).
 - **Ücretsiz planda kalıcı disk yoktur.** Servis ~15 dakika istek gelmezse uyur; uyanınca, yeniden başlatılınca veya yeni sürüm
-  yayınlanınca `/app/veri` boş başlar: veritabanı, yedekler ve yapay zekâ ayarı **sıfırlanır**, demo verisi ve başlangıç hesapları
-  **yeniden kurulur** (ilk girişte şifre değişimi yine zorunlu). Canlı sürüm bu yüzden **deneme / sunum** içindir; kalıcı kullanım için
-  kalıcı diskli plan ve `Sds__DemoVerisiYukle=false` gerekir. Uyuyan servisin ilk açılışı 30–60 saniye sürebilir.
+  yayınlanınca `/app/veri` boş başlar: veritabanı, yedekler ve yapay zekâ ayarı **sıfırlanır**, (servisin kipine göre) temiz kurulum veya
+  demo verisi ve başlangıç hesapları **yeniden kurulur** (ilk girişte şifre değişimi yine zorunlu). Kalıcı kullanım için kalıcı diskli plan
+  gerekir. Uyuyan servisin ilk açılışı 30–60 saniye sürebilir.
